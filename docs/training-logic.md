@@ -78,21 +78,21 @@ The result is scored as **Up** (more than +1%), **Same** (within ±1%) or **Down
 - **Cutting volume and frequency at the midpoint and end** of an 8-week program didn't hinder growth (untrained men). Pancar et al., 2026, *Sci Rep*. [doi:10.1038/s41598-026-40612-5](https://doi.org/10.1038/s41598-026-40612-5)
 - **Coaches' practice:** most cut volume during deloads, commonly by up to 25%. De Marco et al., 2024, *J Strength Cond Res*. [doi:10.1519/JSC.0000000000004932](https://doi.org/10.1519/JSC.0000000000004932)
 
-**App rule:** The last week of every mesocycle is a deload. Sets are **half of your final working week's sets, after all feedback adjustments**, rounded up. Target RIR is 4. The research says a deload won't cost you size, and it clears accumulated fatigue before the next block. No feedback adjustments are made during the deload.
+**App rule:** The last week of every mesocycle is a deload. Sets are **70% of your final working week's sets, after all feedback adjustments**, rounded (at least 1; half before 1.21.4). Target RIR is 4. The research says a deload won't cost you size, and it clears accumulated fatigue before the next block. No feedback adjustments are made during the deload.
 
-**Load and reps on the deload (v1.21.3, owner request):**
+**Load and reps on the deload (v1.21.4, the owner's rule) — by day:**
 
-| Session of that muscle this week | Weight vs last week | Band shown | Reps |
+| Light-week day | Weight vs last week | Reps vs last week | Sets |
 |---|---|---|---|
-| First | ≈ 85% (rounded down to your increment) | 80–90% | ≈ 60% of last week's, never below the lift's rep range |
-| Second or later | ≈ 50% | 45–55% | ≈ 50% of last week's, never below the lift's rep range |
+| A **first** day (most of its sets are muscles not yet trained this light week) | 80% (rounded down to your increment) | Half | 70% |
+| A **repeat** day (most of its sets are muscles already trained on an earlier day this light week) | 50% | The same | 70% |
 
-- "Later" means an earlier session this week already has logged sets for that muscle.
-- Examples on an 8–15 lift: last week 100 × 12 → first 85 × 8, later 50 × 8. Last week 100 × 6 (already under the range) → 85 × 6: reps never go up on the deload, and never down past the range floor.
-- Barbell lifts never go under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only.
-- The goal's rep range applies (e.g. a strength range of 3–6 keeps at least 3).
-- **Where the numbers come from:** the owner's own logged RP deload weeks. First session of a muscle: median 90% (mean 86%) weight, ~60% reps. Later sessions: ~50% weight, ~50–60% reps. 85% is a judgement call between that and the owner's "about 80%". The rep floor is the owner's choice: the RP history often dropped below the range.
-- Before 1.21.3 the deload held last week's weight and took the RIR change (0 → 4) off the reps, which could leave 1–2 reps.
+- The whole day follows one rule, so a muscle trained on many days (abs) doesn't change one exercise on an otherwise new day. Days count in Workout order; skipped days don't count; cardio isn't counted.
+- Example, the owner's 5-day split (legs / chest & tris / back & bis / legs / upper): Workouts 1–3 are first days (80% weight, half the reps), Workouts 4–5 are repeat days (half the weight, same reps). Last week 100 × 10: Workout 1 → 80 × 5; Workout 4 → 50 × 10.
+- The weight shown is the most to lift; the range line shows it with a band about 5% under it.
+- Barbell lifts never go under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only; never 0 reps.
+- **What the research says, and why this is a choice:** no study has tested deload loads for hypertrophy. The deload trials (Coleman 2024 [17]; Pancar 2026 [18]) found no loss of muscle size whether the week was taken off entirely or cut to 2 sets once a week. Taper and maintenance research favours cutting volume while keeping the load (Bosquet 2007 meta-analysis: volume −41–60%, intensity and frequency unchanged, doi:10.1249/mss.0b013e31806010e0; Spiering 2021, doi:10.1519/JSC.0000000000003964; Bickel 2011, doi:10.1249/MSS.0b013e318207c15d). Surveys show lifters and coaches commonly reduce the load as well (Rogerson 2024, doi:10.1186/s40798-024-00691-y; De Marco 2024 [19]). The 80% / 50% split by day is the owner's preference within that range, not a research-derived number.
+- History: before 1.21.3 the deload held last week's weight and took the RIR change (0 → 4) off the reps, which could leave 1–2 reps. 1.21.3 used 85% / about half with reps kept in the range; 1.21.4 replaced it with this rule.
 
 ### 1.9 Cardio alongside lifting
 
@@ -326,7 +326,7 @@ Light weeks are unchanged in every style. Why: closer to failure can help growth
 - A muscle "shows fatigue" in a week if it was still sore at its next session (recovery 3), had joint pain rated 2+, or performance dropped while recovery was slow (2+).
 - Your choices are **Take the light week now** or **Not now**; Not now hides it until next week.
 - The meso page also has **Take the light week early (week N)** at any time from week 3.
-- Taking it turns the first week with nothing logged into the light week: half the sets rounded up, at least 1, and easy effort. The meso then ends after it. Planned weeks after it that haven't been started are removed, and nothing you've logged is touched. It's one database transaction (`start_light_week`).
+- Taking it turns the first week with nothing logged into the light week: half the sets rounded up, at least 1, and easy effort. (The early light week is built by the server and still uses half the sets; the planned last week uses 70% since 1.21.4.) The meso then ends after it. Planned weeks after it that haven't been started are removed, and nothing you've logged is touched. It's one database transaction (`start_light_week`).
 - **Heuristic label:** these thresholds are a rule of thumb from your own ratings, not a diagnosis or a validated fatigue test. The evidence that a deload improves growth is limited (2024 deload RCT); the point is that you choose.
 
 **v1.17.1 — taking it early can't lose anything (audit D1–D3).**
@@ -385,7 +385,7 @@ The app uses double progression anchored to RIR. It works from last week's same 
    - Dumbbells: 5 lb per pair (2 kg)
    - Bodyweight: add reps first. Once you pass the cap, add load with a belt or vest (+5 lb). Assisted lifts reduce the assistance by 5 lb.
 4. **Joint pain of 2 or more on that muscle** → the app suggests the **same weight and reps** as last week, with no increase.
-5. **Deload week** → about 85% of last week's weight the first time a muscle is trained that week, about half after that; half the sets; reps never below the lift's range (§1.8).
+5. **Deload week** → first days: 80% of last week's weight, half the reps; days that repeat muscles from earlier that week: half the weight, same reps; 70% of the sets (§1.8).
 
 The weight is prefilled in grey and the target reps show as the placeholder. Tapping ✓ accepts both.
 
@@ -624,7 +624,7 @@ Logged sets of the old exercise on today's workout are removed (you're told firs
 
 **+ Add an exercise** (above Finish) → pick a muscle, an exercise and 1–5 sets → choose **Just today** or **Today and every later week (this day)**. The same filters as Replace apply (excluded, equipment, injury areas), and exercises already in today's workout aren't offered.
 - Target effort is the meso's normal target for that week (§3). If the meso was built with "main lifts ≥1 rep short of failure", an added main lift keeps that floor.
-- The light (deload) week gets half the sets, rounded up (the same rule as §5).
+- The light (deload) week gets 70% of the sets, rounded (the same rule as §5).
 - It starts fresh like a replacement: you pick the weight the first time, then it progresses normally. Its sets count toward the muscle's weekly volume like any other.
 
 **Remove … from today** (in the ⇄ sheet) appears only when the exercise has no logged sets. It removes it from this workout only; later weeks keep it.

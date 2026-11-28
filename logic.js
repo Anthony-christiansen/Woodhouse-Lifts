@@ -1155,32 +1155,32 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
 }
 
 /**
- * Doc §1.8 (v1.21.3, owner request) — the light (deload) week's load and reps for one set.
- * The first session of a muscle that week is a moderate step down; later sessions of that muscle are about half.
- * In the owner's own logged RP deload weeks (a few hundred lift-sessions) the first session of a muscle ran at a
- * median 90% (mean 86%) of the previous week's weight with ~60% of the reps, and later ones at ~50% weight and
- * ~50–60% reps. Reps never drop below the lift's rep range for the meso's goal (before 1.21.3 they could reach 1–2).
- * exposure: 'first' | 'later'. Weighted and loaded-bodyweight lifts scale the load; assisted lifts keep the same
- * assistance (less assistance would be harder). Returns { weight, reps, low, high, exposure, note: 'Deload' }.
+ * Doc §1.8 (v1.21.4, owner's rule) — the light (deload) week's load and reps for one set, by day of the week:
+ *   first  = the first day this light week that trains the muscle (Workout order): 80% of last week's weight,
+ *            half of last week's reps;
+ *   later  = any later day that week with the same muscle: half the weight, the same reps as last week.
+ * Sets are halved separately (deloadSets). Weights round DOWN to the gym increment; barbell lifts never go under the
+ * empty bar; assisted lifts keep the same assistance (less would be harder); bodyweight lifts change reps only.
+ * The shown band is the target (the most to lift) down to about 5% under it.
+ * Returns { weight, reps, low, high, exposure, note: 'Deload' }.
  */
-export const DELOAD = { first: { pct: 0.85, low: 0.80, high: 0.90, reps: 0.6 }, later: { pct: 0.50, low: 0.45, high: 0.55, reps: 0.5 } };
+export const DELOAD = { first: { pct: 0.80, reps: 0.5 }, later: { pct: 0.50, reps: 1 } };
 export function deloadPlan({ prev, ex, unit = 'lb', exposure = 'first' }) {
   if (!prev || prev.reps == null) return null;
-  const k = exposure === 'later' ? DELOAD.later : DELOAD.first;
-  const min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, r0 = Number(prev.reps);
-  const floorReps = Math.min(min, r0), ceilReps = Math.max(floorReps, Math.min(r0, max));
-  const reps = Math.min(ceilReps, Math.max(floorReps, Math.round(r0 * k.reps)));
+  const e = exposure === 'later' ? 'later' : 'first', k = DELOAD[e], r0 = Number(prev.reps);
+  const out = { reps: Math.max(1, Math.round(r0 * k.reps)), exposure: e, note: 'Deload' };
   const w0 = prev.weight == null ? null : Number(prev.weight);
-  const out = { reps, exposure: exposure === 'later' ? 'later' : 'first', note: 'Deload' };
   if (w0 == null) return { ...out, weight: ex?.load_type === 'weighted' ? null : 0 };
   if (ex?.load_type === 'assisted' || ex?.load_type === 'cardio' || !(w0 > 0)) return { ...out, weight: w0 };
   const inc = increment(ex, unit), r2 = x => Math.round(x * 100) / 100;
   const bottom = ex?.load_type === 'weighted' ? Math.min(w0, Math.max(inc, barFloor(ex, unit))) : 0;
-  const down = f => r2(Math.min(w0, Math.max(bottom, Math.floor(w0 * f / inc + 1e-9) * inc)));
-  return { ...out, weight: down(k.pct), low: down(k.low), high: down(k.high) };
+  const down = x => r2(Math.min(w0, Math.max(bottom, Math.floor(x / inc + 1e-9) * inc)));
+  const high = down(w0 * k.pct);
+  let low = down(high * 0.95); if (low >= high && high - inc >= bottom) low = r2(high - inc);
+  return { ...out, weight: high, low, high };
 }
 
-/** Deload sets = half of the final accumulation week's (already adjusted) sets, rounded up (doc §1.8). */
+/** Deload sets = 70% of the final accumulation week's (already adjusted) sets, rounded (doc §1.8; v1.21.4, was half). */
 /**
  * v1.17.0 (audit T4) / v1.18.0 (audit T2): should the light week come early? A heuristic, not a diagnosis — it only
  * ever suggests, and you decide. Signals are sorted by what they point to:
@@ -1244,7 +1244,21 @@ export function setBreakdown(plan, libById, fraction = 0.5) {
   return out;
 }
 
-export const deloadSets = lastWeekSets => Math.max(1, Math.ceil((lastWeekSets || 0) / 2));
+export const DELOAD_SETS = 0.7;   // v1.21.4 (owner's rule): 70% of the last working week's sets, rounded (was half)
+export const deloadSets = lastWeekSets => Math.max(1, Math.round((lastWeekSets || 0) * DELOAD_SETS));
+/**
+ * v1.21.4 (owner's rule) — which light-week rule a whole DAY follows. A day is a "repeat" day (half weight, same reps)
+ * when most of its working sets are for muscles already trained on an earlier, not-skipped day of this light week;
+ * otherwise it's a "first" day (80% weight, half the reps). Whole-day, so a muscle that shows up on many days (abs)
+ * doesn't flip one exercise on an otherwise new day. Cardio doesn't count.
+ * today: [{ muscle, sets }], earlier: Set of muscles trained on earlier days. Returns 'first' | 'later'.
+ */
+export function deloadDayExposure(today, earlier) {
+  const rows = (today || []).filter(x => x.muscle && x.muscle !== 'Cardio');
+  const total = rows.reduce((a, x) => a + Math.max(1, Number(x.sets) || 0), 0);
+  const rep = rows.filter(x => earlier.has(x.muscle)).reduce((a, x) => a + Math.max(1, Number(x.sets) || 0), 0);
+  return total > 0 && rep * 2 > total ? 'later' : 'first';
+}
 export const SESSION_CAP = 12, WEEKLY_CAP = 22;
 
 /** Apply a delta to one muscle's exercises in a session; returns [{id, target_sets}] changes. */

@@ -128,7 +128,7 @@ export const ARTICLES = [
     src: ['hotfiel18', 'robinson24'] },
   { id: 'deload', title: 'Deloads',
     body: [
-      'A deload is a planned easy week: about half the sets, same or slightly lighter weights, far from failure. It clears fatigue so the next mesocycle starts fresh. In research on one-week deloads, muscle size was kept; any effect on strength was small.',
+      'A deload is a planned easy week: fewer sets (about 70%) and lighter weights — 80% with half the reps on the first days, half the weight with your usual reps on days that repeat a muscle. It clears fatigue so the next mesocycle starts fresh. In research on one-week deloads, muscle size was kept; any effect on strength was small.',
       'The app makes the last week of each mesocycle a deload automatically, with sets based on your final hard week.',
     ],
     src: ['coleman24'] },
