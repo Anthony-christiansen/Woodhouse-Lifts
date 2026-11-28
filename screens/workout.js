@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=71';
-import { ic } from '../icons.js?v=71';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=71';
-import { toast, openSheet, closeSheet } from '../ui.js?v=71';
-import { profile, setBuilder } from '../state.js?v=71';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=71';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=71';
+import * as L from '../logic.js?v=72';
+import { ic } from '../icons.js?v=72';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=72';
+import { toast, openSheet, closeSheet } from '../ui.js?v=72';
+import { profile, setBuilder } from '../state.js?v=72';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=72';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=72';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -894,9 +894,25 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     $$('.card[data-we] input, .card[data-we] button:not([data-info]):not(.lift-flag), #finish, #skipDay, [data-edit]').forEach(el => { el.disabled = true; });
     $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     // v1.21.1: nothing logged on the workout in progress → you may start this day instead (your choice, never forced)
-    $('#startInstead') && ($('#startInstead').onclick = async () => {
-      check(await sb.from('workout_days').update({ started_at: null }).eq('id', lookCtx.live.id));
-      if (location.hash !== '#/workout/' + dayId) location.hash = '#/workout/' + dayId; else renderWorkout(dayId);
+    // v1.21.9 (QA audit F03): the server re-checks at the moment you tap — the workout in progress must still have no
+    // logged sets (another phone may have logged one since this page loaded) — and switches both days in one step.
+    $('#startInstead') && ($('#startInstead').onclick = async e => {
+      const btn = e.currentTarget, live = lookCtx.live; btn.disabled = true;
+      const open = () => { if (location.hash !== '#/workout/' + dayId) location.hash = '#/workout/' + dayId; else renderWorkout(dayId); };
+      const r = await sb.rpc('switch_active_day', { p_from: live.id, p_to: dayId });
+      if (!r.error) return open();
+      // The answer may have been lost on the way back (no signal): look at what the server has before saying anything.
+      const now = await sb.from('workout_days').select('id, started_at, completed_at').in('id', [live.id, dayId]);
+      const row = id => (now.data || []).find(d => d.id === id);
+      if (!now.error && row(dayId)?.started_at && !row(live.id)?.started_at) return open();
+      const code = (r.error.code || '') + ' ' + (r.error.message || '');
+      if (/PGRST202|could not find the function/i.test(code)) toast('Switching days needs a database update — ask the app owner. Nothing was changed.', true, 6000);
+      else if (/40001|Sets were logged|no longer in progress/.test(code)) {
+        toast(`${dayName(live)} has sets logged now (maybe from another phone), so it stays your workout. Nothing was changed.`, true, 6000);
+        return go('#/workout/' + live.id);
+      } else if (isNetErr(r.error)) toast('No signal — nothing was changed. Try again when you’re back online.', true, 5000);
+      else toast(r.error.message, true);
+      btn.disabled = false;
     });
     $('#finish') && ($('#finish').hidden = true);
     return;

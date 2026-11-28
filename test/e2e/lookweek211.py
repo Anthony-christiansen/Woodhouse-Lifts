@@ -11,7 +11,7 @@ R=[]
 def ok(n,c,x=''): R.append(('PASS' if c else 'FAIL',n,x))
 SHOTS=os.environ.get('SHOTS')
 # d21 (week 2, day 1) is in progress — until something clears its started_at
-LIVE="""() => { window.__FB = []; window.__DAYS_PATCH = d => d.id === 'd21' && !(window.__writes || []).some(w => w[0] === 'workout_days' && w[1].started_at === null)
+LIVE="""() => { window.__FB = []; window.__DAYS_PATCH = d => d.id === 'd21' && !(window.__rpcs || []).some(r => r.fn === 'switch_active_day')
   ? { ...d, started_at: '2026-11-25T18:00:00Z' } : d; }"""
 async def main():
     async with async_playwright() as p:
@@ -43,8 +43,9 @@ async def main():
         ok('offers Start this day instead', await pg.locator('#startInstead').count()==1)
         if SHOTS: await pg.screenshot(path=os.path.join(SHOTS,'look-empty.png'))
         await pg.click('#startInstead'); await pg.wait_for_timeout(1500)
-        w=await pg.evaluate("(window.__writes||[]).filter(w => w[0]==='workout_days').map(w => w[1])")
-        ok('start instead: day 1 un-started, day 2 open for logging', any(x.get('started_at') is None and 'started_at' in x for x in w) and await pg.locator('.card[data-we] input:not([disabled])').count()>0, w)
+        w=await pg.evaluate("(window.__rpcs||[]).filter(r => r.fn === 'switch_active_day').map(r => r.args)")
+        direct=await pg.evaluate("(window.__writes||[]).filter(w => w[0]==='workout_days' && w[1].started_at === null).length")
+        ok('start instead: one server switch (day 1 → day 2), day 2 open for logging', w == [{'p_from': 'd21', 'p_to': 'd22'}] and direct == 0 and await pg.locator('.card[data-we] input:not([disabled])').count()>0, (w, direct))
         await pg.context.close()
         ok('no page errors', not errs, errs[:3])
         await br.close()

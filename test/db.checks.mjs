@@ -256,6 +256,58 @@ export async function runChecks(db) {
     await as(db, A, 'delete from public.mesocycles where id = $1', [mL]);
     console.log('LIGHT WEEK: preview counts, owner only, stale/duplicate refused with no change, nothing deleted, late sets kept, exact undo');
   }
+  // ---- v1.21.9 (QA audit F03): "Start <day> instead" re-checks and switches in one transaction
+  {
+    const plan = k => ({ client_key: k, name: 'Switch meso', weeks: 4, days_per_week: 3, focus: 'whole', priorities: {}, started_on: '2026-11-20',
+      days: [1, 2, 3, 4].flatMap(w => [1, 2, 3].map(di => ({ week: w, day_index: di, label: 'Day ' + di,
+        exercises: [{ exercise_id: ex.press.id, target_sets: 3, target_rir: 2 }] }))) });
+    const [{ create_mesocycle: mS }] = await as(db, A, 'select public.create_mesocycle($1)', [plan(uuid())]);
+    const day = async (w, di) => (await as(db, A, 'select id from public.workout_days where mesocycle_id = $1 and week = $2 and day_index = $3', [mS, w, di]))[0].id;
+    const st = async id => (await as(db, A, 'select started_at, completed_at, skipped_at from public.workout_days where id = $1', [id]))[0];
+    const d1 = await day(1, 1), d2 = await day(1, 2), d3 = await day(1, 3);
+    const sw = (u, a, b) => as(db, u, 'select public.switch_active_day($1, $2) r', [a, b]);
+    await as(db, A, 'update public.workout_days set started_at = now() where id = $1', [d1]);
+    // 1) nothing logged on day 1 → switch works: day 1 no longer started, day 2 started
+    const [{ r }] = await sw(A, d1, d2);
+    assert.deepEqual(r, { from: d1, to: d2 });
+    assert.ok((await st(d1)).started_at === null && (await st(d2)).started_at !== null, 'switched atomically');
+    // 2) the same tap again (retry / double tap): day 1 is no longer in progress → refused, nothing changes
+    const before = JSON.stringify([await st(d1), await st(d2), await st(d3)]);
+    await assert.rejects(sw(A, d1, d3), /no longer in progress/, 'second switch from the same day refused');
+    assert.equal(JSON.stringify([await st(d1), await st(d2), await st(d3)]), before, 'refused switch changed nothing');
+    // 3) a set logged on the workout in progress (e.g. on another phone) → refused, the set and the day untouched
+    const we2 = (await as(db, A, 'select id from public.workout_exercises where workout_day_id = $1', [d2]))[0].id;
+    await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 100, 8, now())`, [we2]);
+    await assert.rejects(sw(A, d2, d3), /Sets were logged/, 'logged sets block the switch');
+    assert.ok((await st(d2)).started_at !== null && (await st(d3)).started_at === null, 'day 2 stays the workout in progress');
+    assert.equal((await as(db, A, 'select count(*)::int n from public.sets where workout_exercise_id = $1', [we2]))[0].n, 1, 'the set is kept');
+    await as(db, A, 'delete from public.sets where workout_exercise_id = $1', [we2]);
+    // 4) target finished / skipped / hidden → refused
+    await as(db, A, 'update public.workout_days set completed_at = now() where id = $1', [d3]);
+    await assert.rejects(sw(A, d2, d3), /can't be started/, 'finished day refused');
+    await as(db, A, 'update public.workout_days set completed_at = null, skipped_at = now() where id = $1', [d3]);
+    await assert.rejects(sw(A, d2, d3), /can't be started/, 'skipped day refused');
+    await as(db, A, 'update public.workout_days set skipped_at = null, superseded_at = now() where id = $1', [d3]);
+    await assert.rejects(sw(A, d2, d3), /can't be started/, 'hidden day refused');
+    await as(db, A, 'update public.workout_days set superseded_at = null where id = $1', [d3]);
+    // 5) bad input, other meso, other user, anon
+    await assert.rejects(sw(A, d2, d2), /different days/, 'same day refused');
+    await assert.rejects(sw(A, d2, uuid()), /not found/i, 'unknown day');
+    const [{ create_mesocycle: mO }] = await as(db, A, 'select public.create_mesocycle($1)', [plan(uuid())]);
+    const other = (await as(db, A, 'select id from public.workout_days where mesocycle_id = $1 limit 1', [mO]))[0].id;
+    await assert.rejects(sw(A, d2, other), /same meso/, 'across mesos refused');
+    await assert.rejects(sw(B, d2, d3), /not found/i, "B cannot switch A's days");
+    await db.exec('set role anon');
+    try { await assert.rejects(db.query('select public.switch_active_day($1, $2)', [d2, d3]), /permission/i, 'anon refused'); } finally { await db.exec('reset role'); }
+    assert.ok((await st(d2)).started_at !== null && (await st(d3)).started_at === null, 'all refusals left day 2 in progress');
+    // 6) the target was already started earlier (resumed): its started_at is kept, not reset
+    await as(db, A, "update public.workout_days set started_at = '2026-11-20T10:00:00Z' where id = $1", [d3]);
+    await as(db, A, 'update public.workout_days set started_at = null where id = $1', [d3]);
+    await sw(A, d2, d3);
+    assert.ok((await st(d3)).started_at !== null && (await st(d2)).started_at === null);
+    await as(db, A, 'delete from public.mesocycles where id = any($1)', [[mS, mO]]);
+    console.log('SWITCH ACTIVE DAY: atomic switch, retries/logged sets/finished/skipped/hidden refused with no change, owner only');
+  }
   // ---- app_feedback (v1.15.0): add + read own only; no edits/deletes; needs a rating or a note
   await as(db, A, `insert into public.app_feedback (rating, kind, message, app_version) values (5, 'praise', 'nice', '1.15.0')`);
   await as(db, A, `insert into public.app_feedback (kind, message) values ('bug', 'rir arrow')`);
