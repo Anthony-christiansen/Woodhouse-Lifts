@@ -12,6 +12,26 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.8 — 2026-11-28 · Accessibility journeys tested; focus returns after the light-week dialog (QA audit v1.21.4, F07)
+
+**New test `a11y217`** (62 checks, dark and light) covers the states the screen-by-screen scan never reached:
+- **Rules:** axe with WCAG 2.0 / 2.1 / **2.2** A and AA, including 2.5.8 target size.
+- **Dialogs**, opened and closed with the keyboard: exercise info, add exercise, replace exercise, light-week preview. Each one must open as a named modal, take focus, make the page behind inert, close on Escape, and return focus to its button.
+- **Keyboard-only logging:** weight → Tab → reps → Tab → ✓ → Enter logs the set.
+- **Other screens:** the recovery questions (real buttons with text); a failed save announced in a live region; the light week with its weight range; look-only mode (every input disabled, so it reads as unavailable).
+- **Reflow at 320 CSS px** (200% zoom): no sideways scrolling on Home, the workout, the meso page and Settings.
+
+**Found and fixed:**
+- After the light-week preview closed (Escape or Cancel), focus didn't go back to "Take the light week early", so a keyboard or screen-reader user was dropped at the top of the page.
+- Cause: the button is disabled while its dialog is open, and a disabled button can't take focus.
+- Fix: every dialog now returns focus to its button once it's enabled again, unless focus has already moved somewhere on purpose.
+
+No other serious, critical or moderate violations were found. No visual change. No database change.
+
+Rollback: `release/v1.21.7`.
+
+---
+
 ## 1.21.7 — 2026-11-28 · "Take the light week now" is only suggested from recent ratings (QA audit v1.21.4, F05)
 
 **Found (new engine test, fails on 1.21.6):**

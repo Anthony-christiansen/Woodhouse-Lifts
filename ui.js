@@ -47,7 +47,17 @@ export function closeSheet() {
   sheet.hidden = true; sheet.innerHTML = ''; delete sheet.dataset.lock;
   for (const id of ['app', 'tabs']) document.getElementById(id)?.removeAttribute('inert');
   document.querySelector('header')?.removeAttribute('inert');
-  if (wasOpen && sheetReturn?.isConnected) sheetReturn.focus({ preventScroll: true });
+  // v1.21.8 (QA audit F07): focus goes back to the button that opened the dialog. Some buttons are disabled while their
+  // dialog is open (e.g. "Take the light week early") and re-enabled just after it closes — a disabled button can't take
+  // focus, so try again once it's enabled, unless focus has already moved somewhere on purpose.
+  const back = wasOpen ? sheetReturn : null;
+  if (back?.isConnected) {
+    back.focus({ preventScroll: true });
+    if (document.activeElement !== back) setTimeout(() => {
+      const idle = !document.activeElement || document.activeElement === document.body;
+      if (back.isConnected && !back.disabled && idle && sheet.hidden) back.focus({ preventScroll: true });
+    }, 0);
+  }
   sheetReturn = null;
 }
 // However the sheet gets hidden, the page behind it never stays inert.
