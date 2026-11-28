@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=65';
-import { ic } from '../icons.js?v=65';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=65';
-import { toast, openSheet, closeSheet } from '../ui.js?v=65';
-import { profile, setBuilder } from '../state.js?v=65';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=65';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=65';
+import * as L from '../logic.js?v=66';
+import { ic } from '../icons.js?v=66';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=66';
+import { toast, openSheet, closeSheet } from '../ui.js?v=66';
+import { profile, setBuilder } from '../state.js?v=66';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=66';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=66';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 export async function pendingRecovery(day, muscles) {
@@ -219,13 +219,18 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // v1.21.0 (owner request): a small recommended weight range for today, under the last set (above + set / − set).
   // Inside the automatic-increase limits; display only — suggestions, reps re-targeting and sets are unchanged.
   const rangeLine = we => {
+    if (deload && !day.completed_at && !isCardio(we) && prev[we.exercise_id]?.sets.length) {
+      // v1.21.3: light week — a band around the lighter weight, and reps stay inside the lift's range.
+      const sg = suggestionFor(we, 0);
+      return sg?.low != null && sg.high != null && sg.low < sg.high ? `<div class="wt-range" data-range="${we.id}">${ic('scale')} Light week <b>${fmt(sg.low)}–${fmt(sg.high)} ${unit()}</b> <span class="muted">· ${sg.exposure === 'later' ? 'about half' : 'about 85%'} of last week</span></div>` : '';
+    }
     if (day.completed_at || deload || isCardio(we) || we.exercises.load_type !== 'weighted' || !prev[we.exercise_id]?.sets.length) return '';
     const rr = L.recommendedRange({ prevWeight: baseFor(we, 0)?.weight, suggested: suggestionFor(we, 0)?.weight, window: windowFor(we), ex: we.exercises, unit: unit() });
     return rr ? `<div class="wt-range" data-range="${we.id}">${ic('scale')} Range today <b>${fmt(rr.low)}–${fmt(rr.high)} ${unit()}</b> <span class="muted">· reps adjust</span></div>` : '';
   };
   const coachLine = we => {
     if (day.completed_at || isCardio(we)) return we.flag && !day.completed_at ? `<div class="coach-flag">${esc(we.flag)}</div>` : '';
-    const n = suggestionFor(we, 0)?.note, x = insights[we.exercise_id], st = x && FLAG[x.status.status] ? x.status : null;
+    const n = suggestionFor(we, 0)?.note, x = insights[we.exercise_id], st = !deload && x && FLAG[x.status.status] ? x.status : null;   // v1.21.3: no trend warnings on the light week
     const plan = n && n !== 'Deload' ? `${ic(/faster|extra rep/i.test(n) ? 'trendUp' : /holding|smaller|same weight/i.test(n) ? 'pause' : 'arrowUpRight')} <span class="prog-note">This week: ${esc(n)}</span>` : '';
     const trend = !st ? '' : st.status === 'pr' ? `${ic('trophy', 'pr')} New best last time (+${st.pct.toFixed(1)}%)`
       : st.status === 'stalled' ? `${ic('minus')} Same as the last 2 weeks — tap for a tip` : `${ic('trendDown')} ${Math.abs(st.pct).toFixed(1)}% under 2 weeks ago — tap for a tip`;
@@ -247,6 +252,18 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (meso.status === 'planned') await sb.from('mesocycles').update({ status: 'active' }).eq('id', meso.id);
   }
 
+  // v1.21.3: on the light week, a muscle already trained in an earlier session of this week gets the lighter
+  // "later" deload (about half the weight); its first session that week gets the moderate one (doc §1.8).
+  const deloadDone = new Set();
+  if (deload) {
+    const r = await sb.from('workout_days').select('id, started_at, workout_exercises(exercises(muscle_group), sets(completed_at))')
+      .eq('mesocycle_id', meso.id).eq('week', day.week).neq('id', day.id);
+    if (!r.error) for (const d of r.data || []) {
+      if (!d.started_at || (day.started_at && d.started_at >= day.started_at)) continue;
+      for (const w of d.workout_exercises || []) if ((w.sets || []).some(z => z.completed_at)) deloadDone.add(w.exercises?.muscle_group);
+    }
+  }
+  const deloadExposure = we => (deloadDone.has(we.exercises.muscle_group) ? 'later' : 'first');
   const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : unit();
   const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? (p.sets[i] || p.sets[p.sets.length - 1]) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
@@ -259,7 +276,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const suggestionFor = (we, i) => {
     const p = prev[we.exercise_id]; if (!p?.sets.length) return null;
     const base = baseFor(we, i);
-    return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload,
+    return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload, deloadExposure: deloadExposure(we),
       unit: unit(), mode: modeFor(we),
       speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
@@ -299,7 +316,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           <li>On the <b>first exercise for each muscle</b>, tap <b>${ic('info')}</b> for 2–3 light ramp-up sets worked out from today’s weight.</li>
           <li>Warm-up sets are <b>not logged</b> and never count toward your sets or progress — only log working sets.</li></ol>
           <button class="ghost sm" id="warmOk">Got it</button></div>`; })()}
-    ${deload ? '<div class="card info small"><b>Light (deload) week.</b> Same weights as last week, half the sets, stop about 4 reps short of failure.</div>' : ''}
+    ${deload ? '<div class="card info small"><b>Light (deload) week.</b> Half the sets. The first time you train a muscle this week, about 85% of last week’s weight; after that, about half. Reps stay in each lift’s range, stopping well short of failure.</div>' : ''}
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
@@ -369,6 +386,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     return page === 'workout' && (!id || id === String(dayId)) && wes.some(w => app.querySelector(`[data-we="${w.id}"]`)); };
   // Progression indicator per exercise: best estimated strength today vs last time (doc §1.7).
   function exerciseTrend(we) {
+    if (deload) return null;   // v1.21.3: lighter on purpose — no ▼ vs last week on the light week
     const card = app.querySelector(`[data-we="${we.id}"]`); if (!card) return null;
     if (isCardio(we)) { // cardio progression = session load (minutes × RPE) vs last time
       const cur = [...card.querySelectorAll('.set.done')].reduce((a, r) => a + L.cardioLoad({ minutes: r.querySelector('[data-f="duration"]').value, rpe: r.querySelector('[data-f="rpe"]').value }), 0);
@@ -525,6 +543,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const dir = Math.abs(d) < 1e-9 ? 'level' : d > 0 ? 'up' : 'down';
       const good = dir === 'level' ? 'level' : (dir === 'up') !== invert ? 'good' : 'back';
       let cls = good, note = '';
+      if (deload && dir === 'down') { cls = 'level'; note = ' — light week, lighter on purpose'; }
       // Fewer reps at a heavier weight isn't a step back if overall performance (load × reps) held or improved.
       if (f === 'reps' && dir === 'down' && ex.load_type === 'weighted' && old?.weight != null) {
         const wNow = Number(row.querySelector('[data-f="weight"]').value || old.weight);
