@@ -1049,3 +1049,55 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.deepEqual(got, ['first', 'first', 'first', 'later', 'later'], 'Workouts 1–3 first days (abs/shoulders repeating don\'t flip them); 4–5 repeat days');
   console.log('V1.21.4 DELOAD TESTS PASSED');
 }
+// --- v1.21.5 (QA audit P1, deload consistency): edge cases for the by-day light week ---
+{
+  const legs = ['Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs'], chest = ['Chest', 'Triceps', 'Shoulders', 'Abs'];
+  const day = (i, muscles, extra = {}) => ({ id: 'd' + i, day_index: i, muscles, ...extra });
+  const D = ms => ms.map(m => ({ muscle: m, sets: 2 }));
+  // skipped first leg day: the second leg day becomes the FIRST leg day of the week (80% / half reps)
+  let e = L.earlierMuscles([day(1, legs, { skipped_at: 'x' }), day(2, chest), day(3, ['Back', 'Biceps'])], day(4, legs));
+  assert.equal(L.deloadDayExposure(D(legs), e), 'first', 'skipped Workout 1 → Workout 4 legs are the first legs this week');
+  // a day hidden by an early light week never counts
+  e = L.earlierMuscles([day(1, legs, { superseded_at: 'x' })], day(4, legs));
+  assert.equal(L.deloadDayExposure(D(legs), e), 'first', 'hidden days don\'t count');
+  // the normal week: Workout 4 repeats Workout 1
+  e = L.earlierMuscles([day(1, legs), day(2, chest), day(3, ['Back', 'Biceps'])], day(4, legs));
+  assert.equal(L.deloadDayExposure(D(legs), e), 'later', 'Workout 4 repeats the legs from Workout 1');
+  // a later day number never counts as "earlier", even if done first (Workout order, not the order you trained)
+  e = L.earlierMuscles([day(4, legs, { completed_at: 'x' })], day(1, legs));
+  assert.equal(L.deloadDayExposure(D(legs), e), 'first', 'Workout 1 stays a first day even if Workout 4 was done before it');
+  // the day itself is ignored
+  assert.equal(L.earlierMuscles([day(4, legs)], day(4, legs)).size, 0);
+  // a day of only cardio, or an empty day, is a first day (nothing to repeat)
+  assert.equal(L.deloadDayExposure([{ muscle: 'Cardio', sets: 2 }], new Set(['Quads'])), 'first');
+  assert.equal(L.deloadDayExposure([], new Set(['Quads'])), 'first');
+  // exactly half repeating is NOT a repeat day (needs more than half)
+  assert.equal(L.deloadDayExposure([{ muscle: 'Quads', sets: 2 }, { muscle: 'Chest', sets: 2 }], new Set(['Quads'])), 'first');
+  // no history for a lift → no light-week suggestion (the app asks you to pick a weight)
+  assert.equal(L.suggestSet({ prev: null, ex: { load_type: 'weighted' }, targetRir: 4, deload: true, deloadExposure: 'later', unit: 'lb' }), null);
+  // minimum increments: a light dumbbell where 50% can't go below one increment
+  const db5 = { load_type: 'weighted', equipment: 'Dumbbell', rep_min: 8, rep_max: 15 };
+  const small = L.deloadPlan({ prev: { weight: 10, reps: 12 }, ex: db5, unit: 'lb', exposure: 'later' });
+  assert.ok(small.weight >= L.increment(db5, 'lb') && small.weight <= 10, 'never below one increment: ' + small.weight);
+  // a lift already at one increment stays there (can't go lighter)
+  assert.equal(L.deloadPlan({ prev: { weight: L.increment(db5, 'lb'), reps: 12 }, ex: db5, unit: 'lb', exposure: 'later' }).weight, L.increment(db5, 'lb'));
+  // QA audit F02: low reps, kg bar floor, assisted/bodyweight/unloaded fallbacks, same exercise twice a week
+  const m8 = { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
+  assert.deepEqual([2, 1].map(r => L.deloadPlan({ prev: { weight: 100, reps: r }, ex: m8, exposure: 'first' }).reps), [1, 1], 'half of 2 → 1, half of 1 → 1 (never 0)');
+  const kbar = { load_type: 'weighted', equipment: 'Barbell', rep_min: 5, rep_max: 10 };
+  assert.equal(L.deloadPlan({ prev: { weight: 30, reps: 8 }, ex: kbar, unit: 'kg', exposure: 'later' }).weight, 20, 'kg: never under the 20 kg bar');
+  assert.equal(L.deloadPlan({ prev: { weight: 20, reps: 8 }, ex: kbar, unit: 'kg', exposure: 'first' }).weight, 20, 'kg: an empty bar stays an empty bar');
+  assert.equal(L.deloadPlan({ prev: { weight: 50, reps: 8 }, ex: kbar, unit: 'lb', exposure: 'later' }).weight, 45, 'lb: never under the 45 lb bar');
+  const asst = L.deloadPlan({ prev: { weight: 60, reps: 10 }, ex: { load_type: 'assisted', rep_min: 6, rep_max: 12 }, exposure: 'first' });
+  assert.deepEqual([asst.weight, asst.reps, asst.low ?? null], [60, 5, null], 'assisted: same assistance, half the reps, no weight band');
+  const bwl = L.deloadPlan({ prev: { weight: 25, reps: 10 }, ex: { load_type: 'bodyweight', rep_min: 6, rep_max: 15 }, exposure: 'later' });
+  assert.deepEqual([bwl.weight, bwl.reps], [12.5, 10], 'bodyweight with added load: the added load halves, reps the same');
+  assert.deepEqual(Object.values(L.deloadPlan({ prev: { weight: null, reps: 12 }, ex: { load_type: 'bodyweight' }, exposure: 'first' })).slice(0, 1), [6], 'unloaded: reps only');
+  // the same exercise on two days: day rule, so Workout 1 and Workout 4 give different targets for the same lift
+  const w1 = L.suggestSet({ prev: { weight: 100, reps: 10, rir: 0 }, ex: m8, targetRir: 4, deload: true, deloadExposure: 'first', unit: 'lb' });
+  const w4 = L.suggestSet({ prev: { weight: 100, reps: 10, rir: 0 }, ex: m8, targetRir: 4, deload: true, deloadExposure: 'later', unit: 'lb' });
+  assert.deepEqual([w1.weight, w1.reps, w4.weight, w4.reps], [80, 5, 50, 10], 'same lift twice: 80 × 5 on the first day, 50 × 10 on the repeat day');
+  // a planned-but-not-started earlier day still counts (the owner's rule is by Workout order; only skipped/hidden don't)
+  assert.equal(L.deloadDayExposure(D(legs), L.earlierMuscles([day(1, legs)], day(4, legs))), 'later', 'Workout 1 not started yet → Workout 4 is still the repeat leg day');
+  console.log('V1.21.5 DELOAD EDGE-CASE TESTS PASSED');
+}

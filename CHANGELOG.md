@@ -12,6 +12,30 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.5 — 2026-11-28 · Early light week uses the same 70% sets as the scheduled one (QA audit P1, deload consistency)
+
+**Found:** the scheduled light week (last week of a meso) gets 70% of the sets since 1.21.4, but starting a light week early from the meso page used a database function that still gave half, rounded up. Example: a 5-set exercise got 4 sets in a scheduled light week but 3 in an early one.
+
+**Fix:**
+- New migration `20261128000000_early_light_week_70`: `start_light_week` sets each exercise to `round(sets × 7 / 10)`, at least 1. Only that expression changes. The revision check, locks, hidden-not-deleted later days, stored undo targets and grants are unchanged.
+- The app's `deloadSets` uses the same whole-number formula (`n × 7 / 10`), and a database test checks that the server and app agree for every set count from 0 to 40.
+- Weights and reps were already the same for both kinds of light week, because the app works them out from the day (first days 80% weight / half reps, repeat days 50% / same reps).
+- The confirm screen for an early light week now says "70% of the sets, lighter weights".
+
+**Edge cases now tested (engine, `earlierMuscles` + `deloadDayExposure`):**
+- A skipped first leg day makes the second leg day the first legs of the week.
+- Days hidden by an early light week don't count.
+- Workout order wins over the order you trained in.
+- Cardio-only and empty days are first days, and a day needs *more* than half its sets repeating to count as a repeat day.
+- A lift with no history gets no suggestion.
+- Weights never go below one increment.
+
+**Approval:** the migration is **not applied**. It waits for the owner's explicit approval (see the PR). The app part ships after it, so the screen never says 70% while the server still gives half.
+
+Rollback: app `release/v1.21.4`; database `supabase/ops/rollback_20261128000000_early_light_week_70.sql` (tested both ways in CI by `rollback.lw70.check.mjs`). Light weeks already started keep their targets either way, and undo still restores them exactly.
+
+---
+
 ## 1.21.4 — 2026-11-28 · Light (deload) week by day: the owner's rule
 
 Replaces the 1.21.3 percentages (85% / about half, reps kept in range), which the owner asked to change after reviewing the research.

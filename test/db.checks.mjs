@@ -222,7 +222,12 @@ export async function runChecks(db) {
     assert.equal((await as(db, A, 'select weeks from public.mesocycles where id = $1', [mL]))[0].weeks, 4);
     assert.equal((await as(db, A, 'select count(*)::int n from public.workout_days where mesocycle_id = $1 and week > 4 and superseded_at is not null', [mL]))[0].n, 4, 'later weeks hidden, not deleted');
     const w4 = await as(db, A, `select we.target_sets, we.target_rir, we.exercise_id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and d.week = 4`, [mL]);
-    assert.ok(w4.every(x => x.target_rir === 4) && w4.filter(x => x.exercise_id === ex.press.id).every(x => x.target_sets === 3) && w4.filter(x => x.exercise_id === ex.pull.id).every(x => x.target_sets === 2), 'light week targets');
+    // v1.21.5: 70% of the week's sets, rounded (5 → 4, 3 → 2) — the same rule as the scheduled light week (L.deloadSets)
+    assert.ok(w4.every(x => x.target_rir === 4) && w4.filter(x => x.exercise_id === ex.press.id).every(x => x.target_sets === L.deloadSets(5) && x.target_sets === 4)
+      && w4.filter(x => x.exercise_id === ex.pull.id).every(x => x.target_sets === L.deloadSets(3) && x.target_sets === 2), 'light week targets: ' + JSON.stringify(w4));
+    // the server's rounding matches the app's for every realistic set count (0–40)
+    const sqlSets = (await db.query(`select n, greatest(1, round(n * 7 / 10.0))::int s from generate_series(0, 40) n order by n`)).rows.map(r => r.s);
+    assert.deepEqual(sqlSets, Array.from({ length: 41 }, (_, n) => L.deloadSets(n)), 'early (server) and scheduled (app) light weeks give the same sets');
     // duplicate / retry after a timeout with the old revision → refused, still exactly one change
     const after1 = await snapshot();
     await assert.rejects(as(db, A, 'select public.start_light_week($1, 0)', [mL]), /changed since the preview/, 'duplicate request refused');

@@ -1245,7 +1245,8 @@ export function setBreakdown(plan, libById, fraction = 0.5) {
 }
 
 export const DELOAD_SETS = 0.7;   // v1.21.4 (owner's rule): 70% of the last working week's sets, rounded (was half)
-export const deloadSets = lastWeekSets => Math.max(1, Math.round((lastWeekSets || 0) * DELOAD_SETS));
+// n × 7 / 10 (whole-number maths) so the app and the early-light-week SQL round identically (v1.21.5).
+export const deloadSets = lastWeekSets => Math.max(1, Math.round((lastWeekSets || 0) * 7 / 10));
 /**
  * v1.21.4 (owner's rule) — which light-week rule a whole DAY follows. A day is a "repeat" day (half weight, same reps)
  * when most of its working sets are for muscles already trained on an earlier, not-skipped day of this light week;
@@ -1253,6 +1254,18 @@ export const deloadSets = lastWeekSets => Math.max(1, Math.round((lastWeekSets |
  * doesn't flip one exercise on an otherwise new day. Cardio doesn't count.
  * today: [{ muscle, sets }], earlier: Set of muscles trained on earlier days. Returns 'first' | 'later'.
  */
+/**
+ * v1.21.5 — the muscles trained on EARLIER days of this light week: days with a lower Workout number, not skipped and
+ * not hidden by an early light week. days: [{ id, day_index, skipped_at, superseded_at, muscles: [name] }].
+ */
+export function earlierMuscles(days, today) {
+  const out = new Set();
+  for (const d of days || []) {
+    if (d.id === today.id || !(d.day_index < today.day_index) || d.skipped_at || d.superseded_at) continue;
+    for (const m of d.muscles || []) if (m) out.add(m);
+  }
+  return out;
+}
 export function deloadDayExposure(today, earlier) {
   const rows = (today || []).filter(x => x.muscle && x.muscle !== 'Cardio');
   const total = rows.reduce((a, x) => a + Math.max(1, Number(x.sets) || 0), 0);

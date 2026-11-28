@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=67';
-import { ic } from '../icons.js?v=67';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=67';
-import { toast, openSheet, closeSheet } from '../ui.js?v=67';
-import { profile } from '../state.js?v=67';
-import { sb, saveState } from '../net.js?v=67';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=67';
+import * as L from '../logic.js?v=68';
+import { ic } from '../icons.js?v=68';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=68';
+import { toast, openSheet, closeSheet } from '../ui.js?v=68';
+import { profile } from '../state.js?v=68';
+import { sb, saveState } from '../net.js?v=68';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=68';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -83,7 +83,7 @@ export async function renderHome() {
     ${meso ? lateCard(meso, late) : ''}
     ${showFatigue ? `<div class="card warn" id="fatigueCard"><h3>${ic('alert')} Signs of fatigue — light week now?</h3>
         <div class="small">${esc(fatigue.why)}</div>
-        <div class="muted tiny mt6">A light week (half the sets, easy effort) usually lets recovery catch up. This is a rule of thumb from your ratings, not a diagnosis — your call.</div>
+        <div class="muted tiny mt6">A light week (fewer sets, lighter weights) usually lets recovery catch up. This is a rule of thumb from your ratings, not a diagnosis — your call.</div>
         ${fatigue.local?.joint?.length ? `<div class="muted tiny mt6">Joint discomfort (${esc(fatigue.local.joint.join(', '))}) isn’t counted here — it’s handled on that exercise (swap or lighten it).${fatigue.local.severeJoint?.length ? ' Sharp or lasting pain is worth getting checked.' : ''}</div>` : ''}
         <div class="row mt6"><button class="primary sm" id="fatigueYes">Take the light week now</button><button class="sm" id="fatigueNo">Not now</button></div></div>` : ''}
     ${meso ? `<div class="card drill" tabindex="0" role="link" data-go="#/meso/${meso.id}"><div class="row"><div class="grow"><div class="muted small">Mesocycle</div><b>${esc(meso.name)}</b></div>
