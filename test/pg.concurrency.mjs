@@ -95,6 +95,31 @@ try {
     assert.deepEqual(await state(m), before, 'refused request: every row unchanged');
     console.log('race 4 (stale revision): refused, every row unchanged'); }
 
+  // 5. (v1.21.9, QA audit F03) two "Start <day> instead" taps at once from the same workout, to different days
+  { const m = await newMeso(); const d41 = await dayId(m, 4, 1), d42 = await dayId(m, 4, 2), d51 = await dayId(m, 5, 1);
+    await c1.query('update public.workout_days set started_at = now() where id = $1', [d41]);
+    const res = await Promise.allSettled([c1.query('select public.switch_active_day($1, $2)', [d41, d42]), c2.query('select public.switch_active_day($1, $2)', [d41, d51])]);
+    const ok = res.filter(r => r.status === 'fulfilled'), bad = res.filter(r => r.status === 'rejected');
+    assert.equal(ok.length, 1, 'exactly one switch applies'); assert.match(bad[0].reason.message, /no longer in progress/);
+    const started = (await c1.query('select count(*)::int n from public.workout_days where id = any($1) and started_at is not null and completed_at is null', [[d41, d42, d51]])).rows[0].n;
+    assert.equal(started, 1, 'exactly one workout in progress afterwards');
+    console.log('race 5 (two switches at once): one applied, one refused, one workout in progress'); }
+
+  // 6. (v1.21.9) a set being saved on the workout in progress (open transaction on c1) while another device switches
+  { const m = await newMeso(); const d41 = await dayId(m, 4, 1), d42 = await dayId(m, 4, 2), we41 = await weId(m, 4, 1);
+    await c1.query('update public.workout_days set started_at = now() where id = $1', [d41]);
+    await c1.query('begin');
+    await c1.query(`insert into public.sets (workout_exercise_id, set_index, weight, reps, rir, completed_at) values ($1, 1, 100, 8, 2, now())`, [we41]);
+    const sw = c2.query('select public.switch_active_day($1, $2)', [d41, d42]).then(() => 'switched', e => e.message);
+    await new Promise(r => setTimeout(r, 400));
+    await c1.query('commit');
+    const out = await sw;
+    const st = (await c1.query('select (select started_at is not null from public.workout_days where id = $1) a, (select started_at is not null from public.workout_days where id = $2) b, (select count(*)::int from public.sets where workout_exercise_id = $3) n', [d41, d42, we41])).rows[0];
+    assert.equal(st.n, 1, 'the set is kept');
+    assert.match(out, /Sets were logged/, 'the switch waited for the save and then refused: ' + out);
+    assert.ok(st.a && !st.b, 'the workout with the set stays in progress');
+    console.log('race 6 (set saving during a switch): switch waited, then refused; set kept, workout stays in progress'); }
+
   await c1.end(); await c2.end(); await admin.end();
   console.log('PG CONCURRENCY TESTS PASSED (real PostgreSQL ' + binDir.match(/\d+/)?.[0] + ', 2 connections)');
 } catch (e) { fail = e; }

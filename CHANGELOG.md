@@ -12,6 +12,35 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.9 — 2026-11-28 · "Start <day> instead" re-checks and switches in one step (QA audit v1.21.4, F03)
+
+**Found:**
+- When another workout was in progress with nothing logged, "Start <day> instead" used the set count from when the page *loaded*.
+- Tapping the button minutes later then cleared that workout with a plain update, even if a set had been logged on another phone in between.
+- The real-PostgreSQL race tests also showed a set *being saved* at that moment wasn't waited for.
+
+**Fix:**
+- New database function `switch_active_day(from, to)`, migration `20261128010000_switch_active_day`, owner-approved.
+- In one transaction it locks both days and the current day's exercises, then checks:
+  - the current workout is still in progress with **no logged sets** (waiting for a set that's being saved);
+  - the new day is open.
+- If so, it switches both days. Otherwise it changes nothing.
+- The app calls it, and:
+  - **Sets logged elsewhere:** "<day> has sets logged now (maybe from another phone), so it stays your workout. Nothing was changed." Then it takes you back to that workout.
+  - **No signal:** "nothing was changed", and the button works again.
+  - **Answer lost on the way back:** it checks the server first, so a switch that did happen opens normally.
+  - **Function missing:** a clear "database update" message.
+
+**Tests:**
+- **DB (PGlite):** switch, retry refused, logged sets refused (set kept), finished / skipped / hidden day refused, same day, unknown day, other meso, other user, anon.
+- **Real PostgreSQL:** race 5, two switches at once → exactly one applies; race 6, a set saving during a switch → the switch waits, then refuses.
+- **Rollback:** `rollback.switch.check.mjs` (in CI).
+- **Browser:** `daysw218` (19 checks), and `lookweek211` updated to expect the one server call.
+
+Rollback: app `release/v1.21.8` **first**, then `supabase/ops/rollback_20261128010000_switch_active_day.sql`.
+
+---
+
 ## 1.21.8 — 2026-11-28 · Accessibility journeys tested; focus returns after the light-week dialog (QA audit v1.21.4, F07)
 
 **New test `a11y217`** (62 checks, dark and light) covers the states the screen-by-screen scan never reached:
@@ -85,7 +114,7 @@ Rollback: `release/v1.21.5`.
 - A lift with no history gets no suggestion.
 - Weights never go below one increment.
 
-**Approval:** the owner approved on 2026-11-28 ("Approved push the changes"). The migration was applied to production first (backup snapshot #12 taken before; verified afterwards: new rule in the function, grants authenticated-only, row counts unchanged, server rounding identical to the app for 1–10 sets), then the app was merged.
+**Approval:** the owner approved on 2026-11-28 ("Approved push the changes"). The migration was applied to production first (backup snapshot 2026-11-28 20:29 UTC taken before, 12 tables; verified afterwards: new rule in the function, grants authenticated-only, row counts unchanged, server rounding identical to the app for 1–10 sets), then the app was merged.
 
 Rollback: app `release/v1.21.4`; database `supabase/ops/rollback_20261128000000_early_light_week_70.sql` (tested both ways in CI by `rollback.lw70.check.mjs`). Light weeks already started keep their targets either way, and undo still restores them exactly.
 
