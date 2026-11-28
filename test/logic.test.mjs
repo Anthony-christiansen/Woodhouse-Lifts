@@ -1122,3 +1122,70 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.equal(L.fatigueCheck(rough(2, 3), { week: 5, weeks: 7 }).suggest, false, 'gap week → not recent');
   console.log('V1.21.7 FATIGUE RECENCY TESTS PASSED');
 }
+
+// --- QA audit v1.21.4 F08: closed-loop lifters over two mesos, and a randomized check of the set rules ---
+// The engine suggests; a simulated lifter with a TRUE strength level (that grows, stalls or dips, with ±2% day-to-day
+// noise) does as many reps as that strength allows at the target effort; the app plans from what was actually done.
+{
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const e1 = (w, r, rir = 0) => w * (1 + (r + rir) / 30);
+  const lifts = [
+    { name: 'Machine press', load_type: 'weighted', equipment: 'Machine', kind: 'compound', rep_min: 8, rep_max: 15, tags: [] },
+    { name: 'DB row', load_type: 'weighted', equipment: 'Dumbbell', kind: 'compound', rep_min: 6, rep_max: 12, tags: [] },
+    { name: 'Barbell squat', load_type: 'weighted', equipment: 'Barbell', kind: 'compound', rep_min: 5, rep_max: 10, tags: ['axial'] },
+  ];
+  const growth = { beginner: w => 1 + 0.01 * w, intermediate: w => 1 + 0.005 * w, advanced: w => 1 + 0.0015 * w, plateau: () => 1,
+    'dip then recover': w => (w === 3 || w === 4 ? 0.95 : 1 + 0.004 * w) };
+  let checks = 0;
+  for (const [who, cap] of Object.entries(growth)) for (const ex of lifts) for (const unit of ['lb', 'kg']) {
+    const base = unit === 'kg' ? (ex.equipment === 'Barbell' ? 80 : 40) : (ex.equipment === 'Barbell' ? 185 : 90), weeks = 6;
+    const startReps = Math.round((ex.rep_min + ex.rep_max) / 2);
+    let prev = { weight: base, reps: startReps, rir: 3 }, trail = [{ weight: base, reps: startReps }], streak = 0, first = null, last = null;
+    for (let meso = 1; meso <= 2; meso++) {
+      for (let wk = 2; wk <= weeks; wk++) {
+        const gw = (meso - 1) * weeks + wk, t = L.rirForWeek(wk, weeks);
+        const s = L.suggestSet({ prev, ex, targetRir: t.rir, prevTargetRir: prev.rir, deload: t.deload, unit, mode: L.progressionMode(trail, ex, unit),
+          speed: L.liftSpeed({ workload: 1, joint_pain: 0 }, { workload: 1, joint_pain: 0, soreness: 1 }), mesoStart: trail[0].weight });
+        const tag = `${who} / ${ex.name} / ${unit} meso ${meso} wk ${wk}: ${prev.weight}×${prev.reps} → ${s.weight}×${s.reps}`;
+        const capacity = e1(base, startReps, 3) * cap(gw) * (0.98 + rnd() * 0.04);
+        // the lifter logs what they really did: short of the plan when weaker, up to 2 reps over it when stronger
+        const done = Math.max(1, Math.min(s.reps + 2, Math.floor(30 * (capacity / s.weight - 1) - t.rir)));
+        if (t.deload) { assert.ok(s.weight <= prev.weight && s.reps <= prev.reps, 'light week lighter ' + tag); checks++; break; }
+        // never prescribe far beyond what the lifter can do: ≤ 10% over true capacity, even in a sudden, unannounced 5% dip
+        // with ±2% day-to-day noise (the app can only react the week after)
+        assert.ok(e1(s.weight, s.reps, t.rir) <= capacity * 1.10, `demand ${(e1(s.weight, s.reps, t.rir) / capacity).toFixed(3)} ` + tag);
+        // automatic weekly raise is capped at one step (5 lb / 2.5 kg)
+        assert.ok(s.weight - prev.weight <= (unit === 'kg' ? 2.5 : 5) + 1e-9, 'step cap ' + tag);
+        // misses don't snowball: never more than 2 weeks running below the suggestion
+        streak = done < s.reps ? streak + 1 : 0; assert.ok(streak <= 2, 'misses snowball ' + tag);
+        first ??= e1(s.weight, done); last = e1(s.weight, done);
+        prev = { weight: s.weight, reps: done, rir: t.rir }; trail.push({ weight: s.weight, reps: done }); checks += 3;
+      }
+      // next meso: week 1 is planned from the last working week (its real effort) at the new week-1 target, like the app
+      if (meso === 1) {
+        const r1 = L.rirForWeek(1, weeks).rir, gw = weeks + 1;
+        const s1 = L.suggestSet({ prev, ex, targetRir: r1, prevTargetRir: prev.rir, deload: false, unit, mode: L.progressionMode(trail, ex, unit), firstWeek: true });
+        const capacity = e1(base, startReps, 3) * cap(gw) * (0.98 + rnd() * 0.04);
+        assert.ok(e1(s1.weight, s1.reps, r1) <= capacity * 1.10, `new meso week 1 demand ${(e1(s1.weight, s1.reps, r1) / capacity).toFixed(3)} ${who} ${ex.name} ${unit}`);
+        const done = Math.max(1, Math.min(s1.reps + 2, Math.floor(30 * (capacity / s1.weight - 1) - r1)));
+        prev = { weight: s1.weight, reps: done, rir: r1 }; trail = [{ weight: s1.weight, reps: done }]; checks++;
+      }
+    }
+    if (who === 'beginner') { assert.ok(last > first * 1.04, `beginner ${ex.name} ${unit} progresses over two mesos (${first.toFixed(0)} → ${last.toFixed(0)})`); checks++; }
+  }
+  // the set rules (§5) under 4,000 random — often inconsistent — ratings: volume only goes up for a repeated stall
+  // with good recovery, never by more than 2, and +2 only for Emphasize after 3+ stalls with full recovery.
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let i = 0; i < 4000; i++) {
+    const a = { R: pick([null, 0, 1, 2, 3]), L: pick([null, 0, 1, 2, 3]), J: pick([null, 0, 1, 2, 3]), P: pick([null, 0, 1, 2, 3]), F: pick([null, -1, 0, 1]),
+      priority: pick(['emphasize', 'grow', 'maintain', 'skip']), stalls: pick([null, 0, 1, 2, 3, 4]), justAdded: rnd() < 0.2 };
+    const d = L.setAdjustment(a).delta, tag = JSON.stringify(a) + ' → ' + d;
+    assert.ok(d >= -1 && d <= 2, 'range ' + tag);
+    if (d > 0) assert.ok(a.F === 0 && a.stalls >= 2 && !a.justAdded && a.R != null && a.R <= 1 && a.L != null && a.L <= 1 && !(a.J >= 2)
+      && (a.priority === 'grow' || a.priority === 'emphasize'), 'sets added only for a repeated stall with good recovery ' + tag);
+    if (d === 2) assert.ok(a.priority === 'emphasize' && a.stalls >= 3 && a.R === 0 && a.L === 0 && a.P != null && a.P <= 1 && !(a.J >= 1), '+2 rule ' + tag);
+    if (d < 0) assert.ok(a.J === 3 || a.R === 3 || (a.F === -1 && a.R >= 2), 'sets removed only for joint pain / poor recovery ' + tag);
+    checks++;
+  }
+  console.log(`V1.21.10 LONG-TERM SIM PASSED (5 lifters × 3 lifts × lb/kg × 2 mesos + 4,000 random ratings, ${checks} checks)`);
+}

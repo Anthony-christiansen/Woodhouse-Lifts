@@ -12,6 +12,24 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## Tests & CI — 2026-11-28 (no app change) · Long-term simulations, delete-guard edges, pinned CI actions (QA audit v1.21.4, F08 / F06 / ops)
+
+- **F08: closed-loop simulation** (engine tests, `V1.21.10 LONG-TERM SIM`, 4,816 checks):
+  - **Lifters:** five simulated lifters (beginner, intermediate, advanced, plateau, a sudden 5% dip then recovery), each with a true strength level and ±2% daily noise, logging what they really did (short of the plan, or up to 2 reps over).
+  - **Coverage:** two mesos with light week and carry-over; machine, dumbbell and barbell lifts; lb and kg.
+  - **Holds:** never more than 10% over true capacity; raises within one step; misses never run more than 2 weeks; beginners progress.
+  - **Set rules:** 4,000 random, often inconsistent, rating combinations; sets only go up for a repeated stall with good recovery and only down for joint pain or poor recovery.
+  - **Found while building it:** two mistakes in my own first draft of the simulation (wrong carry-over effort; a lifter who never beat the plan). No engine bug was found.
+- **F06: delete-guard edges** (DB tests):
+  - a malformed `based_on` is refused (a permanent error, so the set stays in "Sync problems" rather than vanishing);
+  - tombstones older than 30 days are cleared, so a phone offline for over 30 days can put back a set deleted elsewhere. This is the documented limit, now shown by a test;
+  - another user's deletes can't affect your saves (tombstones are private).
+  - No cutoff for old app versions was added. There's no way to see which versions are in use; adding the app version to set saves would make that possible.
+- **CI:** GitHub Actions pinned to exact commits (`checkout`, `setup-node`, `setup-python`, `upload-artifact`), tag kept as a comment. Update them by hand when bumping.
+- **Branch protection** couldn't be turned on from Claude's session (GitHub refuses settings changes there). Owner: Settings → Rules → require the `tests` check on `main`.
+
+---
+
 ## 1.21.9 — 2026-11-28 · "Start <day> instead" re-checks and switches in one step (QA audit v1.21.4, F03)
 
 **Found:**

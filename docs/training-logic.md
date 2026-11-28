@@ -574,6 +574,10 @@ The rules are checked in order, and the first one that matches wins:
 - **Mixed signals aren't a stall.** If one lift went up and another down, the muscle gets no rating. A session with no comparison ends the run, so it never counts as flat.
 - The ±1% band for "flat" stays. Estimated strength (Epley e1RM from reps + RIR) is a noisy estimate, which is why nothing changes on a single session.
 - **These thresholds (2 / 3 sessions, 5 reps, ±1%) are product heuristics, not validated physiology.** They're checked mechanically by a 10-profile × 8-week simulation in the tests (improving novice, plateau, high fatigue, joint issue, missed sessions, mixed lifts, maxed workload, unrated pump, slow recovery). It confirms there's no add without a repeated stall and good recovery, no add for an improving lifter, at most an add every other week, and none for Maintain. It doesn't show that the rules are optimal.
+- **Closed-loop simulation (v1.21.9 tests, QA audit F08):** a simulated lifter with a true strength level does as many reps as that strength allows, sometimes beating the plan. Profiles: beginner +1%/week, intermediate, advanced, plateau, and a sudden 5% dip then recovery. Noise is ±2% a day. Each runs two mesos (light week and carry-over), on a machine, dumbbell and barbell lift, in lb and kg.
+  - **Checks:** the app never asks for more than 10% over the lifter's true capacity, even during the unannounced dip. Automatic raises stay within one step (5 lb / 2.5 kg). Misses never run more than 2 weeks. A beginner's performance rises over the two mesos.
+  - **Set rules:** 4,000 random, often inconsistent, rating combinations confirm sets go up only for a repeated stall with good recovery (+2 only for Emphasize after 3+ stalls with full recovery), and go down only for joint pain or poor recovery.
+  - These checks show the rules behave as written. They don't show the rules are optimal for any individual.
 
 **v1.18.0 — fatigue vs a sore spot (audit T2).** The early-light-week check (§2.7) now sorts signals:
 - **joint pain** belongs to that exercise (the workout already flags it with a swap option) and never counts as fatigue;

@@ -350,6 +350,36 @@ export async function runChecks(db) {
     await as(db, A, `delete from public.workout_exercises where id = $1`, [we9]);   // cascade: sets go, tombstones don't block it
     assert.equal((await as(db, A, `select count(*)::int n from public.sets where workout_exercise_id = $1`, [we9]))[0].n, 0, 'deleting an exercise still cascades to its sets');
     console.log('SET DELETE GUARD: stale copy of a deleted row skipped, re-add works, own rows only, cascades OK');
+    // QA audit v1.21.4 F06 — the guard's edges, written down as tests:
+    {
+      const weA = (await as(db, A, `select we.id from public.workout_exercises we order by we.id limit 1`))[0].id;
+      const ins = (reps, based = null, idx = 11) => as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, based_on) values ($1, $2, 50, $3, $4)
+        on conflict (workout_exercise_id, set_index) do update set reps = excluded.reps, based_on = excluded.based_on returning id`, [weA, idx, reps, based]);
+      // 1) a malformed based_on is refused outright (22P02, a permanent error: the app keeps the set in "Sync problems")
+      await assert.rejects(ins(5, 'not-a-uuid'), /invalid input syntax|uuid/i, 'malformed based_on refused');
+      // 2) tombstones are kept 30 days. Older ones are cleared on the next delete — a phone offline for over 30 days with
+      //    an edited copy of a deleted set can then put it back. Documented limit (accepted in 1.21.2), shown here.
+      const old = (await ins(6))[0].id;
+      await as(db, A, `delete from public.sets where id = $1`, [old]);
+      await db.query(`update public.set_tombstones set deleted_at = now() - interval '31 days' where row_id = $1`, [old]);
+      const other = (await ins(7, null, 12))[0].id;
+      await as(db, A, `delete from public.sets where id = $1`, [other]);                  // any later delete clears expired tombstones
+      assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [old]))[0].n, 0, 'tombstone older than 30 days cleared');
+      assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [other]))[0].n, 1, 'recent tombstone kept');
+      assert.equal((await ins(8, old)).length, 1, 'limit: a 30+-day-old stale copy is no longer blocked');
+      assert.equal((await ins(9, other, 12)).length, 0, 'a recent stale copy is still skipped');
+      // 3) users can't affect each other: A's tombstones are invisible to B, so B's save is judged on B's own deletes only
+      const planB = { client_key: uuid(), name: 'B meso', weeks: 3, days_per_week: 1, focus: 'whole', priorities: {}, started_on: '2026-11-20',
+        days: [1, 2, 3].map(w => ({ week: w, day_index: 1, label: 'Day 1', exercises: [{ exercise_id: ex.press.id, target_sets: 2, target_rir: 2 }] })) };
+      const [{ create_mesocycle: mB }] = await as(db, B, 'select public.create_mesocycle($1)', [planB]);
+      const weB = (await as(db, B, `select we.id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 limit 1`, [mB]))[0].id;
+      assert.equal((await as(db, B, `insert into public.sets (workout_exercise_id, set_index, weight, reps, based_on) values ($1, 1, 40, 8, $2) returning id`, [weB, other])).length, 1,
+        "B's save isn't affected by A's tombstone (B can't see it)");
+      await as(db, A, `delete from public.sets where workout_exercise_id = $1 and set_index in (11, 12)`, [weA]);
+      await as(db, B, 'delete from public.mesocycles where id = $1', [mB]);
+      console.log('SET DELETE GUARD EDGES: malformed based_on refused, 30-day expiry (documented limit), users isolated');
+    }
+
   }
   console.log('ALL DB TESTS PASSED');
 }
