@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=66';
-import { ic } from '../icons.js?v=66';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=66';
-import { toast, openSheet, closeSheet } from '../ui.js?v=66';
-import { profile, setBuilder } from '../state.js?v=66';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=66';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=66';
+import * as L from '../logic.js?v=67';
+import { ic } from '../icons.js?v=67';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=67';
+import { toast, openSheet, closeSheet } from '../ui.js?v=67';
+import { profile, setBuilder } from '../state.js?v=67';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=67';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=67';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 export async function pendingRecovery(day, muscles) {
@@ -222,7 +222,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (deload && !day.completed_at && !isCardio(we) && prev[we.exercise_id]?.sets.length) {
       // v1.21.3: light week — a band around the lighter weight, and reps stay inside the lift's range.
       const sg = suggestionFor(we, 0);
-      return sg?.low != null && sg.high != null && sg.low < sg.high ? `<div class="wt-range" data-range="${we.id}">${ic('scale')} Light week <b>${fmt(sg.low)}–${fmt(sg.high)} ${unit()}</b> <span class="muted">· ${sg.exposure === 'later' ? 'about half' : 'about 85%'} of last week</span></div>` : '';
+      return sg?.low != null && sg.high != null && sg.low < sg.high ? `<div class="wt-range" data-range="${we.id}">${ic('scale')} Light week <b>${fmt(sg.low)}–${fmt(sg.high)} ${unit()}</b> <span class="muted">· ${sg.exposure === 'later' ? '50%, same reps' : '80%, half the reps'}</span></div>` : '';
     }
     if (day.completed_at || deload || isCardio(we) || we.exercises.load_type !== 'weighted' || !prev[we.exercise_id]?.sets.length) return '';
     const rr = L.recommendedRange({ prevWeight: baseFor(we, 0)?.weight, suggested: suggestionFor(we, 0)?.weight, window: windowFor(we), ex: we.exercises, unit: unit() });
@@ -252,18 +252,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (meso.status === 'planned') await sb.from('mesocycles').update({ status: 'active' }).eq('id', meso.id);
   }
 
-  // v1.21.3: on the light week, a muscle already trained in an earlier session of this week gets the lighter
-  // "later" deload (about half the weight); its first session that week gets the moderate one (doc §1.8).
-  const deloadDone = new Set();
+  // v1.21.4 (owner's rule): the light week goes by DAY. A day that mostly repeats muscles from earlier days this week
+  // (e.g. the second leg day) is a "repeat" day: half the weight, same reps. Otherwise it's a "first" day: 80% of the
+  // weight, half the reps. Skipped and hidden days don't count (doc §1.8).
+  let deloadDay = 'first';
   if (deload) {
-    const r = await sb.from('workout_days').select('id, started_at, workout_exercises(exercises(muscle_group), sets(completed_at))')
-      .eq('mesocycle_id', meso.id).eq('week', day.week).neq('id', day.id);
+    const r = await sb.from('workout_days').select('id, day_index, skipped_at, superseded_at, workout_exercises(exercises(muscle_group))')
+      .eq('mesocycle_id', meso.id).eq('week', day.week).lt('day_index', day.day_index);
+    const earlier = new Set();
     if (!r.error) for (const d of r.data || []) {
-      if (!d.started_at || (day.started_at && d.started_at >= day.started_at)) continue;
-      for (const w of d.workout_exercises || []) if ((w.sets || []).some(z => z.completed_at)) deloadDone.add(w.exercises?.muscle_group);
+      if (d.id === day.id || !(d.day_index < day.day_index) || d.skipped_at || d.superseded_at) continue;
+      for (const w of d.workout_exercises || []) if (w.exercises?.muscle_group) earlier.add(w.exercises.muscle_group);
     }
+    deloadDay = L.deloadDayExposure(wes.map(w => ({ muscle: w.exercises.muscle_group, sets: w.target_sets })), earlier);
   }
-  const deloadExposure = we => (deloadDone.has(we.exercises.muscle_group) ? 'later' : 'first');
+  const deloadExposure = () => deloadDay;
   const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : unit();
   const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? (p.sets[i] || p.sets[p.sets.length - 1]) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
@@ -316,7 +319,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           <li>On the <b>first exercise for each muscle</b>, tap <b>${ic('info')}</b> for 2–3 light ramp-up sets worked out from today’s weight.</li>
           <li>Warm-up sets are <b>not logged</b> and never count toward your sets or progress — only log working sets.</li></ol>
           <button class="ghost sm" id="warmOk">Got it</button></div>`; })()}
-    ${deload ? '<div class="card info small"><b>Light (deload) week.</b> Half the sets. The first time you train a muscle this week, about 85% of last week’s weight; after that, about half. Reps stay in each lift’s range, stopping well short of failure.</div>' : ''}
+    ${deload ? `<div class="card info small"><b>Light (deload) week.</b> ${deloadDay === 'later' ? 'Repeat day: half of last week’s weight, same reps, 70% of the sets.' : 'First day for these muscles this week: 80% of last week’s weight, half the reps, 70% of the sets. Later days that repeat these muscles: half the weight, same reps.'}</div>` : ''}
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
@@ -797,7 +800,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         <div class="row inc-row"><label for="axSets">Sets</label><select id="axSets">${[1, 2, 3, 4, 5].map(n => `<option ${n === sets ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <button class="primary block" data-ax="today">Just today</button>
         <button class="block mt6" data-ax="future">Today and every later week (this day)</button>
-        <p class="muted tiny">It starts fresh: you pick the weight the first time, then it progresses like the rest. Light weeks get half the sets.</p></div>`,
+        <p class="muted tiny">It starts fresh: you pick the weight the first time, then it progresses like the rest. Light weeks get 70% of the sets.</p></div>`,
       panel => {
         const list = panel.querySelector('#axList'), search = panel.querySelector('#axSearch');
         const draw = () => { const q = search.value.toLowerCase(), opts = listFor(muscle);

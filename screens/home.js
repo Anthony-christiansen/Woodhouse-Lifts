@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=66';
-import { ic } from '../icons.js?v=66';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=66';
-import { toast, openSheet, closeSheet } from '../ui.js?v=66';
-import { profile } from '../state.js?v=66';
-import { sb, saveState } from '../net.js?v=66';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=66';
+import * as L from '../logic.js?v=67';
+import { ic } from '../icons.js?v=67';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=67';
+import { toast, openSheet, closeSheet } from '../ui.js?v=67';
+import { profile } from '../state.js?v=67';
+import { sb, saveState } from '../net.js?v=67';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=67';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -70,7 +70,7 @@ export async function renderHome() {
         <div class="spacer"></div><button class="primary block" data-go="#/workout">Resume workout</button></div>`
       : next ? `<div class="card"><div class="muted small">Next workout · ${esc(meso.name)}</div>
         <h3>Week ${next.week} · ${esc(dayName(next))}</h3>
-        <div class="muted small">${r.deload ? 'Light (deload) week — half the sets, easy effort' : `This week: ${effortText(r.rir)}`}</div>
+        <div class="muted small">${r.deload ? 'Light (deload) week — fewer sets, lighter weights' : `This week: ${effortText(r.rir)}`}</div>
         <div class="spacer"></div><button class="primary block" data-go="#/workout">Start workout</button>
         ${wk.filter(d => !d.completed_at && !d.skipped_at).length > 1 ? `<button class="ghost block mt6" id="pickDay">Do a different day this week ›</button>` : ''}</div>`
       : !meso && !mesoCount ? `<div class="card info" id="welcome"><h3>Welcome ${ic('smile', 'accent')}</h3>

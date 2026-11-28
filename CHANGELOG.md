@@ -12,6 +12,24 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.4 — 2026-11-28 · Light (deload) week by day: the owner's rule
+
+Replaces the 1.21.3 percentages (85% / about half, reps kept in range), which the owner asked to change after reviewing the research.
+
+**What you'll see on the light week (by day):**
+- **First days** (most of the day's sets are muscles not yet trained this light week, e.g. Workouts 1–3 of a legs / chest & tris / back & bis / legs / upper split): **80% of last week's weight, half the reps.** Example: 100 × 10 → 80 × 5.
+- **Repeat days** (most of the day's sets are muscles already trained earlier this light week, e.g. Workouts 4–5): **half the weight, the same reps.** Example: 100 × 10 → 50 × 10.
+- The whole day follows one rule: abs on every day doesn't flip one exercise. Skipped days don't count.
+- **Sets: 70% of last week's**, rounded (6 → 4, 5 → 4, 4 → 3, 3 → 2, 2 → 1); was half. New mesos and the end-of-meso set update use it. The early light week (started from the meso page, built by the server) still uses half for now.
+- The range line reads "Light week 76–80 lb · 80%, half the reps" or "… · 50%, same reps". The top number is the most to lift.
+- No ▼ warnings on the light week (from 1.21.3).
+
+**Why:** the owner's rule, modelled on how he has run deloads. The research (doc §1.8) doesn't settle the load for a hypertrophy deload: taper and maintenance studies favour keeping the load and cutting volume, and the deload trials found no loss of muscle size either way.
+
+**Underneath:** logic.js DELOAD = { first: 80% weight × 0.5 reps, later: 50% weight × same reps }, deloadDayExposure() (a day is "later" when over half its working sets are muscles from earlier, not-skipped days this light week), deloadSets() = 70% rounded. Weights round down to the gym increment, never under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only; never 0 reps. No database change. Tests: V1.21.4 DELOAD TESTS; browser suite deload213 now checks day 1 (80%, half reps) and day 2 (50%, same reps).
+
+---
+
 ## 1.21.3 — 2026-11-28 · Light (deload) week like your RP history; its weight range shows too (owner request)
 
 **What you'll see on the light week:**
