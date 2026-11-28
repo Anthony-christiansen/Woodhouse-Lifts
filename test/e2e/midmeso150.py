@@ -48,7 +48,7 @@ async def main():
         ok('target effort follows this week', today.get('target_rir') is not None, today)
         later=ins[1] if len(ins)>1 else []
         ok('adds to every later week of this day', isinstance(later,list) and sorted(r['workout_day_id'] for r in later)==['d31','d41','d51'], later)
-        ok('light week gets half the sets', any(r['workout_day_id']=='d51' and r['target_sets']==1 for r in later), later)
+        ok('light week gets 70% of the sets (2 → 1)', any(r['workout_day_id']=='d51' and r['target_sets']==1 for r in later), later)
         # Remove an unlogged exercise (Pull-Up has no sets)
         await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1000)
         await pg.evaluate("document.getElementById('sheet').hidden=true")

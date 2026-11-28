@@ -326,7 +326,7 @@ Light weeks are unchanged in every style. Why: closer to failure can help growth
 - A muscle "shows fatigue" in a week if it was still sore at its next session (recovery 3), had joint pain rated 2+, or performance dropped while recovery was slow (2+).
 - Your choices are **Take the light week now** or **Not now**; Not now hides it until next week.
 - The meso page also has **Take the light week early (week N)** at any time from week 3.
-- Taking it turns the first week with nothing logged into the light week: half the sets rounded up, at least 1, and easy effort. (The early light week is built by the server and still uses half the sets; the planned last week uses 70% since 1.21.4.) The meso then ends after it. Planned weeks after it that haven't been started are removed, and nothing you've logged is touched. It's one database transaction (`start_light_week`).
+- Taking it turns the first week with nothing logged into the light week: 70% of the sets, rounded, at least 1 (the same as the planned last week; half, rounded up, before 1.21.5), with the light-week weights and reps from §1.8. The meso then ends after it. Planned weeks after it that haven't been started are removed, and nothing you've logged is touched. It's one database transaction (`start_light_week`).
 - **Heuristic label:** these thresholds are a rule of thumb from your own ratings, not a diagnosis or a validated fatigue test. The evidence that a deload improves growth is limited (2024 deload RCT); the point is that you choose.
 
 **v1.17.1 — taking it early can't lose anything (audit D1–D3).**

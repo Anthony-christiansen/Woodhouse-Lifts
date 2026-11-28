@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=67';
-import { ic } from '../icons.js?v=67';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=67';
-import { toast, openSheet, closeSheet } from '../ui.js?v=67';
-import { profile, setBuilder } from '../state.js?v=67';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=67';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=67';
+import * as L from '../logic.js?v=68';
+import { ic } from '../icons.js?v=68';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=68';
+import { toast, openSheet, closeSheet } from '../ui.js?v=68';
+import { profile, setBuilder } from '../state.js?v=68';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=68';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=68';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 export async function pendingRecovery(day, muscles) {
@@ -259,11 +259,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   if (deload) {
     const r = await sb.from('workout_days').select('id, day_index, skipped_at, superseded_at, workout_exercises(exercises(muscle_group))')
       .eq('mesocycle_id', meso.id).eq('week', day.week).lt('day_index', day.day_index);
-    const earlier = new Set();
-    if (!r.error) for (const d of r.data || []) {
-      if (d.id === day.id || !(d.day_index < day.day_index) || d.skipped_at || d.superseded_at) continue;
-      for (const w of d.workout_exercises || []) if (w.exercises?.muscle_group) earlier.add(w.exercises.muscle_group);
-    }
+    const earlier = r.error ? new Set() : L.earlierMuscles((r.data || []).map(d => ({ ...d, muscles: (d.workout_exercises || []).map(w => w.exercises?.muscle_group) })), day);
     deloadDay = L.deloadDayExposure(wes.map(w => ({ muscle: w.exercises.muscle_group, sets: w.target_sets })), earlier);
   }
   const deloadExposure = () => deloadDay;

@@ -1,12 +1,12 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=67';
-import { ic } from '../icons.js?v=67';
-import { esc, today, dayName } from '../format.js?v=67';
-import { toast, openSheet, closeSheet } from '../ui.js?v=67';
-import { profile, builder, setBuilder } from '../state.js?v=67';
-import { sb } from '../net.js?v=67';
-import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=67';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=67';
+import * as L from '../logic.js?v=68';
+import { ic } from '../icons.js?v=68';
+import { esc, today, dayName } from '../format.js?v=68';
+import { toast, openSheet, closeSheet } from '../ui.js?v=68';
+import { profile, builder, setBuilder } from '../state.js?v=68';
+import { sb } from '../net.js?v=68';
+import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=68';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=68';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {

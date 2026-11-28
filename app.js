@@ -1,16 +1,16 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import * as L from './logic.js?v=67';
-import * as LEARN from './learn.js?v=67';
-import * as MD from './md.js?v=67';
-import { ICONS, ic } from './icons.js?v=67';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=67';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=67';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=67';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=67';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=67';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=67';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=67';
-import { sb, session, setSession, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=67';
+import * as L from './logic.js?v=68';
+import * as LEARN from './learn.js?v=68';
+import * as MD from './md.js?v=68';
+import { ICONS, ic } from './icons.js?v=68';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=68';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=68';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=68';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=68';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=68';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=68';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=68';
+import { sb, session, setSession, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=68';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
@@ -24,7 +24,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.21.4'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.21.5'; // keep in sync with CHANGELOG.md
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
 // The app never links to anyone's Google Drive.
@@ -426,7 +426,7 @@ export async function startLightWeek(meso) {
     openSheet(`<h3>Take the light week now?</h3>
       <div class="lw-sum"><div><span class="muted tiny">Meso length</span><b>${p.weeks} → ${p.light_week} weeks</b></div><div><span class="muted tiny">Light week</span><b>Week ${p.light_week}</b></div></div>
       <ul class="small lw-list">
-        <li>Week ${p.light_week}: <b>${p.light_sessions} workout${p.light_sessions === 1 ? '' : 's'}</b> become light — half the sets, easy effort. The meso ends after it.</li>
+        <li>Week ${p.light_week}: <b>${p.light_sessions} workout${p.light_sessions === 1 ? '' : 's'}</b> become light — 70% of the sets, lighter weights. The meso ends after it.</li>
         <li>Weeks ${p.light_week + 1}–${p.weeks}: <b>${p.removed_sessions} planned workout${p.removed_sessions === 1 ? '' : 's'}</b> are hidden (not deleted — <b>Undo</b> on the meso page brings them back until you log in the light week).</li>
         <li>Weeks 1–${p.light_week - 1}: ${p.done} done${p.skipped ? `, ${p.skipped} skipped` : ''}${p.started_unfinished ? `, ${p.started_unfinished} started but not finished` : ''}${p.not_done ? `, <b>${p.not_done} not done</b>` : ''}. Nothing you’ve logged changes.</li>
       </ul>
