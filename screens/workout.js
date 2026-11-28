@@ -1,15 +1,21 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=68';
-import { ic } from '../icons.js?v=68';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=68';
-import { toast, openSheet, closeSheet } from '../ui.js?v=68';
-import { profile, setBuilder } from '../state.js?v=68';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=68';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=68';
+import * as L from '../logic.js?v=69';
+import { ic } from '../icons.js?v=69';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=69';
+import { toast, openSheet, closeSheet } from '../ui.js?v=69';
+import { profile, setBuilder } from '../state.js?v=69';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=69';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=69';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
+// v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
+// so a failed save (no signal, database not updated) never stops you starting the workout.
+const REC_LATER = 'wl_recovery_later';
+const recLater = () => { try { return new Set(JSON.parse(sessionStorage.getItem(REC_LATER) || '[]')); } catch { return new Set(); } };
+const addRecLater = id => { const s = recLater(); s.add(id); try { sessionStorage.setItem(REC_LATER, JSON.stringify([...s])); } catch {} };
 export async function pendingRecovery(day, muscles) {
   if (!muscles.length) return [];
+  const later = recLater();
   const rows = check(await sb.from('muscle_feedback')
     .select('*, workout_days!inner(id, week, day_index, label, mesocycle_id, completed_at)')
     .eq('workout_days.mesocycle_id', day.mesocycle_id).is('soreness', null).in('muscle_group', muscles));
@@ -17,7 +23,7 @@ export async function pendingRecovery(day, muscles) {
   for (const r of rows) {
     const src = r.workout_days;
     // days can be done in any order inside a week, so "last time" = the most recently FINISHED session for that muscle
-    if (!src.completed_at || src.id === day.id || src.week > day.week) continue;
+    if (!src.completed_at || src.id === day.id || src.week > day.week || later.has(r.id)) continue;
     if (!best[r.muscle_group] || src.completed_at > best[r.muscle_group].workout_days.completed_at) best[r.muscle_group] = r;
   }
   return Object.values(best);
@@ -67,12 +73,12 @@ export async function applyAdjustment(fb, R, meso) {
     }
     let applied;
     const rr = await sb.rpc('apply_feedback_adjustment', { p_feedback_id: fb.id, p_soreness: R, p_changes: pChanges, p_deload: pDeload });
-    if (rr.error && /PGRST202|could not find the function/i.test((rr.error.code || '') + ' ' + rr.error.message)) {
-      // Database not upgraded yet (migration 20261121070000 pending): fall back to the old step-by-step writes.
-      for (const c of pChanges) check(await sb.from('workout_exercises').update({ ...(c.target_sets != null ? { target_sets: c.target_sets } : {}), ...(c.target_rir != null ? { target_rir: c.target_rir } : {}), flag: c.flag || null }).eq('id', c.id));
-      for (const d of pDeload) check(await sb.from('workout_exercises').update({ target_sets: d.target_sets }).eq('workout_day_id', d.workout_day_id).eq('exercise_id', d.exercise_id));
-      check(await sb.from('muscle_feedback').update({ ...update, adjusted: true }).eq('id', fb.id)); applied = true;
-    } else applied = check(rr);
+    // v1.21.6 (QA audit v1.21.4 F04): no step-by-step fallback any more. The old one made several separate writes, so a
+    // failure halfway could leave next week's sets half-changed. If the database function is missing, nothing is written
+    // and the recovery question is asked again later (the gate lets you start the workout meanwhile).
+    if (rr.error && /PGRST202|could not find the function/i.test((rr.error.code || '') + ' ' + rr.error.message))
+      throw Object.assign(new Error('Next week’s sets can’t be updated until the database is updated — ask the app owner. Nothing was changed.'), { code: 'RPC_MISSING' });
+    applied = check(rr);
     // Explain the decision like a coach (review #2): what changed, and why.
     const applied_delta = changes.reduce((a, c) => a + c.target_sets - (sess.find(w => w.id === c.id)?.target_sets || 0), 0);
     const after = weeklyTotal + applied_delta;
@@ -979,8 +985,18 @@ export function renderRecoveryGate(day, meso, pending) {
     const missing = pending.find(p => ans[p.muscle_group] == null);
     if (missing) return toast(`Rate ${missing.muscle_group}`, true);
     $('#go').disabled = true;
-    try { for (const p of pending) await applyAdjustment(p, ans[p.muscle_group], meso); }
-    finally { renderWorkout(day.id); }
+    // v1.21.6: each muscle saves on its own (one database call each). If one fails, nothing of it was written; it's asked
+    // again next session, and you can still start the workout now.
+    const failed = [];
+    for (const p of pending) {
+      try { await applyAdjustment(p, ans[p.muscle_group], meso); }
+      catch (e) { addRecLater(p.id); failed.push({ m: p.muscle_group, e }); }
+    }
+    if (failed.length) {
+      const missing = failed.find(f => f.e?.code === 'RPC_MISSING');
+      toast(missing ? missing.e.message : `Couldn’t save recovery for ${failed.map(f => f.m).join(', ')} — nothing was changed. You’ll be asked again next time you open the app.`, true, 6000);
+    }
+    renderWorkout(day.id);
   };
 }
 

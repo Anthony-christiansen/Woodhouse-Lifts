@@ -44,6 +44,7 @@ function builder(table) {
   const b = new Proxy({}, { get(_, k) {
     if (k === 'then') return (res, rej) => {
       let data = fixtures[table] || [];
+      if (window.__FIX && window.__FIX[table]) data = window.__FIX[table];   // test hook: __FIX[table] replaces a fixture
       if (table === 'mesocycles' && window.__MESOS) data = window.__MESOS;   // test hook
       if (table === 'profiles' && window.__PROFILE) data = data.map(x => ({ ...x, ...window.__PROFILE }));   // test hook
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
@@ -54,6 +55,7 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESO_PATCH) data = data.map(m => ({ ...m, ...window.__MESO_PATCH }));   // test hook
       if (table === 'workout_days' && window.__MESO_PATCH) data = data.map(d => d.mesocycles ? { ...d, mesocycles: { ...d.mesocycles, ...window.__MESO_PATCH } } : d);
       if (table === 'mesocycles' && statusIn) data = data.filter(m => statusIn.includes(m.status));
+      if (table === 'workout_days' && maybe && window.__FILTER_DAYS) data = data.filter(d => eqs.every(([c, v]) => !(c in d) || d[c] === v));   // test hook: maybeSingle day lookups honour .eq()
       if (table === 'mesocycles' && lim) data = data.slice(0, lim);
       if (table === 'workout_exercises' && inIds && inIds.some(id => /s\d+$/.test(id))) data = inIds.map(id => ({ id, exercises: { load_type: 'weighted' }, workout_days: { week: +id.match(/s(\d+)$/)[1] + 1, mesocycle_id: 'm0', mesocycles: { name: 'Test Meso', weeks: 8 } } }));
       if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);   // test hook: no signal at all
