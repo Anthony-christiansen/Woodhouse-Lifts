@@ -12,6 +12,21 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.3 — 2026-11-28 · Light (deload) week like your RP history; its weight range shows too (owner request)
+
+**What you'll see on the light week:**
+- **First session of a muscle that week: about 85% of last week's weight.** Later sessions of that muscle the same week: **about half.** Example: last week 100 × 12 → first session 85 lb, later session 50 lb.
+- **Reps are cut, but never below the lift's rep range** for the meso's goal. Before, the app took the 0 → 4 RIR change off last week's reps, so 6 reps became 2 and 5 became 1. Example on an 8–15 lift: 100 × 12 → 8 reps (not 6); last week 100 × 6 → 6 reps (not 2).
+- **"Light week X–Y lb · about 85% / about half of last week"** under the last set, above + set / − set: the low and high weight for today. (The 1.21.0 range line was hidden on light weeks, which is why it didn't show during week 5.)
+- No amber ▼ arrows, "set under last week" toasts or trend warnings on the light week. Lighter is the point.
+- Half the sets, as before.
+
+**Why these numbers:** in the owner's own logged RP deload weeks, the first session of a muscle ran at a median 90% (mean 86%) of the previous week's weight with ~60% of the reps; later sessions ~50% weight and ~50–60% reps (several hundred lift-sessions). 85% sits between the owner's "about 80%" and that history. Reps are kept inside the range at the owner's request (the RP history often went below it).
+
+**Underneath:** logic.js deloadPlan() + DELOAD constants; suggestSet takes deloadExposure ('first' | 'later'), worked out from earlier sessions this week with logged sets for that muscle. Barbell loads never go under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only. No database change. New tests: engine (V1.21.3 DELOAD TESTS) and browser suite deload213.
+
+---
+
 ## 1.21.2 — 2026-11-27 · A set removed on one phone can't be brought back by another phone's old copy (audit 1.20.8, F02)
 
 1.20.9 covered this phone and its tabs. This covers a **different phone**: if it still holds an older offline copy of a set you've since removed, that copy is no longer re-created when it syncs.

@@ -993,7 +993,7 @@ function finish(r, notes) {
   if (notes.length) r.note = `${r.note ? r.note + ' · ' : ''}${notes.join(' · ')}`;
   return r;
 }
-function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, mode = null, speed = null }) {
+function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
   // Load progression: the week's RIR drop is taken as more weight at the same reps (RP style), not +1 rep.
@@ -1016,6 +1016,7 @@ function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, jointHold,
       return { weight: nw, reps, note: reps < Number(prev.reps) ? `+${add} ${u}, ${reps} reps at the heavier weight${fast}` : `+${add} ${u}, same reps${fast}` };
     }
   }
+  if (deload) { const d = deloadPlan({ prev, ex, unit, exposure: deloadExposure }); return d && d.weight != null ? { ...d, weight: Math.max(barFloor(ex, unit), d.weight) } : d; }
   const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps: sp === 'fast' ? 1 : sp === 'slow' ? -1 : 0 });
   if (r && sp !== 'normal' && !deload && r.note == null && speed?.why) r.note = sp === 'fast' ? `+1 extra rep — ${speed.why}` : `Smaller jump — ${speed.why}`;
   if (r && sp === 'hold' && !deload && speed?.why) r.note = `Holding — ${speed.why}`;
@@ -1043,7 +1044,7 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
   // reps mode: +1 rep per RIR dropped; fast adds one more, slow adds one fewer (never below last week's reps)
   let reps = Number(prev.reps) + Math.max(0, (loggedRir - targetRir) + (deload ? 0 : extraReps));
   if (loggedRir - targetRir < 0) reps = Number(prev.reps) + (loggedRir - targetRir);
-  if (deload) return { weight, reps: Math.max(1, Math.min(reps, Number(prev.reps))), note: 'Deload' };
+  if (deload) return deloadPlan({ prev, ex, unit });   // v1.21.3: never "reps − RIR change" (that gave 1–2 reps)
   const inc = increment(ex, unit);
   let w = weight;
   // Far outside the rep range (e.g. a light rehab block at 70 × 30 on an 8–15 lift): one small weight step can't fix it.
@@ -1151,6 +1152,32 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
     return { delta: two ? 2 : 1, rule: 6, why: two ? 'performance stalled 3 sessions running with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but performance stalled again — one set added' };
   }
   return { delta: 0, rule: 7, why: 'recovery and workload were in the normal range — sets held' };
+}
+
+/**
+ * Doc §1.8 (v1.21.3, owner request) — the light (deload) week's load and reps for one set.
+ * The first session of a muscle that week is a moderate step down; later sessions of that muscle are about half.
+ * In the owner's own logged RP deload weeks (a few hundred lift-sessions) the first session of a muscle ran at a
+ * median 90% (mean 86%) of the previous week's weight with ~60% of the reps, and later ones at ~50% weight and
+ * ~50–60% reps. Reps never drop below the lift's rep range for the meso's goal (before 1.21.3 they could reach 1–2).
+ * exposure: 'first' | 'later'. Weighted and loaded-bodyweight lifts scale the load; assisted lifts keep the same
+ * assistance (less assistance would be harder). Returns { weight, reps, low, high, exposure, note: 'Deload' }.
+ */
+export const DELOAD = { first: { pct: 0.85, low: 0.80, high: 0.90, reps: 0.6 }, later: { pct: 0.50, low: 0.45, high: 0.55, reps: 0.5 } };
+export function deloadPlan({ prev, ex, unit = 'lb', exposure = 'first' }) {
+  if (!prev || prev.reps == null) return null;
+  const k = exposure === 'later' ? DELOAD.later : DELOAD.first;
+  const min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, r0 = Number(prev.reps);
+  const floorReps = Math.min(min, r0), ceilReps = Math.max(floorReps, Math.min(r0, max));
+  const reps = Math.min(ceilReps, Math.max(floorReps, Math.round(r0 * k.reps)));
+  const w0 = prev.weight == null ? null : Number(prev.weight);
+  const out = { reps, exposure: exposure === 'later' ? 'later' : 'first', note: 'Deload' };
+  if (w0 == null) return { ...out, weight: ex?.load_type === 'weighted' ? null : 0 };
+  if (ex?.load_type === 'assisted' || ex?.load_type === 'cardio' || !(w0 > 0)) return { ...out, weight: w0 };
+  const inc = increment(ex, unit), r2 = x => Math.round(x * 100) / 100;
+  const bottom = ex?.load_type === 'weighted' ? Math.min(w0, Math.max(inc, barFloor(ex, unit))) : 0;
+  const down = f => r2(Math.min(w0, Math.max(bottom, Math.floor(w0 * f / inc + 1e-9) * inc)));
+  return { ...out, weight: down(k.pct), low: down(k.low), high: down(k.high) };
 }
 
 /** Deload sets = half of the final accumulation week's (already adjusted) sets, rounded up (doc §1.8). */

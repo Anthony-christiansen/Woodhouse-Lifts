@@ -78,7 +78,21 @@ The result is scored as **Up** (more than +1%), **Same** (within ±1%) or **Down
 - **Cutting volume and frequency at the midpoint and end** of an 8-week program didn't hinder growth (untrained men). Pancar et al., 2026, *Sci Rep*. [doi:10.1038/s41598-026-40612-5](https://doi.org/10.1038/s41598-026-40612-5)
 - **Coaches' practice:** most cut volume during deloads, commonly by up to 25%. De Marco et al., 2024, *J Strength Cond Res*. [doi:10.1519/JSC.0000000000004932](https://doi.org/10.1519/JSC.0000000000004932)
 
-**App rule:** The last week of every mesocycle is a deload. Sets are **half of your final working week's sets, after all feedback adjustments**, rounded up. Target RIR is 4, and loads are held at the last accumulation week's weight. The research says a deload won't cost you size, and it clears accumulated fatigue before the next block. No feedback adjustments are made during the deload.
+**App rule:** The last week of every mesocycle is a deload. Sets are **half of your final working week's sets, after all feedback adjustments**, rounded up. Target RIR is 4. The research says a deload won't cost you size, and it clears accumulated fatigue before the next block. No feedback adjustments are made during the deload.
+
+**Load and reps on the deload (v1.21.3, owner request):**
+
+| Session of that muscle this week | Weight vs last week | Band shown | Reps |
+|---|---|---|---|
+| First | ≈ 85% (rounded down to your increment) | 80–90% | ≈ 60% of last week's, never below the lift's rep range |
+| Second or later | ≈ 50% | 45–55% | ≈ 50% of last week's, never below the lift's rep range |
+
+- "Later" means an earlier session this week already has logged sets for that muscle.
+- Examples on an 8–15 lift: last week 100 × 12 → first 85 × 8, later 50 × 8. Last week 100 × 6 (already under the range) → 85 × 6: reps never go up on the deload, and never down past the range floor.
+- Barbell lifts never go under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only.
+- The goal's rep range applies (e.g. a strength range of 3–6 keeps at least 3).
+- **Where the numbers come from:** the owner's own logged RP deload weeks. First session of a muscle: median 90% (mean 86%) weight, ~60% reps. Later sessions: ~50% weight, ~50–60% reps. 85% is a judgement call between that and the owner's "about 80%". The rep floor is the owner's choice: the RP history often dropped below the range.
+- Before 1.21.3 the deload held last week's weight and took the RIR change (0 → 4) off the reps, which could leave 1–2 reps.
 
 ### 1.9 Cardio alongside lifting
 
@@ -371,7 +385,7 @@ The app uses double progression anchored to RIR. It works from last week's same 
    - Dumbbells: 5 lb per pair (2 kg)
    - Bodyweight: add reps first. Once you pass the cap, add load with a belt or vest (+5 lb). Assisted lifts reduce the assistance by 5 lb.
 4. **Joint pain of 2 or more on that muscle** → the app suggests the **same weight and reps** as last week, with no increase.
-5. **Deload week** → the same weight as the last accumulation week, half the sets, 4 RIR.
+5. **Deload week** → about 85% of last week's weight the first time a muscle is trained that week, about half after that; half the sets; reps never below the lift's range (§1.8).
 
 The weight is prefilled in grey and the target reps show as the placeholder. Tapping ✓ accepts both.
 

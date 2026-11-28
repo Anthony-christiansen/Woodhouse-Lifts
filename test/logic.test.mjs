@@ -375,7 +375,8 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.equal(L.loadStep(400, pd, 'lb', 2.5), 2.5, 'never more than his usual jump');
   assert.equal(L.progressionMode([], pd, 'lb').mode, 'load'); assert.equal(L.progressionMode([], row, 'lb').mode, 'reps');
   const d = L.suggestSet({ prev: { weight: 315, reps: 27, rir: 0 }, ex: sled, targetRir: 4, deload: true, unit: 'lb', mode: m });
-  assert.equal(d.weight, 315, 'deload never adds weight');
+  assert.equal(d.weight, 267.5, 'deload: first session of the muscle ≈ 85% (315 → 267.5), never heavier');
+  assert.equal(d.reps, 16, 'deload reps ≈ 60% of 27, inside the sled\'s range');
   console.log('PROGRESSION MODE TESTS PASSED');
 }
 
@@ -402,7 +403,7 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.equal(L.suggestSet({ ...rb, speed: S({ workload: 2 }) }).reps, 11, 'pushed limit: match last week');
   const small = L.suggestSet({ prev: { weight: 50, reps: 10, rir: 2 }, ex: { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 }, targetRir: 1, unit: 'lb', mode: { mode: 'load', step: 2.5 }, speed: S({ workload: 0, soreness: 0 }) });
   assert.equal(small.weight, 52.5, 'fast never jumps more than ~5% (50 → 52.5, not 55)');
-  assert.equal(L.suggestSet({ ...base, deload: true, targetRir: 4, speed: S({ workload: 0 }) }).weight, 315, 'deload unaffected');
+  assert.equal(L.suggestSet({ ...base, deload: true, targetRir: 4, speed: S({ workload: 0 }) }).weight, 267.5, 'deload unaffected by speed');
   // v1.9.1: faster only when too easy AND never sore; every automatic raise ≤ 5 lb (10 lb on a faster week)
   assert.equal(S({ workload: 0, pump: 0 }).speed, 'normal', 'easy but soreness unknown → normal');
   assert.equal(S({ workload: 0, soreness: 1 }).speed, 'normal', 'easy but got sore → normal');
@@ -604,7 +605,7 @@ console.log('GUARDRAIL TESTS PASSED');
         mode: L.progressionMode(trail, ex, 'lb'), speed, mesoStart: trail[0].weight });
       const tag = `${P.name} / ${ex.name} wk${wk}: ${prev.weight}×${prev.reps} → ${s.weight}×${s.reps}`;
       assert.ok(s && s.weight != null && s.reps >= 1, tag);
-      if (t.deload) { assert.ok(s.weight <= prev.weight && s.reps <= prev.reps, 'deload ' + tag); checks++; break; }
+      if (t.deload) { assert.ok(s.weight <= prev.weight && s.reps <= prev.reps && s.reps >= Math.min(ex.rep_min ?? 5, prev.reps), 'deload ' + tag); checks++; break; }
       const up = s.weight - prev.weight;
       assert.ok(up <= (speed.speed === 'fast' ? 10 : 5) + 1e-9, 'weekly cap ' + tag);
       assert.ok(s.weight <= Math.max(prev.weight, trail[0].weight * 1.2) + 1e-9, 'meso ceiling ' + tag);
@@ -1014,4 +1015,30 @@ console.log('GUARDRAIL TESTS PASSED');
   const kg = L.recommendedRange({ prevWeight: 60, suggested: 60, ex: m, unit: 'kg' });
   assert.ok(kg.high - 60 <= 2.5 + 1e-9, 'kg: top within +2.5 kg');
   console.log('V1.21.0 WEIGHT RANGE TESTS PASSED');
+}
+
+// --- v1.21.3 (owner request): light week like the owner's RP history — first session ≈ 85%, later ≈ half; reps in range ---
+{
+  const ex = { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
+  const prev = { weight: 100, reps: 6, rir: 0 };
+  const a = L.deloadPlan({ prev, ex, unit: 'lb', exposure: 'first' });
+  assert.deepEqual([a.weight, a.low, a.high, a.reps], [85, 80, 90, 6], 'first: 85 lb in 80–90; 6 reps stay 6 (already under range, never cut to 2)');
+  const b = L.deloadPlan({ prev: { weight: 100, reps: 12, rir: 0 }, ex, unit: 'lb', exposure: 'later' });
+  assert.deepEqual([b.weight, b.low, b.high, b.reps], [50, 45, 55, 8], 'later: half weight; 50% of 12 = 6 → raised to the 8-rep floor');
+  const c = L.deloadPlan({ prev: { weight: 100, reps: 12, rir: 0 }, ex, unit: 'lb' });
+  assert.equal(c.reps, 8, 'first: 60% of 12 ≈ 7 → 8 (rep range floor)');
+  const old = L.suggestSet({ prev: { weight: 100, reps: 5, rir: 0 }, ex, targetRir: 4, prevTargetRir: 0, deload: true, unit: 'lb' });
+  assert.ok(old.reps >= 5, 'the old bug: 5 reps at 0 RIR used to become 1 rep');
+  const bar = L.deloadPlan({ prev: { weight: 65, reps: 10 }, ex: { load_type: 'weighted', equipment: 'Barbell', rep_min: 8, rep_max: 12 }, unit: 'lb', exposure: 'later' });
+  assert.equal(bar.weight, 45, 'never below the empty bar');
+  const as = L.deloadPlan({ prev: { weight: 40, reps: 10 }, ex: { load_type: 'assisted', rep_min: 6, rep_max: 12 }, exposure: 'later' });
+  assert.equal(as.weight, 40, 'assisted: same assistance (less would be harder)');
+  const bw = L.deloadPlan({ prev: { weight: 0, reps: 12 }, ex: { load_type: 'bodyweight', rep_min: 8, rep_max: 20 }, exposure: 'later' });
+  assert.deepEqual([bw.weight, bw.reps], [0, 8], 'bodyweight: reps only');
+  const kg = L.deloadPlan({ prev: { weight: 60, reps: 10 }, ex, unit: 'kg', exposure: 'first' });
+  assert.ok(kg.weight <= 51 && kg.weight >= 48, 'kg: about 85% rounded down to the increment');
+  const str = L.deloadPlan({ prev: { weight: 300, reps: 4 }, ex: { load_type: 'weighted', equipment: 'Barbell', rep_min: 3, rep_max: 6 }, unit: 'lb', exposure: 'later' });
+  assert.deepEqual([str.weight, str.reps], [150, 3], 'strength range: reps stay at the goal range floor (3)');
+  assert.equal(L.deloadPlan({ prev: { weight: 100, reps: null }, ex }), null, 'no reps last week → no plan');
+  console.log('V1.21.3 DELOAD TESTS PASSED');
 }
