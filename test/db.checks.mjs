@@ -369,16 +369,21 @@ export async function runChecks(db) {
         on conflict (workout_exercise_id, set_index) do update set reps = excluded.reps, based_on = excluded.based_on returning id`, [weA, idx, reps, based]);
       // 1) a malformed based_on is refused outright (22P02, a permanent error: the app keeps the set in "Sync problems")
       await assert.rejects(ins(5, 'not-a-uuid'), /invalid input syntax|uuid/i, 'malformed based_on refused');
-      // 2) tombstones are kept 30 days. Older ones are cleared on the next delete — a phone offline for over 30 days with
-      //    an edited copy of a deleted set can then put it back. Documented limit (accepted in 1.21.2), shown here.
+      // 2) tombstones are kept 365 days (v1.21.11; 30 before). Older ones are cleared on the next delete — a phone offline
+      //    for over a YEAR with an edited copy of a deleted set could then put it back. Documented limit, shown here.
+      const mid = (await ins(5, null, 13))[0].id;
+      await as(db, A, `delete from public.sets where id = $1`, [mid]);
+      await db.query(`update public.set_tombstones set deleted_at = now() - interval '200 days' where row_id = $1`, [mid]);
       const old = (await ins(6))[0].id;
       await as(db, A, `delete from public.sets where id = $1`, [old]);
-      await db.query(`update public.set_tombstones set deleted_at = now() - interval '31 days' where row_id = $1`, [old]);
+      await db.query(`update public.set_tombstones set deleted_at = now() - interval '366 days' where row_id = $1`, [old]);
       const other = (await ins(7, null, 12))[0].id;
       await as(db, A, `delete from public.sets where id = $1`, [other]);                  // any later delete clears expired tombstones
-      assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [old]))[0].n, 0, 'tombstone older than 30 days cleared');
+      assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [old]))[0].n, 0, 'tombstone older than a year cleared');
+      assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [mid]))[0].n, 1, 'a 200-day-old tombstone is kept (was cleared after 30 days before 1.21.11)');
+      assert.equal((await ins(4, mid, 13)).length, 0, 'a phone offline for 200 days still can\'t put back a set deleted elsewhere');
       assert.equal((await as(db, A, `select count(*)::int n from public.set_tombstones where row_id = $1`, [other]))[0].n, 1, 'recent tombstone kept');
-      assert.equal((await ins(8, old)).length, 1, 'limit: a 30+-day-old stale copy is no longer blocked');
+      assert.equal((await ins(8, old)).length, 1, 'limit: a stale copy more than a year old is no longer blocked');
       assert.equal((await ins(9, other, 12)).length, 0, 'a recent stale copy is still skipped');
       // 3) users can't affect each other: A's tombstones are invisible to B, so B's save is judged on B's own deletes only
       const planB = { client_key: uuid(), name: 'B meso', weeks: 3, days_per_week: 1, focus: 'whole', priorities: {}, started_on: '2026-11-20',
@@ -387,9 +392,14 @@ export async function runChecks(db) {
       const weB = (await as(db, B, `select we.id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 limit 1`, [mB]))[0].id;
       assert.equal((await as(db, B, `insert into public.sets (workout_exercise_id, set_index, weight, reps, based_on) values ($1, 1, 40, 8, $2) returning id`, [weB, other])).length, 1,
         "B's save isn't affected by A's tombstone (B can't see it)");
-      await as(db, A, `delete from public.sets where workout_exercise_id = $1 and set_index in (11, 12)`, [weA]);
+      // 4) (v1.21.11) the app version that saved a set is recorded; capped at 20 characters; older apps leave it empty
+      const v = await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, app_version) values ($1, 14, 50, 8, '1.21.11') returning app_version`, [weA]);
+      assert.equal(v[0].app_version, '1.21.11', 'app version recorded');
+      await assert.rejects(as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, app_version) values ($1, 15, 50, 8, $2)`, [weA, 'x'.repeat(21)]), /check|app_version/i, 'over 20 characters refused');
+      assert.equal((await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps) values ($1, 15, 50, 8) returning app_version`, [weA]))[0].app_version, null, 'older app: empty');
+      await as(db, A, `delete from public.sets where workout_exercise_id = $1 and set_index in (11, 12, 13, 14, 15)`, [weA]);
       await as(db, B, 'delete from public.mesocycles where id = $1', [mB]);
-      console.log('SET DELETE GUARD EDGES: malformed based_on refused, 30-day expiry (documented limit), users isolated');
+      console.log('SET DELETE GUARD EDGES: malformed based_on refused, 365-day retention (200 days still blocked), users isolated, app version recorded');
     }
 
   }
