@@ -1189,3 +1189,35 @@ console.log('GUARDRAIL TESTS PASSED');
   }
   console.log(`V1.21.10 LONG-TERM SIM PASSED (5 lifters × 3 lifts × lb/kg × 2 mesos + 4,000 random ratings, ${checks} checks)`);
 }
+
+// --- v1.21.10 (owner request): a skipped day falls back to the last time that day was done ---
+{
+  const set = (i, w, r, done = true) => ({ set_index: i, weight: w, reps: r, completed_at: done ? 'x' : null });
+  const row = (week, ex, sets, skipped = false, rir = 2) => ({ exercise_id: ex, target_rir: rir, week, skipped, sets });
+  // normal: last week wins
+  let p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(2, 'a', [set(1, 105, 10)])], 3);
+  assert.deepEqual([p.a.week, p.a.sets[0].weight], [2, 105], 'last week when it was done');
+  // last week skipped → the week before
+  p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(2, 'a', [], true)], 3);
+  assert.deepEqual([p.a.week, p.a.sets[0].weight], [1, 100], 'skipped week 2 → week 1');
+  // skipped even if it somehow has sets: skipped days never count
+  p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(2, 'a', [set(1, 999, 1)], true)], 3);
+  assert.equal(p.a.week, 1, 'a skipped day never counts');
+  // last week opened but nothing finished for this exercise → further back
+  p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(2, 'a', [set(1, 110, 8, false)])], 3);
+  assert.equal(p.a.week, 1, 'unfinished sets don\'t count');
+  // per exercise: one lift done last week, another only two weeks ago
+  p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(1, 'b', [set(1, 50, 12)]), row(2, 'a', [set(1, 105, 10)]), row(2, 'b', [])], 3);
+  assert.deepEqual([p.a.week, p.b.week], [2, 1], 'each exercise finds its own last session');
+  // never from this week or later; nothing at all → no suggestion
+  assert.deepEqual(L.previousSessions([row(3, 'a', [set(1, 100, 10)])], 3), {}, 'only earlier weeks');
+  assert.deepEqual(L.previousSessions([], 3), {});
+  // sets come back in order, finished only; the source week's target RIR is kept (so the plan counts the RIR change)
+  p = L.previousSessions([row(1, 'a', [set(2, 100, 9), set(1, 100, 10), set(3, 100, 8, false)], false, 3)], 3);
+  assert.deepEqual(p.a.sets.map(z => z.set_index), [1, 2]); assert.equal(p.a.rir, 3);
+  // the suggestion from a 2-weeks-old session still respects the weekly cap (one step, ≤ 5 lb)
+  const ex = { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
+  const s = L.suggestSet({ prev: { weight: 100, reps: 10, rir: 3 }, ex, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } });
+  assert.ok(s.weight - 100 <= 5, 'two weeks of RIR change still ≤ one step: ' + s.weight);
+  console.log('V1.21.10 SKIPPED-DAY FALLBACK TESTS PASSED');
+}

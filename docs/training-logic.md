@@ -611,7 +611,7 @@ When rule 1, 2, 3 or 5 fires (joint pain 3, still sore, performance down with sl
 
 ### 5.3 Order of days
 
-**Inside a week, do the days in any order.** Want legs today instead of back? Home → "Do a different day this week", or tap the day on the meso page. Each day still progresses from the **same day last week** (legs from last week's legs), so the order you do them in doesn't change the numbers. Recovery questions ("how sore are you?") are about the session you **finished most recently** for that muscle.
+**Inside a week, do the days in any order.** Want legs today instead of back? Home → "Do a different day this week", or tap the day on the meso page. Each day still progresses from the **same day last week** (legs from last week's legs), so the order you do them in doesn't change the numbers. **If that day was skipped last week** (or an exercise wasn't finished there), it progresses from the **last time that day was done** instead, and the line under the sets says so, e.g. "wk 1 (last done): 70×11, 70×10" (v1.21.10, owner request). Skipped days never count. The usual limits still apply: one weight step a week at most, however many weeks back the source is. Recovery questions ("how sore are you?") are about the session you **finished most recently** for that muscle.
 
 **Weeks go in order.** A day in a later week can't be started while an earlier week still has open days — you can log those or skip them. You can still **look** at any later day: "Just look at…" opens a read-only preview (nothing can be logged and the day isn't started).
 

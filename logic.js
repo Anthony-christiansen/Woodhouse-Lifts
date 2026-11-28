@@ -1262,6 +1262,22 @@ export const deloadSets = lastWeekSets => Math.max(1, Math.round((lastWeekSets |
  * v1.21.5 — the muscles trained on EARLIER days of this light week: days with a lower Workout number, not skipped and
  * not hidden by an early light week. days: [{ id, day_index, skipped_at, superseded_at, muscles: [name] }].
  */
+/**
+ * v1.21.10 (owner request): where this week's suggestions come from. Normally the same day last week; if that day was
+ * skipped (or has no finished sets for an exercise), the most recent earlier week where that day WAS done.
+ * Per exercise, so an exercise added later still finds its own last session. Skipped days never count.
+ * rows: [{ exercise_id, target_rir, week, skipped (bool), sets: [{ set_index, weight, reps, completed_at, ... }] }]
+ * Returns { exercise_id: { rir, week, sets (finished only, in order) } }.
+ */
+export function previousSessions(rows, thisWeek) {
+  const out = {};
+  for (const r of [...(rows || [])].filter(r => r.week < thisWeek && !r.skipped).sort((a, b) => b.week - a.week)) {
+    if (out[r.exercise_id]) continue;
+    const done = (r.sets || []).filter(z => z.completed_at).sort((a, b) => a.set_index - b.set_index);
+    if (done.length) out[r.exercise_id] = { rir: r.target_rir, week: r.week, sets: done };
+  }
+  return out;
+}
 export function earlierMuscles(days, today) {
   const out = new Set();
   for (const d of days || []) {

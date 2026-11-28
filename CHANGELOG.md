@@ -12,6 +12,25 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.10 — 2026-11-28 · A skipped day falls back to the last time it was done (owner request)
+
+**Before:** each day planned from the same day last week only. If you skipped that day, the next week had **no suggestions** ("First time — pick a weight").
+
+**Now:**
+- If last week's day was skipped, or an exercise wasn't finished there, suggestions come from the **most recent week that day was done**. This is per exercise, so a lift added later finds its own last session.
+- The line under the sets says where the numbers came from: "wk 1 (last done): 70×11, 70×10".
+- Skipped days never count. The usual limits still apply: at most one weight step (5 lb / 2.5 kg) a week, however many weeks back the source is.
+- Last week's ratings (exercise and muscle) come from that same source session.
+- Nothing changes when last week's day was done.
+
+**Underneath:** `logic.js previousSessions()`; the workout screen reads that day's earlier weeks in one query.
+
+**Tests:** engine `V1.21.10 SKIPPED-DAY FALLBACK` (last week, skipped, skipped-with-sets, unfinished, per exercise, never from this week, RIR kept, cap); browser `skipfb219`. No database change.
+
+Rollback: `release/v1.21.9`.
+
+---
+
 ## Tests & CI — 2026-11-28 (no app change) · Long-term simulations, delete-guard edges, pinned CI actions (QA audit v1.21.4, F08 / F06 / ops)
 
 - **F08: closed-loop simulation** (engine tests, `V1.21.10 LONG-TERM SIM`, 4,816 checks):

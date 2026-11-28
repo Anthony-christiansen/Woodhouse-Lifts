@@ -305,6 +305,18 @@ export async function runChecks(db) {
     await as(db, A, 'update public.workout_days set started_at = null where id = $1', [d3]);
     await sw(A, d2, d3);
     assert.ok((await st(d3)).started_at !== null && (await st(d2)).started_at === null);
+    // 7) (post-update review) a set that was only in ANOTHER phone's offline queue during the switch: the server
+    //    couldn't see it, so the switch went through. When that phone reconnects, its set must still be saved — on the
+    //    day it was logged for — never dropped. (The app then shows that day with its set; it's no longer "in progress".)
+    {
+      const dA = await day(2, 1), dB = await day(2, 2);
+      await as(db, A, 'update public.workout_days set started_at = now() where id = $1', [dA]);
+      await sw(A, dA, dB);                                                    // phone 2 switches; phone 1 is offline
+      const weA = (await as(db, A, 'select id from public.workout_exercises where workout_day_id = $1', [dA]))[0].id;
+      const late = await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 100, 8, now() - interval '10 minutes') returning id`, [weA]);
+      assert.equal(late.length, 1, 'the offline set syncs after the switch and is saved');
+      assert.ok((await st(dB)).started_at !== null, 'the switched-to day stays the workout in progress');
+    }
     await as(db, A, 'delete from public.mesocycles where id = any($1)', [[mS, mO]]);
     console.log('SWITCH ACTIVE DAY: atomic switch, retries/logged sets/finished/skipped/hidden refused with no change, owner only');
   }
