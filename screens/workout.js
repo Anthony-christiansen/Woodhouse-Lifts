@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=72';
-import { ic } from '../icons.js?v=72';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=72';
-import { toast, openSheet, closeSheet } from '../ui.js?v=72';
-import { profile, setBuilder } from '../state.js?v=72';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=72';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=72';
+import * as L from '../logic.js?v=73';
+import { ic } from '../icons.js?v=73';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=73';
+import { toast, openSheet, closeSheet } from '../ui.js?v=73';
+import { profile, setBuilder } from '../state.js?v=73';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=73';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=73';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -179,14 +179,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (ids0.length) check(await sb.from('workout_exercises').select('exercise_id, sets(set_index, weight, reps, duration_min, completed_at), workout_days!inner(week, day_index, mesocycle_id)')
       .in('exercise_id', ids0).eq('workout_days.mesocycle_id', meso.id).lt('workout_days.week', day.week).order('id'))
       .forEach(x => addTrail(x.exercise_id, x.workout_days.week, x.sets, x.workout_days.day_index));
-    const pd = check(await sb.from('workout_days').select('id').eq('mesocycle_id', meso.id).eq('week', day.week - 1).eq('day_index', day.day_index).maybeSingle());
-    if (pd) {
-      const pwes = check(await sb.from('workout_exercises').select('id, exercise_id, target_rir, sets(set_index, weight, reps, rir, duration_min, rpe, completed_at)').eq('workout_day_id', pd.id));
-      pwes.forEach(x => { const done = x.sets.filter(z => z.completed_at); if (done.length) prev[x.exercise_id] = { rir: x.target_rir, sets: done.sort((a, b) => a.set_index - b.set_index).map(z => ({ ...z, weight: W(z.weight) })) }; });
-      if (pwes.length) { const r = await sb.from('exercise_feedback').select('workout_exercise_id, workload, joint_pain').in('workout_exercise_id', pwes.map(x => x.id));
-        if (!r.error) r.data.forEach(f => { const x = pwes.find(w => w.id === f.workout_exercise_id); if (x) prevExFb[x.exercise_id] = f; }); }
-      check(await sb.from('muscle_feedback').select('*').eq('workout_day_id', pd.id)).forEach(f => prevFb[f.muscle_group] = f);
-    }
+    // v1.21.10 (owner request): the same day last week — or, if that day was skipped, the most recent week it was done.
+    const pall = check(await sb.from('workout_exercises').select('id, exercise_id, target_rir, workout_day_id, sets(set_index, weight, reps, rir, duration_min, rpe, completed_at), workout_days!inner(id, week, day_index, skipped_at, mesocycle_id)')
+      .eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).lt('workout_days.week', day.week));
+    const picked = L.previousSessions(pall.map(x => ({ ...x, week: x.workout_days.week, skipped: !!x.workout_days.skipped_at })), day.week);
+    for (const [id, v] of Object.entries(picked)) prev[id] = { rir: v.rir, wk: v.week, back: day.week - v.week, sets: v.sets.map(z => ({ ...z, weight: W(z.weight) })) };
+    const srcRows = pall.filter(x => picked[x.exercise_id]?.week === x.workout_days.week);
+    if (srcRows.length) { const r = await sb.from('exercise_feedback').select('workout_exercise_id, workload, joint_pain').in('workout_exercise_id', srcRows.map(x => x.id));
+      if (!r.error) r.data.forEach(f => { const x = srcRows.find(w => w.id === f.workout_exercise_id); if (x) prevExFb[x.exercise_id] = f; }); }
+    // muscle ratings from the most recent of those source days
+    const srcDay = srcRows.map(x => x.workout_days).sort((a, b) => b.week - a.week)[0];
+    if (srcDay) check(await sb.from('muscle_feedback').select('*').eq('workout_day_id', srcDay.id)).forEach(f => prevFb[f.muscle_group] = f);
   } else {
     // Week 1 carries over from your last finished mesocycle: its final working week for the same exercise.
     const ids = [...new Set(wes.map(w => w.exercise_id))];
@@ -351,7 +354,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           ${!deload && ex.load_type !== 'cardio' ? (r1 => `<label class="rir1 tiny" title="Optional: how many reps you really had left on set 1. Left on “as planned”, the app assumes you stopped ${we.target_rir} short.">Set 1 reps left <select data-rir1 aria-label="Reps you had left on set 1">
             <option value="">as planned (${we.target_rir})</option>${[0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${r1 != null && r1 !== we.target_rir && r1 === v ? 'selected' : ''}>${v}${v === 5 ? '+' : ''}</option>`).join('')}</select></label>`)(we.sets.find(x => x.set_index === 1)?.rir) : ''}
           </div>
-        <div class="muted tiny last-wk">${p?.sets.length ? (p.carried ? `last meso wk ${p.wk}: ` : 'last wk: ') + p.sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')
+        <div class="muted tiny last-wk">${p?.sets.length ? (p.carried ? `last meso wk ${p.wk}: ` : p.back > 1 ? `wk ${p.wk} (last done): ` : 'last wk: ') + p.sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')
             : staleCarry[we.exercise_id] ? `${esc(staleCarry[we.exercise_id].mname)} wk ${staleCarry[we.exercise_id].wk} (${staleCarry[we.exercise_id].sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')}) — not in your last meso, so not used. Pick a fresh weight.`
             : `First time — pick a weight for ${ex.rep_min}–${ex.rep_max} reps${deload ? '' : `, ${effortText(we.target_rir)}`}`}</div>
         ${exFbOn ? `<div data-exrate="${we.id}">${exRateLine(we, exFb[we.id])}</div>` : ''}
