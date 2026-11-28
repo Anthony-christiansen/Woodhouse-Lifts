@@ -327,6 +327,7 @@ Light weeks are unchanged in every style. Why: closer to failure can help growth
 - Your choices are **Take the light week now** or **Not now**; Not now hides it until next week.
 - The meso page also has **Take the light week early (week N)** at any time from week 3.
 - Taking it turns the first week with nothing logged into the light week: 70% of the sets, rounded, at least 1 (the same as the planned last week; half, rounded up, before 1.21.5), with the light-week weights and reps from §1.8. The meso then ends after it. Planned weeks after it that haven't been started are removed, and nothing you've logged is touched. It's one database transaction (`start_light_week`).
+- **Recent ratings only (v1.21.7, QA audit F05):** the check uses ratings up to the current week, never a later week's, and the latest rated week must be the week just finished or this one. Example: weeks 1–2 were rough, weeks 3–4 have no ratings, and it's week 5. That is old news, so there's no suggestion ("not enough recent ratings").
 - **Heuristic label:** these thresholds are a rule of thumb from your own ratings, not a diagnosis or a validated fatigue test. The evidence that a deload improves growth is limited (2024 deload RCT); the point is that you choose.
 
 **v1.17.1 — taking it early can't lose anything (audit D1–D3).**

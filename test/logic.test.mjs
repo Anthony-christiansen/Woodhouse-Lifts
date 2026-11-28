@@ -1101,3 +1101,24 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.equal(L.deloadDayExposure(D(legs), L.earlierMuscles([day(1, legs)], day(4, legs))), 'later', 'Workout 1 not started yet → Workout 4 is still the repeat leg day');
   console.log('V1.21.5 DELOAD EDGE-CASE TESTS PASSED');
 }
+
+// --- v1.21.7 (QA audit v1.21.4 F05): the light-week suggestion only uses RECENT ratings ---
+{
+  const r = (week, muscle, recovery, joint_pain = 0, performance = 0) => ({ week, muscle, recovery, joint_pain, performance });
+  const rough = (w1, w2) => [r(w1, 'Chest', 3), r(w1, 'Back', 3), r(w2, 'Chest', 3), r(w2, 'Back', 3), r(w2, 'Quads', 3)];
+  // weeks 1–2 were rough, nothing rated since: in week 5 that's old news, not today's readiness
+  const stale = L.fatigueCheck(rough(1, 2), { week: 5, weeks: 7 });
+  assert.equal(stale.suggest, false, 'weeks 1–2 rough, weeks 3–4 unrated → no suggestion in week 5');
+  assert.equal(stale.reason, 'not enough recent ratings');
+  // the same pattern in weeks 3–4 IS recent in week 5
+  assert.equal(L.fatigueCheck(rough(3, 4), { week: 5, weeks: 7 }).suggest, true, 'weeks 3–4 rough → suggest in week 5');
+  // ratings from a LATER week (out-of-order data) never count toward this week's check
+  assert.equal(L.fatigueCheck(rough(5, 6), { week: 4, weeks: 8 }).suggest, false, 'future weeks ignored');
+  // sparse: one muscle rated, even if very sore twice
+  assert.equal(L.fatigueCheck([r(3, 'Chest', 3), r(4, 'Chest', 3)], { week: 5, weeks: 7 }).suggest, false, 'one muscle → no');
+  // ratings with no recovery or performance (skipped questions) are not evidence
+  assert.equal(L.fatigueCheck([r(3, 'Chest', null, 0, null), r(3, 'Back', null, 0, null), r(4, 'Chest', null, 0, null), r(4, 'Back', null, 0, null)], { week: 5, weeks: 7 }).suggest, false, 'unrated rows → no');
+  // a skipped week in between (week 4 has nothing): last rated week 3 is two weeks back → not recent
+  assert.equal(L.fatigueCheck(rough(2, 3), { week: 5, weeks: 7 }).suggest, false, 'gap week → not recent');
+  console.log('V1.21.7 FATIGUE RECENCY TESTS PASSED');
+}
