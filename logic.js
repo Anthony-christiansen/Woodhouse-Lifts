@@ -1194,7 +1194,10 @@ export function deloadPlan({ prev, ex, unit = 'lb', exposure = 'first' }) {
 const andList = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
 export function fatigueCheck(rows, { week, weeks }) {
   const sys = r => r.recovery === 3 || (r.performance === -1 && (r.recovery ?? 0) >= 2);
-  const latestW = Math.max(0, ...rows.filter(r => r.week < weeks).map(r => r.week));
+  // v1.21.7 (QA audit v1.21.4 F05): only ratings up to the current week count (never a later week's), and the latest
+  // rated week must be recent — the week just finished or this one. Older ratings aren't today's readiness.
+  rows = (rows || []).filter(r => r.week < weeks && r.week <= week);
+  const latestW = Math.max(0, ...rows.map(r => r.week));
   const inW = w => rows.filter(r => r.week === w);
   const joint = [...new Set(inW(latestW).filter(r => (r.joint_pain ?? 0) >= 2).map(r => r.muscle))];
   const severeJoint = [...new Set(inW(latestW).filter(r => (r.joint_pain ?? 0) >= 3).map(r => r.muscle))];
@@ -1204,6 +1207,7 @@ export function fatigueCheck(rows, { week, weeks }) {
   const local = { joint, severeJoint, muscle: hit.length === 1 ? hit : [] };
   if (!(weeks >= 4) || week < 3 || week >= weeks - 1) return { suggest: false, reason: 'not in the window', local };
   if (latestW < 2) return { suggest: false, reason: 'not enough weeks rated', local };
+  if (latestW < week - 1) return { suggest: false, reason: 'not enough recent ratings', local };
   const broad = hit.length >= 2 || (cur.size >= 3 && hit.length * 2 >= cur.size);
   const repeat = prevHit.length > 0;
   return broad && repeat

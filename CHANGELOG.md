@@ -12,6 +12,24 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.7 — 2026-11-28 · "Take the light week now" is only suggested from recent ratings (QA audit v1.21.4, F05)
+
+**Found (new engine test, fails on 1.21.6):**
+- The early-light-week suggestion looked at the latest week that had *any* ratings, however old.
+- Example: weeks 1–2 rough, nothing rated in weeks 3–4, now in week 5. It still judged weeks 1–2 as current and could suggest a light week.
+- Ratings from a later week (out-of-order data) could also count.
+
+**Fix:**
+- Only ratings up to the current week count.
+- The latest rated week must be the week just finished or the current one; otherwise "not enough recent ratings" and no suggestion.
+- The rest of the rule is unchanged: it needs signs across 2+ muscles, in 2 weeks running, and joint pain stays with its exercise.
+
+**Tests (engine):** stale weeks; recent weeks (still suggests); future weeks ignored; one muscle only; unrated rows; a gap week. All earlier fatigue tests unchanged. No visible change except fewer stale suggestions. No database change.
+
+Rollback: `release/v1.21.6`.
+
+---
+
 ## 1.21.6 — 2026-11-28 · Recovery ratings save all-or-nothing and never block a workout (QA audit v1.21.4, F04)
 
 **Found (reproduced on 1.21.4 with the new test `feedback216`):**
