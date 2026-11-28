@@ -12,6 +12,23 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.6 — 2026-11-28 · Recovery ratings save all-or-nothing and never block a workout (QA audit v1.21.4, F04)
+
+**Found (reproduced on 1.21.4 with the new test `feedback216`):**
+- If the database function `apply_feedback_adjustment` was reported missing, the app fell back to several separate writes (next week's sets, the light week's sets, the rating). A failure partway would leave the adjustment half-applied.
+- With no signal, saving a recovery rating at "Before you start" failed with a raw "TypeError: Failed to fetch", threw an uncaught error, and showed the same question again. You couldn't start the workout until the network came back.
+
+**Fix:**
+- No step-by-step fallback. The adjustment is one database call (`apply_feedback_adjustment`, installed in production and checked 2026-11-28) or nothing. If the function is missing: "Next week's sets can't be updated until the database is updated — ask the app owner. Nothing was changed."
+- At "Before you start", each muscle saves on its own. If a save fails, nothing of it is written, you see a plain message ("Couldn't save recovery for Chest — nothing was changed. You'll be asked again next time you open the app."), and the workout opens. The question comes back in your next app session, not on every screen.
+- The normal case is unchanged: one call, applied exactly once (the database locks the rating and checks `adjusted`).
+
+**Tests:** `feedback216` (16 checks; 10/16 on 1.21.4, 16/16 here) covers the missing function, a network failure, and the normal path. The mock gained two opt-in test hooks (`__FIX`, `__FILTER_DAYS`). No database change.
+
+Rollback: `release/v1.21.5`.
+
+---
+
 ## 1.21.5 — 2026-11-28 · Early light week uses the same 70% sets as the scheduled one (QA audit P1, deload consistency)
 
 **Found:** the scheduled light week (last week of a meso) gets 70% of the sets since 1.21.4, but starting a light week early from the meso page used a database function that still gave half, rounded up. Example: a 5-set exercise got 4 sets in a scheduled light week but 3 in an early one.
@@ -30,7 +47,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - A lift with no history gets no suggestion.
 - Weights never go below one increment.
 
-**Approval:** the migration is **not applied**. It waits for the owner's explicit approval (see the PR). The app part ships after it, so the screen never says 70% while the server still gives half.
+**Approval:** the owner approved on 2026-11-28 ("Approved push the changes"). The migration was applied to production first (backup snapshot #12 taken before; verified afterwards: new rule in the function, grants authenticated-only, row counts unchanged, server rounding identical to the app for 1–10 sets), then the app was merged.
 
 Rollback: app `release/v1.21.4`; database `supabase/ops/rollback_20261128000000_early_light_week_70.sql` (tested both ways in CI by `rollback.lw70.check.mjs`). Light weeks already started keep their targets either way, and undo still restores them exactly.
 
