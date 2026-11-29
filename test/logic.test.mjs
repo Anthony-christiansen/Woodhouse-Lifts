@@ -1220,4 +1220,32 @@ console.log('GUARDRAIL TESTS PASSED');
   const s = L.suggestSet({ prev: { weight: 100, reps: 10, rir: 3 }, ex, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } });
   assert.ok(s.weight - 100 <= 5, 'two weeks of RIR change still ≤ one step: ' + s.weight);
   console.log('V1.21.10 SKIPPED-DAY FALLBACK TESTS PASSED');
+  // v1.21.12 (QA 1.21.11 P2): more edge cases
+  // two skipped weeks in a row → three weeks back
+  p = L.previousSessions([row(1, 'a', [set(1, 90, 12)]), row(2, 'a', [], true), row(3, 'a', [], true)], 4);
+  assert.deepEqual([p.a.week, p.a.sets[0].weight], [1, 90], 'two skipped weeks → week 1');
+  // a skipped week followed by an unfinished one → still the last finished week
+  p = L.previousSessions([row(1, 'a', [set(1, 90, 12)]), row(2, 'a', [], true), row(3, 'a', [set(1, 95, 9, false)])], 4);
+  assert.equal(p.a.week, 1, 'skipped then unfinished → week 1');
+  // week 1 of a meso: nothing earlier → no fallback (the app's carry-over handles a new meso)
+  assert.deepEqual(L.previousSessions([row(1, 'a', [set(1, 90, 12)])], 1), {}, 'week 1 has no earlier week');
+  // rows in any order give the same answer
+  const rows = [row(2, 'a', [set(1, 105, 10)]), row(1, 'a', [set(1, 100, 10)]), row(3, 'a', [], true)];
+  assert.equal(L.previousSessions(rows, 4).a.week, 2, 'unsorted rows');
+  assert.equal(L.previousSessions([...rows].reverse(), 4).a.week, 2, 'reversed rows');
+  // the same lift twice on one day: an unfinished copy doesn't hide the finished one in the same week
+  p = L.previousSessions([row(1, 'a', [set(1, 100, 10)]), row(2, 'a', []), row(2, 'a', [set(1, 105, 9)])], 3);
+  assert.deepEqual([p.a.week, p.a.sets[0].weight], [2, 105], 'same lift twice in a week: the finished copy counts');
+  // missing or null set lists and null rows are tolerated
+  assert.deepEqual(L.previousSessions([{ exercise_id: 'a', week: 1, target_rir: 2 }], 2), {}, 'no sets field');
+  assert.deepEqual(L.previousSessions(null, 2), {}, 'null rows');
+  // a lift swapped in mid-meso has no history of its own → "first time", it never borrows the old lift's numbers
+  p = L.previousSessions([row(1, 'old', [set(1, 100, 10)]), row(2, 'old', [set(1, 105, 10)])], 3);
+  assert.equal(p.new, undefined, 'a swapped-in lift starts fresh');
+  // three weeks of RIR change behind a skipped stretch: still at most one step (≤ 5 lb) up
+  const s3 = L.suggestSet({ prev: { weight: 100, reps: 10, rir: 3 }, ex, targetRir: 0, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } });
+  assert.ok(s3.weight - 100 <= 5, 'three weeks of RIR change still ≤ one step: ' + s3.weight);
+  const s3kg = L.suggestSet({ prev: { weight: 45.36, reps: 10, rir: 3 }, ex, targetRir: 0, prevTargetRir: 3, unit: 'kg', mode: { mode: 'load', step: 2.5 } });
+  assert.ok(s3kg.weight - 45.36 <= 2.5 * 2.2046 + 1e-6, 'kg: still ≤ one step: ' + s3kg.weight);
+  console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, unsorted, duplicate lift, missing sets, swapped lift, cap)');
 }

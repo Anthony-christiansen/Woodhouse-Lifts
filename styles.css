@@ -525,3 +525,9 @@ h3 > .trend { display: inline; width: auto; } /* v1.20.4: the exercise-header pi
 .next-bar button { min-height: 44px; flex: none; }
 body.has-next { padding-bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 76px); }
 body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 72px); }
+
+/* v1.21.12: "a newer version is ready" bar (under the header) */
+.upd { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 12px 0; padding: 10px 12px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-lg, 14px); font-size: var(--fs-sm); }
+.upd.needed { border-color: var(--warn, var(--bad)); }
+.upd button { flex: none; }
