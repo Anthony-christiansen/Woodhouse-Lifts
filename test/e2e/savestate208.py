@@ -43,9 +43,12 @@ async def main():
         await to_summary(pg)
         t1=await sync_text(pg)
         ok('in flight: says Saving… (copy on the phone), never synced', 'Saving' in t1 and 'a copy is already on this phone' in t1 and 'synced' not in t1, t1)
-        await pg.wait_for_timeout(4800)
+        # v1.21.11: the ✓ tapped while the first save (from leaving the weight box) is in flight is sent after it — two round trips
+        await pg.wait_for_timeout(9300)
         t2=await sync_text(pg)
         ok('after it lands: updates by itself to synced', t2.endswith('Saved and synced.'), t2)
+        last=await pg.evaluate("(window.__writes||[]).filter(w=>w[0]==='sets').map(w=>w[1]).pop()")
+        ok('…and the server got the set as done (the ✓ tapped mid-save is not lost)', bool(last and last.get('completed_at')), last)
         await pg.context.close()
 
         # 3) offline, stored on the phone → "Saved on this phone"

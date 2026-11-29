@@ -1,12 +1,12 @@
 # Woodhouse Lifts — Start Here (handoff for a new chat)
 
-**Current version: 1.21.10 (2026-11-28).** If you are a new chat picking this up: read this page first, then *Woodhouse Lifts — Release & Rollback Playbook* (how every change ships and how to undo it), *Woodhouse Lifts — Training Logic* (the full rules and evidence) and *Woodhouse Lifts — Changelog* (what changed, version by version). All three live in the Google Drive folder **Woodhouse Lifts**; older copies are in its **Archive — earlier versions** subfolder. The repo holds the same files under `docs/` and `CHANGELOG.md`, and the repo copy is the one that changes first.
+**Current version: 1.21.11 (2026-11-28).** If you are a new chat picking this up: read this page first, then *Woodhouse Lifts — Release & Rollback Playbook* (how every change ships and how to undo it), *Woodhouse Lifts — Training Logic* (the full rules and evidence) and *Woodhouse Lifts — Changelog* (what changed, version by version). All three live in the Google Drive folder **Woodhouse Lifts**; older copies are in its **Archive — earlier versions** subfolder. The repo holds the same files under `docs/` and `CHANGELOG.md`, and the repo copy is the one that changes first.
 
 ---
 
 ## 0. Status (2026-11-23)
 
-Live: **1.21.10** after this release (rollback points `release/v1.11.0` … `release/v1.21.9`). Database: production has migrations through `20261128010000_switch_active_day` (applied 2026-11-28 with the owner's approval) — check `supabase_migrations` in production before saying a feature is live. Security status and the sign-in review: `docs/SECURITY.md`. The app has no links to Google Drive; the training rules are the in-app page `#/logic` (from `docs/training-logic.md`). Body-area protection shipped in 1.14.0 (§2.2a of the training logic). Next: workout screen → home/library/mesos → install/offline/service worker (rehearse the kill switch first) → onboarding → code quality (module split, CI, linter, one version number, pinned supabase-js). Every release follows `docs/PLAYBOOK.md`; the release log is its §10. User-specific status (accounts, pending data fixes) lives only in the private Drive copy of this page, never in this public repo.
+Live: **1.21.11** after this release (rollback points `release/v1.11.0` … `release/v1.21.10`). Database: production has migrations through `20261128020000_set_app_version_tombstone_year` (applied 2026-11-28 with the owner's approval) — check `supabase_migrations` in production before saying a feature is live. Security status and the sign-in review: `docs/SECURITY.md`. The app has no links to Google Drive; the training rules are the in-app page `#/logic` (from `docs/training-logic.md`). Body-area protection shipped in 1.14.0 (§2.2a of the training logic). Next: workout screen → home/library/mesos → install/offline/service worker (rehearse the kill switch first) → onboarding → code quality (module split, CI, linter, one version number, pinned supabase-js). Every release follows `docs/PLAYBOOK.md`; the release log is its §10. User-specific status (accounts, pending data fixes) lives only in the private Drive copy of this page, never in this public repo.
 
 ## 1. What it is
 
@@ -38,8 +38,8 @@ No build step. Plain ES modules served by GitHub Pages.
 
 | File | What's in it |
 |---|---|
-| `index.html` | Shell. Loads `styles.css?v=N` and `app.js?v=N` — **bump `?v=` on every release** (now `v=73`; one number for every file, including `theme.js` and `screens/*.js` — see PLAYBOOK step 4). |
-| `app.js` (~1,900 lines) | UI + data access. Hash router (`#/`, `#/workout/<dayId>`, `#/workout/<id>/view`, `#/meso/<id>`, `#/new`, `#/templates`, `#/cardio`, settings…). Supabase client, offline save queue, workout logger, recovery gate, builder, home dashboard and drill-downs. `APP_VERSION` constant at the top (now `'1.21.10'`) must match the changelog. |
+| `index.html` | Shell. Loads `styles.css?v=N` and `app.js?v=N` — **bump `?v=` on every release** (now `v=74`; one number for every file, including `theme.js` and `screens/*.js` — see PLAYBOOK step 4). |
+| `app.js` (~1,900 lines) | UI + data access. Hash router (`#/`, `#/workout/<dayId>`, `#/workout/<id>/view`, `#/meso/<id>`, `#/new`, `#/templates`, `#/cardio`, settings…). Supabase client, offline save queue, workout logger, recovery gate, builder, home dashboard and drill-downs. `APP_VERSION` constant at the top (now `'1.21.11'`) must match the changelog. |
 | `logic.js` (~1,250 lines) | **Pure training engine, no I/O.** Everything testable lives here (see §5). |
 | `app.js` (~480 lines) | Since 1.20.3 only the core: DOM handles, helpers (`$`, `go`, `check`, `setHeader`, ratings), per-lift insights, the router + auth, shared queries and analytics. Ends with `route();`. |
 | `screens/home.js` | Home, More (explore), post-workout summary, Send feedback, Home drill-downs (`#/stats/…`). |
@@ -82,7 +82,7 @@ Row Level Security is on for every table ("own rows" policies keyed on `user_id`
 | `mesocycles` | A meso: weeks, split, goal (hypertrophy / strength / athletic), priorities per muscle, `client_key` (idempotent create), `carry_meso_id` + `carry_week` (run-it-again source). |
 | `workout_days` | One per day per week: week, day_index, label, `started_at`, `completed_at`, `skipped_at`. |
 | `workout_exercises` | Exercises on a day with planned sets and `target_rir`, `flag`. |
-| `sets` | Logged sets: set_index, weight (lb), reps, rir (optional actual RIR), duration_min / rpe for cardio, `completed_at`. |
+| `sets` | Logged sets: set_index, weight (lb), reps, rir (optional actual RIR), duration_min / rpe for cardio, `completed_at`, `based_on` (the server row an edit came from; v1.21.2), `app_version` (the app version that last saved it, ≤ 20 chars, null for older apps; v1.21.11). Deleting a set leaves a row in `set_tombstones` for **365 days** (30 before v1.21.11), so an older offline copy from another phone can't bring it back. |
 | `exercise_feedback` | (v1.10) Per workout exercise: workload, joint_pain. One row per exercise per session. |
 | `muscle_feedback` | Per day per muscle: pump, workload, joint_pain, performance, `soreness` (rated at the *next* session for that muscle), breathing (cardio), `adjusted` flag. |
 | `cardio_sessions` | Stand-alone cardio. |
@@ -92,7 +92,7 @@ Row Level Security is on for every table ("own rows" policies keyed on `user_id`
 
 **Migrations applied to prod, in order:** initial_schema → lock_rls_auto_enable → training_logic_v2 → workout_day_skip → cardio_exercises_and_import → templates → cardio_breathing_rating → dashboard_rpc → strength_summary_rpc → weekly_snapshots → p1_reliability → exercise_preferences → lift_recent → lift_recent_horizon → carry_from_week → atomic_feedback_adjustment → exercise_feedback → feedback_adjustment_scope (latest; v1.12.1).
 
-**Offline queue:** every set edit is written to localStorage `wl_pending_sets_v1:<user id>` first (with a version `_v`, never sent), then sent; writes for one set run one at a time in order, and a save only clears the entry if its version is still the newest (v1.12.1). Ratings and finishing a workout go through a second ordered queue `wl_pending_ops_v1:<user id>` (idempotent upserts/updates, sent after sets; v1.12.3). Entries left by a dropped connection are retried; saves the database permanently refuses (SQLSTATE classes 22/23/42) move to a "failed" list instead of retrying forever. Other phone-only settings: `wl_increments` (smallest weight jumps), `wl_session_minutes`.
+**Offline queue:** every set edit is written to localStorage `wl_pending_sets_v1:<user id>` first (with a version `_v`, never sent), then sent; writes for one set run one at a time in order, and a save only clears the entry if its version is still the newest (v1.12.1). An edit or ✓ made while an earlier save of the same set is still in flight is written to the phone at once (`net.js queueOnly`) and sent when that save lands (v1.21.11). Ratings and finishing a workout go through a second ordered queue `wl_pending_ops_v1:<user id>` (idempotent upserts/updates, sent after sets; v1.12.3). Entries left by a dropped connection are retried; saves the database permanently refuses (SQLSTATE classes 22/23/42) move to a "failed" list instead of retrying forever. Other phone-only settings: `wl_increments` (smallest weight jumps), `wl_session_minutes`.
 
 ## 5. The training engine as it stands (1.11.1)
 

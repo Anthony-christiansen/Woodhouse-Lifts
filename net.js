@@ -1,13 +1,16 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import * as L from './logic.js?v=73';
-import { toast } from './ui.js?v=73';
+import * as L from './logic.js?v=74';
+import { toast } from './ui.js?v=74';
 
 // Public by design: access is enforced by row-level security in the database.
 export const sb = createClient('https://dnknmtzcmmdepwheagmq.supabase.co', 'sb_publishable_UANLQGHztac0fMLcBeUg4g_sFeKc88g',
   { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 export let session = null;
+// v1.21.11: set by app.js at start-up; sent with every set save (sets.app_version).
+let appVersion = null;
+export const setAppVersion = v => { appVersion = v || null; };
 export const setSession = s => { session = s; };
 
 // ---------- reliable set saving ----------
@@ -110,9 +113,14 @@ export function sendQueued(k, qk, uid) {
     if (session?.user?.id !== uid) return 'queued';                  // account switched: leave it for its owner
     // v1.21.2 (audit 1.20.8 F02): ask for the row back. No row = the server's delete guard skipped it, because this copy
     // was edited from a set that has since been removed (on another phone). That's a conflict, shown — never retried.
-    let { data, error } = await sb.from('sets').upsert(stripLocal(cur), { onConflict: 'workout_exercise_id,set_index' }).select('id');
-    if (error && /based_on/.test(error.message || '')) {   // database not upgraded yet: send without it
-      ({ data, error } = await sb.from('sets').upsert(stripLocal({ ...cur, based_on: undefined }), { onConflict: 'workout_exercise_id,set_index' }).select('id'));
+    // v1.21.11: each saved set also records the app version that saved it (sets.app_version), so old versions still in
+    // use can be seen. A database without a column answers 42703 naming it: drop just that field and try again.
+    let body = stripLocal(appVersion ? { ...cur, app_version: appVersion } : cur), data, error;
+    for (let tries = 0; tries < 3; tries++) {
+      ({ data, error } = await sb.from('sets').upsert(body, { onConflict: 'workout_exercise_id,set_index' }).select('id'));
+      const col = error && ['app_version', 'based_on'].find(c => (error.message || '').includes(c) && c in body);
+      if (!col) break;
+      body = { ...body }; delete body[col];
     }
     if (!error && Array.isArray(data) && data.length === 0) {
       const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); }
@@ -128,6 +136,14 @@ export function sendQueued(k, qk, uid) {
   });
 }
 export const lastSent = new Map();   // newest value of every set edited in this app session (for finishing with no signal)
+// v1.21.11: an edit made while an earlier save of the same set is still in flight goes on the phone straight away
+// (newer version, so the in-flight save won't clear it); it's sent once that save lands, or after a reload.
+export function queueOnly(payload) {
+  const qk = qKey(), k = setKey(payload);
+  lastSent.set(k, { ...payload });
+  if (!qk) return;
+  const q = qLoadFor(qk); q[k] = { ...payload, _v: newVer() }; qStoreFor(qk, q);
+}
 export async function saveSet(payload) {
   const qk = qKey(), uid = session?.user?.id, k = setKey(payload);
   lastSent.set(k, { ...payload });

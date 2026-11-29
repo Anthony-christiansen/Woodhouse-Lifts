@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=73';
-import { ic } from '../icons.js?v=73';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=73';
-import { toast, openSheet, closeSheet } from '../ui.js?v=73';
-import { profile, setBuilder } from '../state.js?v=73';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=73';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=73';
+import * as L from '../logic.js?v=74';
+import { ic } from '../icons.js?v=74';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=74';
+import { toast, openSheet, closeSheet } from '../ui.js?v=74';
+import { profile, setBuilder } from '../state.js?v=74';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=74';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=74';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -580,25 +580,26 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     };
     const sigOf = p => JSON.stringify({ ...p, based_on: undefined });   // v1.21.2: learning the row id isn't a change
     if (row.classList.contains('done')) row.dataset.saved = sigOf(payloadFor(true)); // what the server already has
-    const save = async markDone => {
+    const save = async (markDone, want) => {
       const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
       if (markDone && rIn.value === '' && rIn.dataset.sug) rIn.value = rIn.dataset.sug;
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
-      const done = markDone ? !row.classList.contains('done') : row.classList.contains('done');
+      const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       if (markDone && done && reps == null) return toast('Enter reps first', true);
       if (markDone && done && weight == null && we.exercises.load_type === 'weighted') return toast('Enter the weight first', true);
       if (!markDone && weight == null && reps == null) return;
       const payload = payloadFor(done);
       const sig = sigOf(payload);
-      if (!markDone && sig === row.dataset.saved) return;          // nothing changed → no request
-      if (row.dataset.busy) { row.dataset.again = '1'; return; }    // a save is in flight; send the latest once it lands
+      if (!markDone && want == null && sig === row.dataset.saved) return;   // nothing changed → no request
+      if (row.dataset.busy) {                                       // a save is in flight: keep the latest on the phone now, send it once that lands
+        row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done); return; }
       row.dataset.busy = '1'; row.dataset.key = setKey(payload); row.classList.remove('failed', 'queued'); row.classList.add('saving');
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
       if (res === 'failed') { row.classList.add('failed'); return; }
       if (res === 'queued') { row.classList.add('queued'); if (markDone && done && !storageAtRisk) toast('No signal — saved on your phone, will sync automatically'); }
       row.dataset.saved = sig;
-      if (row.dataset.again) { delete row.dataset.again; save(false); }
+      if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.dataset.at = payload.completed_at || ''; wIn.classList.remove('sug');
       row.classList.toggle('done', done);
       if (markDone && done) haptic();

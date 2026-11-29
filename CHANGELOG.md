@@ -12,6 +12,27 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.11 — 2026-11-28 · Deleted sets stay deleted for a year, each set records the app version, ✓ mid-save fix (owner-approved)
+
+**Fixed (found by the new adversarial tests):** a ✓ tapped while that set was still saving could be lost. Example: type the weight, then tap ✓ while that first save is still on its way on a slow signal. The set reached the server **without being marked done**. The ✓ and any edit made during a save now go on the phone at once and are sent as soon as that save lands. They also survive a reload or the app closing.
+
+**Longer protection for deleted sets:** when you delete a set, the server now remembers that for **365 days** (was 30). An old offline copy on another phone that only comes back online months later still can't bring the set back. That phone's copy goes to Settings → Sync problems instead.
+
+**App version on each saved set:** every saved set records the version of the app that saved it, e.g. `1.21.11`. This shows whether a phone is still running an old version. Older app versions keep working and leave the field empty. If the database doesn't have the column yet, the app saves the set without it.
+
+**Underneath:**
+- Migration `20261128020000_set_app_version_tombstone_year`: `sets.app_version text` (≤ 20 chars) and a 365-day tombstone cleanup.
+- Rollback SQL: `supabase/ops/rollback_20261128020000_set_app_version_tombstone_year.sql`. Roll the app back to `release/v1.21.10` first.
+- `net.js`: `queueOnly`, `setAppVersion`. In `sendQueued`, a field the database doesn't know is dropped and the save is retried.
+
+**Tests:**
+- DB: retention edges (200 days still blocked, 366 days cleared) and app version (recorded, too long refused, null for old apps).
+- Rollback check: `rollback.ver`.
+- Browser: `ver220` (app version, missing column) and `adv221`, the adversarial suite: account switch with an offline set, reload mid-save, 10 rapid ✓ taps with random delays.
+- `savestate208` now also checks that a ✓ tapped mid-save reaches the server.
+
+Rollback: `release/v1.21.10` (then the rollback SQL if needed).
+
 ## 1.21.10 — 2026-11-28 · A skipped day falls back to the last time it was done (owner request)
 
 **Before:** each day planned from the same day last week only. If you skipped that day, the next week had **no suggestions** ("First time — pick a weight").
