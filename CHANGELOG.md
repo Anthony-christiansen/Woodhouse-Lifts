@@ -12,6 +12,32 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.12 — 2026-11-28 · QA audit v1.21.11: cardio saves, refused saves, update prompt, late sets after a switch
+
+**Fixed (P1): cardio changes made during a save.** Example: you change the minutes or RPE, or tap ✓, on a cardio row while the previous save is still on its way. That change was kept only in the open page, so closing the app or reloading could lose it. Cardio rows now save like lifting sets: the change goes on the phone at once, survives a reload, and is sent as soon as the earlier save lands.
+
+**Fixed (P1/P2): an edit made while a refused save was in flight.** Example: the server refuses a save (say reps 99), and you correct it to 9 while that refusal is still on its way. The correction stayed waiting on the phone, and a leftover "send again" flag could later fire against an unrelated save and flip the row's ✓. Now the correction is sent as soon as the refusal comes back, and the row ends in the state you asked for. The refused copy isn't listed in Sync problems, because your correction replaced it.
+
+**New (P2): update prompt for old versions.** When the app opens or comes back to the front, it reads `version.json`, never from cache.
+- If a newer version is out, a bar says it's ready, with a **Reload** button.
+- If this copy is older than the minimum safe version (`min`, now 1.21.2, the first version whose saves the server's delete guard fully protects), the bar says an update is needed.
+
+Sets waiting to sync are stored on the phone, so reloading never loses them.
+
+**New (P2): late sets after switching days.** Another phone's unsynced sets can reach a day after you switched away from it. Opening that day now says "N sets are already logged on this day", that they're kept, and how to carry on: **Start this day instead** if the other day has nothing logged, otherwise finish or skip that day first.
+
+**Checked, no change needed (P2): two tabs writing the phone queue at once.** Every write re-reads the queue first. A test with two tabs, both offline, saving different sets alternately kept every set from both tabs, and all of them synced.
+
+**Tests:**
+- New browser suite `audit222` (26 checks): the cardio mid-save case and reload, the refused save with a correction, the two-tab queue, the version bar (including `version.json` matching `APP_VERSION`), and late sets after a switch.
+- `audit222` fails on the old code.
+- Engine: skipped-day fallback edge cases (two skipped weeks in a row, week 1, unsorted rows, the same lift twice on one day, missing set lists, a swapped-in lift, the cap after three weeks of RIR change).
+- Mock: `__REFUSE_MS`, an optional delay before a refusal.
+
+**Still open (P3):** branch protection on `main` is off (checked with the GitHub API). The owner needs to turn it on in GitHub → Settings → Rules and require the `tests` check.
+
+No database change. Rollback: `release/v1.21.11`.
+
 ## 1.21.11 — 2026-11-28 · Deleted sets stay deleted for a year, each set records the app version, ✓ mid-save fix (owner-approved)
 
 **Fixed (found by the new adversarial tests):** a ✓ tapped while that set was still saving could be lost. Example: type the weight, then tap ✓ while that first save is still on its way on a slow signal. The set reached the server **without being marked done**. The ✓ and any edit made during a save now go on the phone at once and are sent as soon as that save lands. They also survive a reload or the app closing.

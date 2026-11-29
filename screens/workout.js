@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=74';
-import { ic } from '../icons.js?v=74';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=74';
-import { toast, openSheet, closeSheet } from '../ui.js?v=74';
-import { profile, setBuilder } from '../state.js?v=74';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=74';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=74';
+import * as L from '../logic.js?v=75';
+import { ic } from '../icons.js?v=75';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=75';
+import { toast, openSheet, closeSheet } from '../ui.js?v=75';
+import { profile, setBuilder } from '../state.js?v=75';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=75';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=75';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -311,8 +311,12 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       ${lastOfMuscle.Cardio === we.id ? `<div data-rate="Cardio">${rateLine('Cardio', feedback.Cardio)}</div>` : ''}</div>`;
   };
 
+  // v1.21.12 (QA 1.21.11 P2): sets that reached this day after it stopped being the workout in progress (another phone
+  // synced late, after a switch) — say so on the "Just looking" banner, so the way to carry on is clear.
+  const loggedHere = preview && lookCtx?.live ? wes.reduce((n, w) => n + (w.sets || []).filter(x => x.completed_at).length, 0) : 0;
   app.innerHTML = `
     ${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
+      ${loggedHere ? `<div class="mt6" id="lateHere"><b>${loggedHere} set${loggedHere > 1 ? 's are' : ' is'} already logged on this day</b> — probably from another phone that synced after the switch. ${lookCtx.loggedAny ? `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Finish or skip ${esc(dayName(lookCtx.live))} to carry on here.` : `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Start this day instead to carry on where ${loggedHere > 1 ? 'they' : 'it'} left off.`}</div>` : ''}
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${lookCtx.live.id}">Back to ${esc(dayName(lookCtx.live))}</button>${lookCtx.loggedAny ? `<button class="sm" data-go="#/meso/${meso.id}">All days</button>` : `<button class="sm" id="startInstead">Start ${esc(dayName(day))} instead</button>`}</div></div>`
     : preview ? `<div class="card info small preview-banner"><b>${ic('eye')} Preview</b> — not started, nothing can be logged here.
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${day.id}">Start this day</button><button class="sm" data-go="#/meso/${meso.id}">All days</button></div></div>` : ''}
@@ -596,7 +600,11 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.dataset.busy = '1'; row.dataset.key = setKey(payload); row.classList.remove('failed', 'queued'); row.classList.add('saving');
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
-      if (res === 'failed') { row.classList.add('failed'); return; }
+      if (res === 'failed') { row.classList.add('failed');
+        // v1.21.12 (QA 1.21.11 P1/P2): an edit made during the refused save is newer and may be valid — send it now
+        // rather than leave the flag to fire on some later save.
+        if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
+        return; }
       if (res === 'queued') { row.classList.add('queued'); if (markDone && done && !storageAtRisk) toast('No signal — saved on your phone, will sync automatically'); }
       row.dataset.saved = sig;
       if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
@@ -644,27 +652,32 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     rIn.placeholder = `${r.lo}–${r.hi}`; rIn.dataset.sug = r.lo;
   }
   function wireCardio(we, row) {
-    const save = async markDone => {
+    // v1.21.12 (QA 1.21.11 P1): same durable path as lifting sets — a change or ✓ made while a save is in flight goes
+    // on the phone at once (queueOnly) and is sent once that save lands, so a reload or closed app can't lose it.
+    const save = async (markDone, want) => {
       const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]');
       const duration = dIn.value === '' ? null : Number(dIn.value), rpe = rIn.value === '' ? null : Math.max(0, Math.min(10, Math.round(Number(rIn.value))));
-      const done = markDone ? !row.classList.contains('done') : row.classList.contains('done');
+      const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       if (markDone && done && (!duration || rpe == null)) return toast('Enter minutes and RPE', true);
-      if (!markDone && duration == null && rpe == null) return;
-      // A tap while a save is in flight is remembered and sent once the first save lands (same as lifting sets).
-      if (row.dataset.busy) { row.dataset.again = markDone ? 'done' : '1'; return; }
-      row.dataset.busy = '1'; row.classList.remove('failed', 'queued'); row.classList.add('saving');
+      if (!markDone && want == null && duration == null && rpe == null) return;
       const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
         weight: null, reps: null, completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };
+      if (row.dataset.busy) { row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done); return; }
+      row.dataset.busy = '1'; row.classList.remove('failed', 'queued'); row.classList.add('saving');
       row.dataset.key = setKey(payload);
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
-      if (res === 'failed') { row.classList.add('failed'); return; }
+      if (res === 'failed') { row.classList.add('failed');
+        // v1.21.12 (QA 1.21.11 P1/P2): an edit made during the refused save is newer and may be valid — send it now
+        // rather than leave the flag to fire on some later save.
+        if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
+        return; }
       if (res === 'queued') row.classList.add('queued');
       row.dataset.at = payload.completed_at || '';
+      if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.classList.toggle('done', done);
-      if (row.dataset.again) { const again = row.dataset.again; delete row.dataset.again; return save(again === 'done'); }
       refreshTrend(we);
-      if (markDone && done) enforceRatings();
+      if ((markDone || want) && done) enforceRatings();
     };
     row.querySelector('.check').onclick = () => save(true);
     row.querySelectorAll('input').forEach(i => i.onchange = () => save(false));
