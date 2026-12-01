@@ -540,3 +540,10 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .rated-line.todo { border-style: solid; border-color: var(--accent); color: var(--text); }
 .rate-count { text-align: center; margin: 6px 0 8px; }
 .rate-count:empty { display: none; }
+
+/* v1.21.16: summary rows — the note gets its own full-width line so it never squeezes the lift name or runs over "1/1 sets" */
+.sum-row { flex-wrap: wrap; align-items: flex-start; }
+.sum-row > .grow { flex: 1 1 50%; min-width: 0; overflow-wrap: anywhere; }
+.sum-row > .sum-best { flex: 0 1 auto; max-width: 50%; }
+.sum-row > .sum-note { flex-basis: 100%; text-align: right; margin-top: -4px; }
+.sum-note.light { color: var(--muted); font-weight: 400; }

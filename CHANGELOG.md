@@ -12,6 +12,24 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.16 — 2026-12-01 · No "below last time" on the light week; summary rows no longer overlap
+
+**Fixed (owner report): the after-workout summary flagged every lift on the light (deload) week.**
+- It compared the light week's half-weight sets with last week's full ones, so every lift got ▼ and "An off day happens — next week starts from here". For example: 102.5×6, last time 205×6.
+- The workout screen had stopped doing this in 1.21.3, but the summary hadn't.
+- Now, on the light week:
+  - no ▲ ● ▬ ▼ marks and no "off day" note;
+  - each lift says "Light week — lighter on purpose", and "last time" stays for reference;
+  - the third tile says "Light · recovery week" instead of "on plan or better";
+  - "What happens next" says performance isn't compared on the light week.
+- A light-week day now also saves the muscle performance as "not compared" instead of "below". The set-adjustment logic already skipped light weeks, so next week's sets were never affected. Rows saved before this fix are left as they are.
+
+**Fixed: summary rows overlapping.** A long note ("An off day happens — next week starts from here") squeezed the lift name to a narrow column and ran over "1/1 sets". The note now has its own line under the numbers, and the lift name keeps at least half the row.
+
+**Tests:** new browser suite `light226` (21 checks). It covers a real light-week workout through Finish, a normal week still comparing as before, and a check that nothing in a summary row overlaps at 390 px and 320 px. 10 of its checks fail on 1.21.15.
+
+No database change. Rollback: `release/v1.21.15`.
+
 ## 1.21.15 — 2026-11-30 · Every exercise shows its rating status; a whole-workout test (QA audit v1.21.13, PR 2)
 
 **New (F04, P3): see what's still unrated, with no extra pop-ups.** On a workout in progress:

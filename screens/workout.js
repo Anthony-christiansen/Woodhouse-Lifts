@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=78';
-import { ic } from '../icons.js?v=78';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=78';
-import { toast, openSheet, closeSheet } from '../ui.js?v=78';
-import { profile, setBuilder } from '../state.js?v=78';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=78';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=78';
+import * as L from '../logic.js?v=79';
+import { ic } from '../icons.js?v=79';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=79';
+import { toast, openSheet, closeSheet } from '../ui.js?v=79';
+import { profile, setBuilder } from '../state.js?v=79';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=79';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=79';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -1012,7 +1012,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         const p = prev[w.exercise_id];
         return p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
       });
-      const perf = L.combineTrends(trends);
+      // v1.21.16: the light week is lighter on purpose — never compared with last week (was saved as "below")
+      const perf = deload ? null : L.combineTrends(trends);
       perfByMuscle[m] = perf;
       if (await durableWrite({ kind: 'upsert', table: 'muscle_feedback', values: { workout_day_id: dayId, muscle_group: m, performance: perf }, onConflict: 'workout_day_id,muscle_group' }) === 'failed') { $('#finish').disabled = false; return; }
     }
@@ -1024,12 +1025,12 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const next = [...left].sort((a, b) => a.week - b.week || a.day_index - b.day_index)[0];
     const fill = (ss, r) => ss.map(x => ({ ...x, rir: x.rir ?? r }));
     const pick = (arr, ex) => arr.reduce((b, x) => { const e = L.e1rm(x, ex, bw); return e != null && (!b || e > b.e) ? { x, e } : b; }, null);
-    const summary = { at: Date.now(), since: day.started_at || new Date(Date.now() - 4 * 3600e3).toISOString(), dayId, mesoId: meso.id, title: `Week ${day.week} · ${dayName(day)}`, queued: done === 'queued',
+    const summary = { at: Date.now(), since: day.started_at || new Date(Date.now() - 4 * 3600e3).toISOString(), dayId, mesoId: meso.id, title: `Week ${day.week} · ${dayName(day)}`, queued: done === 'queued', light: !!deload,
       next: next ? { id: next.id, title: `Week ${next.week} · ${dayName(next)}` } : null, mesoName: meso.name,
       lifts: fresh.filter(w => !isCardio(w)).map(w => {
         const ss = fill(w.sets.filter(x => x.completed_at), w.target_rir), p = prev[w.exercise_id];
         const cur = pick(ss, w.exercises), old = p ? pick(fill(p.sets, p.rir), w.exercises) : null;
-        const trend = p ? L.comparableTrend(ss, fill(p.sets, p.rir), w.exercises, bw) : null;
+        const trend = p && !deload ? L.comparableTrend(ss, fill(p.sets, p.rir), w.exercises, bw) : null;   // v1.21.16: no ▼ on the light week
         // v1.20.5: a flat estimate usually means you did exactly the plan — keep what changed so the summary can say so.
         const bySet = a => [...a].sort((x, y) => x.set_index - y.set_index);
         const change = trend === 0 ? L.changeLabel(L.rawChange(bySet(ss), bySet(p.sets)), unit()) : null;
