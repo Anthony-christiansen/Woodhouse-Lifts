@@ -12,6 +12,27 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.15 — 2026-11-30 · Every exercise shows its rating status; a whole-workout test (QA audit v1.21.13, PR 2)
+
+**New (F04, P3): see what's still unrated, with no extra pop-ups.** On a workout in progress:
+- A finished exercise without a rating shows **Rate this exercise**. Tapping it opens the rating. Unfinished exercises show nothing.
+- A rated exercise keeps its line ("This exercise · pretty good, joints none"). It adds "· waiting to sync" if the rating was given with no signal.
+- From the moment you answer until the rating is stored, the line says **Saving rating…**. This can take a few seconds when sets are still saving.
+- Above **Finish**: "3 of 5 exercises rated", or "All 5 exercises rated".
+
+Finished workouts, including imported history, show none of this, so past workouts aren't covered in "Rate this exercise". Existing ratings still show there as before.
+
+**New test (F03, P2): a whole workout, the way people actually do it.** New browser suite `journey225` (119 checks) runs one journey for two profiles (lb, and kg on a second account), each at normal speed and with every last ✓ landing mid-save. The journey:
+- exercises finished out of order;
+- two exercises for one muscle;
+- a rating put off with "Not now", then given from its status line;
+- a rating given with no signal;
+- cardio last.
+
+It checks every pop-up by name and in order. Pump is asked exactly once per muscle. If an earlier exercise of that muscle was put off, the muscle questions come as their own "Back overall today" pop-up straight after the last exercise; otherwise they're folded into the last exercise's pop-up. It also checks the status lines and the count, that each rating reaches the server once, that Finish asks for what was put off, and that a finished workout shows no count. The suite fails on 1.21.14.
+
+No change to training logic, progression or the muscle-level questions. The render snapshot baseline was updated for the new count line (workout screens only). No database change. Rollback: `release/v1.21.14`.
+
 ## 1.21.14 — 2026-11-30 · Rating questions never silently skipped; refused sets shown on the exercise (QA audit v1.21.13, PR 1)
 
 **Fixed (F01, P1): a failed read of this workout's exercise ratings no longer hides the questions.**
