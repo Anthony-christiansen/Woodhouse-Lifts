@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=75';
-import { ic } from '../icons.js?v=75';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=75';
-import { toast, openSheet, closeSheet } from '../ui.js?v=75';
-import { profile, setBuilder } from '../state.js?v=75';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=75';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=75';
+import * as L from '../logic.js?v=76';
+import { ic } from '../icons.js?v=76';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=76';
+import { toast, openSheet, closeSheet } from '../ui.js?v=76';
+import { profile, setBuilder } from '../state.js?v=76';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=76';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=76';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -596,7 +596,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const sig = sigOf(payload);
       if (!markDone && want == null && sig === row.dataset.saved) return;   // nothing changed → no request
       if (row.dataset.busy) {                                       // a save is in flight: keep the latest on the phone now, send it once that lands
-        row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done); return; }
+        row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done);
+        if (markDone && done) enforceRatings();                     // v1.21.13: a last-set ✓ tapped mid-save still asks for the rating
+        return; }
       row.dataset.busy = '1'; row.dataset.key = setKey(payload); row.classList.remove('failed', 'queued'); row.classList.add('saving');
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
@@ -622,7 +624,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         if ((setNote || exNote) && !muscleComplete(m)) toast([setNote, exNote].filter(Boolean).join(' '), false, setNote ? 4000 : 1800);
         else if (setNote) toast(setNote, false, 4000); }
       else if (setNote) toast(`${setNote} One set under last week is fine — rest a little longer and aim to match it next set.`, false, 4000);
-      if (markDone && done) enforceRatings();
+      if (done && (markDone || want)) enforceRatings();          // v1.21.13: also after a mid-save ✓ is sent
     };
     row.querySelector('.check').onclick = () => save(true);
     row.querySelectorAll('.dir').forEach(el => el.onclick = e => { if (!el.title) return; e.preventDefault(); e.stopPropagation(); toast(el.title, false, 3000); });
@@ -662,7 +664,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (!markDone && want == null && duration == null && rpe == null) return;
       const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
         weight: null, reps: null, completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };
-      if (row.dataset.busy) { row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done); return; }
+      if (row.dataset.busy) { row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done);
+        if (markDone && done) enforceRatings(); return; }
       row.dataset.busy = '1'; row.classList.remove('failed', 'queued'); row.classList.add('saving');
       row.dataset.key = setKey(payload);
       const res = await saveSet(payload);

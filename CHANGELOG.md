@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.13 — 2026-11-30 · Rating questions come right after each exercise again
+
+**Fixed (owner report: ratings felt "sporadic").** Since 1.21.11, the rating question (workload, joint pain, and pump on a muscle's last exercise) could be skipped after an exercise's last set. It happened when that ✓ was tapped while the previous save was still on its way, which is common: type the weight, then the reps, then tap ✓ quickly on gym signal. The set saved as done, but the question didn't open. It then appeared on the next ✓, asking about an exercise you'd already finished. The ratings were still saved, so no data was lost.
+
+Now a last-set ✓ opens the question straight away, even mid-save.
+
+**By design (unchanged):** every exercise asks for workload and joint pain. Pump is asked once per muscle, on the last exercise for that muscle in the workout.
+
+**Tests:**
+- New browser suite `rate223`, which covers a normal signal and a ✓ tapped while the weight is still saving. It fails on 1.21.12.
+- Test data fix: one mock cardio session had a fixed date (2026-11-12). Once a new week started it drifted into another weekly bar, and the render snapshot failed on `main` too. It's now always one week before today.
+
+No database change. Rollback: `release/v1.21.12`.
+
 ## 1.21.12 — 2026-11-28 · QA audit v1.21.11: cardio saves, refused saves, update prompt, late sets after a switch
 
 **Fixed (P1): cardio changes made during a save.** Example: you change the minutes or RPE, or tap ✓, on a cardio row while the previous save is still on its way. That change was kept only in the open page, so closing the app or reloading could lose it. Cardio rows now save like lifting sets: the change goes on the phone at once, survives a reload, and is sent as soon as the earlier save lands.
