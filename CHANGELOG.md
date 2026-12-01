@@ -12,6 +12,29 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.14 — 2026-11-30 · Rating questions never silently skipped; refused sets shown on the exercise (QA audit v1.21.13, PR 1)
+
+**Fixed (F01, P1): a failed read of this workout's exercise ratings no longer hides the questions.**
+- Before, any error loading `exercise_feedback` (a timeout, no signal) turned exercise ratings off for the whole workout. Every exercise then counted as rated, no workload or joint-pain question was asked, and nothing on screen said so.
+- Now the read is retried once. If it still fails, a notice says "Couldn't load this workout's exercise ratings", with **Try again**, and the questions keep coming.
+- Asking again can't create duplicates: a rating is saved as an upsert on the exercise, so a new answer replaces the earlier one.
+- A database without the table (before v1.10) still turns exercise ratings off quietly, as it did before.
+
+**Made visible (F02, P2): a set refused after its rating was asked.** Since 1.21.13 the rating opens the moment the last set is ticked, even while that set is still saving. If the server then refuses the set:
+- the row is marked not saved (as before);
+- the exercise shows "1 set didn't save — see Sync problems", and the refused copy is in Settings → Sync problems;
+- correcting the set saves it and clears the line;
+- the rating you gave is kept either way.
+
+A set that is only waiting for signal is not called "didn't save". It syncs as done when the signal comes back.
+
+**Tests:**
+- New browser suite `fbrel224` (22 checks): a failed read with its notice and Try again; one failed read fixed by the retry, with the existing rating shown; a missing table; a refused last set with recovery; an offline last set that syncs later.
+- 6 checks fail on 1.21.13.
+- Mock: `__READ_ERR`, which fails reads of a chosen table.
+
+No database change. Rollback: `release/v1.21.13`.
+
 ## 1.21.13 — 2026-11-30 · Rating questions come right after each exercise again
 
 **Fixed (owner report: ratings felt "sporadic").** Since 1.21.11, the rating question (workload, joint pain, and pump on a muscle's last exercise) could be skipped after an exercise's last set. It happened when that ✓ was tapped while the previous save was still on its way, which is common: type the weight, then the reps, then tap ✓ quickly on gym signal. The set saved as done, but the question didn't open. It then appeared on the next ✓, asking about an exercise you'd already finished. The ratings were still saved, so no data was lost.

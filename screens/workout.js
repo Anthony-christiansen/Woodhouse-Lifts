@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=76';
-import { ic } from '../icons.js?v=76';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=76';
-import { toast, openSheet, closeSheet } from '../ui.js?v=76';
-import { profile, setBuilder } from '../state.js?v=76';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=76';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=76';
+import * as L from '../logic.js?v=77';
+import { ic } from '../icons.js?v=77';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=77';
+import { toast, openSheet, closeSheet } from '../ui.js?v=77';
+import { profile, setBuilder } from '../state.js?v=77';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=77';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=77';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -251,10 +251,18 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const feedback = {};
   check(await sb.from('muscle_feedback').select('*').eq('workout_day_id', dayId)).forEach(f => feedback[f.muscle_group] = f);
   for (const o of pendingOps('muscle_feedback', o => o.values?.workout_day_id === dayId)) feedback[o.values.muscle_group] = { ...(feedback[o.values.muscle_group] || {}), ...o.values, _queued: true };
-  const exFb = {}; let exFbOn = true;   // workout_exercise_id → this session's exercise rating (v1.10)
+  // workout_exercise_id → this session's exercise rating (v1.10).
+  // v1.21.14 (QA 1.21.13 F01): a failed read used to turn exercise ratings off, so every exercise counted as rated and
+  // no question was asked. Now only a missing table (a database from before v1.10) turns them off. Any other failure is
+  // retried once; if it still fails, a notice says so (Try again) and the questions keep coming — answers are upserts
+  // on workout_exercise_id, so asking again replaces an earlier answer, never duplicates it.
+  const exFb = {}; let exFbOn = true, exFbFailed = null;
   { const liftIds = wes.filter(w => !isCardio(w)).map(w => w.id);
-    const r = liftIds.length ? await sb.from('exercise_feedback').select('*').in('workout_exercise_id', liftIds) : { data: [] };
-    if (r.error) exFbOn = false; else r.data.forEach(f => exFb[f.workout_exercise_id] = f);
+    const read = () => liftIds.length ? sb.from('exercise_feedback').select('*').in('workout_exercise_id', liftIds) : Promise.resolve({ data: [] });
+    const missing = e => ['42P01', 'PGRST205'].includes(e?.code) || /exercise_feedback/.test(e?.message || '') && /does not exist|schema cache|Could not find/i.test(e?.message || '');
+    let r = await read();
+    if (r.error && !missing(r.error)) { await new Promise(t => setTimeout(t, 600)); r = await read(); }
+    if (r.error) { if (missing(r.error)) exFbOn = false; else exFbFailed = r.error; } else r.data.forEach(f => exFb[f.workout_exercise_id] = f);
     for (const o of pendingOps('exercise_feedback', o => liftIds.includes(o.values?.workout_exercise_id))) exFb[o.values.workout_exercise_id] = { ...(exFb[o.values.workout_exercise_id] || {}), ...o.values, _queued: true }; }
   if (!day.started_at && !day.completed_at && !preview) {
     await sb.from('workout_days').update({ started_at: new Date().toISOString() }).eq('id', dayId);
@@ -315,7 +323,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // synced late, after a switch) — say so on the "Just looking" banner, so the way to carry on is clear.
   const loggedHere = preview && lookCtx?.live ? wes.reduce((n, w) => n + (w.sets || []).filter(x => x.completed_at).length, 0) : 0;
   app.innerHTML = `
-    ${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
+    ${exFbFailed ? `<div class="card warn small" id="exFbProblem" role="alert"><b>Couldn’t load this workout’s exercise ratings</b>${isNetErr(exFbFailed) ? ' (no signal)' : ''}. You may be asked again about an exercise you already rated — your latest answer replaces the earlier one. <button class="sm mt6" type="button">Try again</button></div>` : ''}${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
       ${loggedHere ? `<div class="mt6" id="lateHere"><b>${loggedHere} set${loggedHere > 1 ? 's are' : ' is'} already logged on this day</b> — probably from another phone that synced after the switch. ${lookCtx.loggedAny ? `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Finish or skip ${esc(dayName(lookCtx.live))} to carry on here.` : `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Start this day instead to carry on where ${loggedHere > 1 ? 'they' : 'it'} left off.`}</div>` : ''}
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${lookCtx.live.id}">Back to ${esc(dayName(lookCtx.live))}</button>${lookCtx.loggedAny ? `<button class="sm" data-go="#/meso/${meso.id}">All days</button>` : `<button class="sm" id="startInstead">Start ${esc(dayName(day))} instead</button>`}</div></div>`
     : preview ? `<div class="card info small preview-banner"><b>${ic('eye')} Preview</b> — not started, nothing can be logged here.
@@ -376,6 +384,16 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     return `<button class="rated-line" data-open="${esc(m)}"><span>${ic('check')} ${esc(m)} overall · ${first}${RATINGS.workload.opts[f.workload].toLowerCase()}, joints ${RATINGS.joint_pain.opts[f.joint_pain].toLowerCase()}</span><span class="edit">${ic('pencil')}</span></button>`;
   }
   function exRated(we) { return !exFbOn || isCardio(we) || (exFb[we.id]?.workload != null && exFb[we.id]?.joint_pain != null); }
+  // v1.21.14 (QA 1.21.13 F02): the rating opens as soon as the last set is ticked, even mid-save. If that set (or any
+  // other) is then refused, say so on the exercise itself, not only on the row — the rating is kept either way.
+  function markUnsaved(row) {
+    const card = row?.closest('.card'); if (!card) return;
+    const n = card.querySelectorAll('.set.failed').length; let el = card.querySelector('.ex-unsaved');
+    if (!n) return el?.remove();
+    if (!el) { el = document.createElement('div'); el.className = 'ex-unsaved small'; el.setAttribute('role', 'status');
+      const last = [...card.querySelectorAll('.set')].pop(); last ? last.after(el) : card.appendChild(el); }   // right under the rows
+    el.innerHTML = `${ic('alert')} ${n} set${n > 1 ? 's' : ''} didn’t save — <a href="#/settings">see Sync problems</a>`;
+  }
   function exRateLine(we, f) {
     if (isCardio(we) || f?.workload == null || f?.joint_pain == null) return '';
     return `<button class="rated-line" data-exopen="${we.id}"><span>${ic('check')} This exercise · ${RATINGS.workload.opts[f.workload].toLowerCase()}, joints ${RATINGS.joint_pain.opts[f.joint_pain].toLowerCase()}</span><span class="edit">${ic('pencil')}</span></button>`;
@@ -602,13 +620,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.dataset.busy = '1'; row.dataset.key = setKey(payload); row.classList.remove('failed', 'queued'); row.classList.add('saving');
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
-      if (res === 'failed') { row.classList.add('failed');
+      if (res === 'failed') { row.classList.add('failed'); markUnsaved(row);
         // v1.21.12 (QA 1.21.11 P1/P2): an edit made during the refused save is newer and may be valid — send it now
         // rather than leave the flag to fire on some later save.
         if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
         return; }
       if (res === 'queued') { row.classList.add('queued'); if (markDone && done && !storageAtRisk) toast('No signal — saved on your phone, will sync automatically'); }
-      row.dataset.saved = sig;
+      row.dataset.saved = sig; markUnsaved(row);
       if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.dataset.at = payload.completed_at || ''; wIn.classList.remove('sug');
       row.classList.toggle('done', done);
@@ -670,12 +688,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.dataset.key = setKey(payload);
       const res = await saveSet(payload);
       delete row.dataset.busy; row.classList.remove('saving');
-      if (res === 'failed') { row.classList.add('failed');
+      if (res === 'failed') { row.classList.add('failed'); markUnsaved(row);
         // v1.21.12 (QA 1.21.11 P1/P2): an edit made during the refused save is newer and may be valid — send it now
         // rather than leave the flag to fire on some later save.
         if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
         return; }
       if (res === 'queued') row.classList.add('queued');
+      markUnsaved(row);
       row.dataset.at = payload.completed_at || '';
       if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.classList.toggle('done', done);
@@ -910,6 +929,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   app.addEventListener('input', e => { if (e.target.matches?.('[data-f]')) refreshNext(); });
   app.querySelectorAll('.fold-line').forEach(b => b.addEventListener('click', () => { const c = b.closest('.card'); if (!c.classList.contains('folded')) c.dataset.userOpened = '1'; }));
   refreshNext();
+  $('#exFbProblem button') && ($('#exFbProblem button').onclick = () => renderWorkout(dayId, mode, lookCtx));   // v1.21.14: re-read the ratings
   if (preview) {   // look, don't touch: nothing can be logged until the day is started
     $$('.card[data-we] input, .card[data-we] button:not([data-info]):not(.lift-flag), #finish, #skipDay, [data-edit]').forEach(el => { el.disabled = true; });
     $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
