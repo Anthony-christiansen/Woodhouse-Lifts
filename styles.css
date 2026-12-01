@@ -535,3 +535,8 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 /* v1.21.14: an exercise with a set the server refused */
 .ex-unsaved { color: var(--bad); margin-top: 6px; display: flex; gap: 6px; align-items: center; }
 .ex-unsaved a { color: inherit; text-decoration: underline; }
+
+/* v1.21.15: a finished exercise that still needs its rating, and the count above Finish */
+.rated-line.todo { border-style: solid; border-color: var(--accent); color: var(--text); }
+.rate-count { text-align: center; margin: 6px 0 8px; }
+.rate-count:empty { display: none; }

@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=77';
-import { ic } from '../icons.js?v=77';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=77';
-import { toast, openSheet, closeSheet } from '../ui.js?v=77';
-import { profile, setBuilder } from '../state.js?v=77';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=77';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=77';
+import * as L from '../logic.js?v=78';
+import { ic } from '../icons.js?v=78';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=78';
+import { toast, openSheet, closeSheet } from '../ui.js?v=78';
+import { profile, setBuilder } from '../state.js?v=78';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=78';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=78';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -256,7 +256,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // no question was asked. Now only a missing table (a database from before v1.10) turns them off. Any other failure is
   // retried once; if it still fails, a notice says so (Try again) and the questions keep coming — answers are upserts
   // on workout_exercise_id, so asking again replaces an earlier answer, never duplicates it.
-  const exFb = {}; let exFbOn = true, exFbFailed = null;
+  const exFb = {}, ratingSaving = new Set(); let exFbOn = true, exFbFailed = null, rateReady = false;   // rateReady: the screen is drawn, so finished-ness can be read from it
   { const liftIds = wes.filter(w => !isCardio(w)).map(w => w.id);
     const read = () => liftIds.length ? sb.from('exercise_feedback').select('*').in('workout_exercise_id', liftIds) : Promise.resolve({ data: [] });
     const missing = e => ['42P01', 'PGRST205'].includes(e?.code) || /exercise_feedback/.test(e?.message || '') && /does not exist|schema cache|Could not find/i.test(e?.message || '');
@@ -374,10 +374,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       </div>`;
     }).join('')}
     ${!day.completed_at && !preview ? `<button class="block add-ex" id="addEx">${ic('plus')} Add an exercise</button>` : ''}
-    <button class="primary block" id="finish">${day.completed_at ? 'Done' : 'Finish workout'}</button>
+    <div class="muted small rate-count" id="rateCount" role="status"></div><button class="primary block" id="finish">${day.completed_at ? 'Done' : 'Finish workout'}</button>
     ${!day.completed_at ? '<div class="spacer"></div><button class="ghost block" id="skipDay">Skip this workout</button>' : ''}`;
 
-  // Rated lines only (v1.11): the rating sheets open on their own when the sets are done, so unrated = nothing to show.
+  // Muscle rated lines (v1.11): the muscle questions open on their own; exercise lines show their status (v1.21.15, below).
   function rateLine(m, f) {
     if (!f || needKeys(m).some(k => f[k] == null)) return '';
     const first = m === 'Cardio' ? `breathing ${RATINGS.breathing.opts[f.breathing].toLowerCase()}, ` : f.pump != null ? `pump ${RATINGS.pump.opts[f.pump].toLowerCase()}, ` : '';
@@ -394,9 +394,25 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const last = [...card.querySelectorAll('.set')].pop(); last ? last.after(el) : card.appendChild(el); }   // right under the rows
     el.innerHTML = `${ic('alert')} ${n} set${n > 1 ? 's' : ''} didn’t save — <a href="#/settings">see Sync problems</a>`;
   }
+  // v1.21.15 (QA 1.21.13 F04): every lift shows where its rating stands, without more pop-ups — rated (and whether
+  // it's still waiting to sync), or "Rate this exercise" once its sets are done. Unfinished exercises show nothing.
   function exRateLine(we, f) {
-    if (isCardio(we) || f?.workload == null || f?.joint_pain == null) return '';
-    return `<button class="rated-line" data-exopen="${we.id}"><span>${ic('check')} This exercise · ${RATINGS.workload.opts[f.workload].toLowerCase()}, joints ${RATINGS.joint_pain.opts[f.joint_pain].toLowerCase()}</span><span class="edit">${ic('pencil')}</span></button>`;
+    if (isCardio(we)) return '';
+    if (ratingSaving.has(we.id)) return `<div class="rated-line saving" role="status"><span>${ic('check')} Saving rating…</span></div>`;
+    if (f?.workload == null || f?.joint_pain == null)
+      return rateReady && app.querySelector(`[data-we="${we.id}"] .set`) && exComplete(we) && !preview && !day.completed_at ? `<button class="rated-line todo" data-exopen="${we.id}"><span>${ic('alert')} Rate this exercise</span><span class="edit">${ic('pencil')}</span></button>` : '';
+    return `<button class="rated-line" data-exopen="${we.id}"><span>${ic('check')} This exercise · ${RATINGS.workload.opts[f.workload].toLowerCase()}, joints ${RATINGS.joint_pain.opts[f.joint_pain].toLowerCase()}${f._queued ? ' · waiting to sync' : ''}</span><span class="edit">${ic('pencil')}</span></button>`;
+  }
+  // …and above Finish, how many of this workout's lifts are rated.
+  function refreshRateStatus() {
+    if (!exFbOn) return;
+    const lifts = wes.filter(w => !isCardio(w));
+    for (const we of lifts) { const slot = app.querySelector(`[data-exrate="${we.id}"]`); if (slot) slot.innerHTML = exRateLine(we, exFb[we.id]); }
+    const el = app.querySelector('#rateCount'); if (!el) return;
+    const rated = lifts.filter(w => exFb[w.id]?.workload != null && exFb[w.id]?.joint_pain != null).length;
+    // only while the workout is open; never on history
+    el.textContent = !lifts.length || preview || day.completed_at ? '' : rated === lifts.length ? `All ${lifts.length} exercises rated` : `${rated} of ${lifts.length} exercises rated`;
+    wireRate();
   }
   const wireRate = () => {
     $$('[data-open]').forEach(b => b.onclick = () => openRating(b.dataset.open, !isRated(b.dataset.open) && muscleComplete(b.dataset.open)));
@@ -480,8 +496,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           return toast(`Pick ${RATINGS[miss].label.toLowerCase()} for ${m} to finish`, true);
         }
         const exVals = { workout_exercise_id: we.id, workload: f.workload, joint_pain: f.joint_pain, updated_at: new Date().toISOString() };
+        ratingSaving.add(we.id); refreshRateStatus();   // v1.21.15: "Saving rating…" until it's stored (it can wait behind set saves)
         const r1 = await durableWrite({ kind: 'upsert', table: 'exercise_feedback', values: exVals, onConflict: 'workout_exercise_id' });
-        if (r1 === 'failed') return;
+        ratingSaving.delete(we.id);
+        if (r1 === 'failed') return refreshRateStatus();
         const row = { ...(exFb[we.id] || {}), ...exVals, _queued: r1 === 'queued' };
         exFb[we.id] = row;
         if (withMuscle) {
@@ -493,8 +511,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]);
         }
         closeSheet();
-        const slot = app.querySelector(`[data-exrate="${we.id}"]`); if (slot) slot.innerHTML = exRateLine(we, row);
-        wireRate(); enforceRatings();
+        refreshRateStatus(); enforceRatings();
       };
       panel.querySelector('#allNormal').onclick = () => {
         pick('e', 'workload', 1); pick('e', 'joint_pain', 0);
@@ -615,6 +632,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (!markDone && want == null && sig === row.dataset.saved) return;   // nothing changed → no request
       if (row.dataset.busy) {                                       // a save is in flight: keep the latest on the phone now, send it once that lands
         row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done);
+        refreshRateStatus();
         if (markDone && done) enforceRatings();                     // v1.21.13: a last-set ✓ tapped mid-save still asks for the rating
         return; }
       row.dataset.busy = '1'; row.dataset.key = setKey(payload); row.classList.remove('failed', 'queued'); row.classList.add('saving');
@@ -633,7 +651,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (markDone && done) haptic();
       updateDirs(we, row);
       const m = we.exercises.muscle_group;
-      refreshTrend(we);
+      refreshTrend(we); refreshRateStatus();
       // Notice every time a finished set is under last week (orange ▼) — not just the first time.
       const behind = markDone && done ? [...row.querySelectorAll('.dir.back')].map(el => el.title).filter(Boolean) : [];
       const setNote = behind.length ? `Set ${row.dataset.idx}: ${behind.join(' · ')}.` : '';
@@ -698,7 +716,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.dataset.at = payload.completed_at || '';
       if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.classList.toggle('done', done);
-      refreshTrend(we);
+      refreshTrend(we); refreshRateStatus();
       if ((markDone || want) && done) enforceRatings();
     };
     row.querySelector('.check').onclick = () => save(true);
@@ -929,6 +947,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   app.addEventListener('input', e => { if (e.target.matches?.('[data-f]')) refreshNext(); });
   app.querySelectorAll('.fold-line').forEach(b => b.addEventListener('click', () => { const c = b.closest('.card'); if (!c.classList.contains('folded')) c.dataset.userOpened = '1'; }));
   refreshNext();
+  rateReady = true; refreshRateStatus();   // v1.21.15: rating status under each exercise + the count above Finish
   $('#exFbProblem button') && ($('#exFbProblem button').onclick = () => renderWorkout(dayId, mode, lookCtx));   // v1.21.14: re-read the ratings
   if (preview) {   // look, don't touch: nothing can be logged until the day is started
     $$('.card[data-we] input, .card[data-we] button:not([data-info]):not(.lift-flag), #finish, #skipDay, [data-edit]').forEach(el => { el.disabled = true; });

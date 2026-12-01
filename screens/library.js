@@ -1,14 +1,14 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=77';
-import * as LEARN from '../learn.js?v=77';
-import * as MD from '../md.js?v=77';
-import { ic } from '../icons.js?v=77';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=77';
-import { toast } from '../ui.js?v=77';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=77';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=77';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, statusPill, themePref, toLb, unit } from '../app.js?v=77';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=77';
+import * as L from '../logic.js?v=78';
+import * as LEARN from '../learn.js?v=78';
+import * as MD from '../md.js?v=78';
+import { ic } from '../icons.js?v=78';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=78';
+import { toast } from '../ui.js?v=78';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=78';
+import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=78';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, statusPill, themePref, toLb, unit } from '../app.js?v=78';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=78';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
