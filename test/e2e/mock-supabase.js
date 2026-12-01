@@ -59,6 +59,7 @@ function builder(table) {
       if (table === 'workout_days' && maybe && window.__FILTER_DAYS) data = data.filter(d => eqs.every(([c, v]) => !(c in d) || d[c] === v));   // test hook: maybeSingle day lookups honour .eq()
       if (table === 'mesocycles' && lim) data = data.slice(0, lim);
       if (table === 'workout_exercises' && inIds && inIds.some(id => /s\d+$/.test(id))) data = inIds.map(id => ({ id, exercises: { load_type: 'weighted' }, workout_days: { week: +id.match(/s(\d+)$/)[1] + 1, mesocycle_id: 'm0', mesocycles: { name: 'Test Meso', weeks: 8 } } }));
+      if (!payload && !del && window.__READ_ERR) { const e = window.__READ_ERR(table); if (e) return Promise.resolve({ data: null, error: e }).then(res, rej); }   // test hook: a read of this table fails (return an error object, or null to let it through)
       if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);   // test hook: no signal at all
       if (payload && window.__FAIL_NET) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
       if (payload && window.__REFUSE && window.__REFUSE(table, payload)) { const rms = window.__REFUSE_MS || 0;   // test hook: __REFUSE_MS = how long the refusal takes (default: at once)

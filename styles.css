@@ -531,3 +531,7 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-lg, 14px); font-size: var(--fs-sm); }
 .upd.needed { border-color: var(--warn, var(--bad)); }
 .upd button { flex: none; }
+
+/* v1.21.14: an exercise with a set the server refused */
+.ex-unsaved { color: var(--bad); margin-top: 6px; display: flex; gap: 6px; align-items: center; }
+.ex-unsaved a { color: inherit; text-decoration: underline; }
