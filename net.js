@@ -35,6 +35,11 @@ export const qStore = q => { const k = qKey(); if (!k) return; lsSet(k, JSON.str
 export const qFailedKey = () => session?.user?.id ? `${QKEY}:failed:${session.user.id}` : null;
 export const qFailed = () => { const k = qFailedKey(); try { return k ? JSON.parse(lsGet(k) || '[]') : []; } catch { return []; } };
 // v1.20.8: a refused set is listed once (its latest values) — a set refused on change and again on ✓ isn't two problems.
+// v1.21.16: once a later save of the same set goes through, an earlier refusal of it is resolved — drop it from the list
+// (it was only ever kept so nothing is lost silently; the set on the server now has your newer values).
+export const qResolveFailed = p => { const k = qFailedKey(); if (!k) return; const list = qFailed();
+  const rest = list.filter(f => f.op || f.workout_exercise_id !== p.workout_exercise_id || f.set_index !== p.set_index);
+  if (rest.length !== list.length) lsSet(k, JSON.stringify(rest)); };
 export const qAddFailed = (p, msg) => { const k = qFailedKey(); if (!k) return;
   const same = f => !p.op && !f.op && f.workout_exercise_id === p.workout_exercise_id && f.set_index === p.set_index;
   lsSet(k, JSON.stringify([...qFailed().filter(f => !same(f)), { ...p, _error: msg, _at: new Date().toISOString() }].slice(-50))); };
@@ -129,7 +134,7 @@ export function sendQueued(k, qk, uid) {
     }
     if (!error && Array.isArray(data) && data[0]?.id) rememberSetId(k, data[0].id);
     if (session?.user?.id !== uid) return 'queued';
-    if (!error) { const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); } return 'saved'; }
+    if (!error) { const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); } qResolveFailed(cur); return 'saved'; }
     if (!isPermanentErr(error)) return 'queued';                     // network or server hiccup → keep & retry
     const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); qAddFailed(stripLocal(cur), error.message); }
     return Object.assign(new String('failed'), { message: error.message });

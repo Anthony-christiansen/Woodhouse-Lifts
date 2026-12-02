@@ -696,6 +696,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]');
       const duration = dIn.value === '' ? null : Number(dIn.value), rpe = rIn.value === '' ? null : Math.max(0, Math.min(10, Math.round(Number(rIn.value))));
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
+      // v1.21.16: the server only takes 0 < minutes ≤ 600 — say so here instead of sending a save it will refuse
+      if (duration != null && !(duration > 0 && duration <= 600)) { dIn.setAttribute('aria-invalid', 'true'); return toast('Minutes must be more than 0 (up to 600)', true); }
+      dIn.removeAttribute('aria-invalid');
       if (markDone && done && (!duration || rpe == null)) return toast('Enter minutes and RPE', true);
       if (!markDone && want == null && duration == null && rpe == null) return;
       const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
