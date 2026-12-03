@@ -51,6 +51,7 @@ function builder(table) {
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
       if (table === 'workout_days' && window.__DONE_THROUGH) data = data.map(d => d.week <= window.__DONE_THROUGH ? { ...d, started_at: '2026-11-10', completed_at: '2026-11-10T18:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
+      if (table === 'workout_exercises' && window.__WE_PATCH) data = data.map(window.__WE_PATCH);   // test hook: change workout_exercises rows (e.g. skipped_at)
       if (table === 'workout_days' && window.__SUP_AFTER) data = data.map(d => d.week > window.__SUP_AFTER ? { ...d, superseded_at: '2026-11-24T00:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && notSup) data = window.__LATE_ROWS || [];   // test hook: sets on hidden days
       if (table === 'mesocycles' && window.__MESO_PATCH) data = data.map(m => ({ ...m, ...window.__MESO_PATCH }));   // test hook

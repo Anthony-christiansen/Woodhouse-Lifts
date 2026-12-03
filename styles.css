@@ -547,3 +547,10 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .sum-row > .sum-best { flex: 0 1 auto; max-width: 50%; }
 .sum-row > .sum-note { flex-basis: 100%; text-align: right; margin-top: -4px; }
 .sum-note.light { color: var(--muted); font-weight: 400; }
+
+/* v1.21.17: a skipped exercise folds to one line with Undo */
+.card.skipped .sets, .card.skipped > .row.mt8, .card.skipped .fold-line, .card.skipped .coach, .card.skipped .coach-flag, .card.skipped .last-wk, .card.skipped .wt-range, .card.skipped [data-exrate] { display: none; }
+.card.skipped h3 { color: var(--muted); }
+.skip-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); }
+.skip-line[hidden] { display: none; }
+.skip-btn { font-weight: 600; }

@@ -401,6 +401,25 @@ export async function runChecks(db) {
       await as(db, B, 'delete from public.mesocycles where id = $1', [mB]);
       console.log('SET DELETE GUARD EDGES: malformed based_on refused, 365-day retention (200 days still blocked), users isolated, app version recorded');
     }
+    {
+      // v1.21.17: skip an exercise for today (workout_exercises.skipped_at). Own rows only; skipping deletes nothing.
+      const plan = { client_key: uuid(), name: 'Skip meso', weeks: 3, days_per_week: 1, focus: 'whole', priorities: {}, started_on: '2026-11-20',
+        days: [1, 2, 3].map(w => ({ week: w, day_index: 1, label: 'Day 1', exercises: [{ exercise_id: ex.press.id, target_sets: 2, target_rir: 2 }] })) };
+      const [{ create_mesocycle: mS }] = await as(db, A, 'select public.create_mesocycle($1)', [plan]);
+      const we = (await as(db, A, `select we.id, we.skipped_at from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and d.week = 1`, [mS]))[0];
+      assert.equal(we.skipped_at, null, 'a new meso starts with nothing skipped');
+      await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 50, 8, now())`, [we.id]);
+      assert.equal((await as(db, A, `update public.workout_exercises set skipped_at = now() where id = $1 returning id`, [we.id])).length, 1, 'skip own exercise');
+      assert.equal((await as(db, A, `select count(*)::int n from public.sets where workout_exercise_id = $1`, [we.id]))[0].n, 1, 'skipping keeps the set already done');
+      assert.equal((await as(db, B, `update public.workout_exercises set skipped_at = null where id = $1 returning id`, [we.id])).length, 0, "another account can't unskip it");
+      assert.equal((await as(db, B, `select count(*)::int n from public.workout_exercises where id = $1`, [we.id]))[0].n, 0, "…or even see it");
+      assert.notEqual((await as(db, A, `select skipped_at from public.workout_exercises where id = $1`, [we.id]))[0].skipped_at, null, 'still skipped');
+      assert.equal((await as(db, A, `update public.workout_exercises set skipped_at = null where id = $1 returning skipped_at`, [we.id]))[0].skipped_at, null, 'undo');
+      const later = (await as(db, A, `select count(*)::int n from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and we.skipped_at is not null`, [mS]))[0].n;
+      assert.equal(later, 0, 'later weeks never skipped');
+      await as(db, A, 'delete from public.mesocycles where id = $1', [mS]);
+      console.log('SKIP EXERCISE: own rows only, sets kept, undo, later weeks untouched');
+    }
 
   }
   console.log('ALL DB TESTS PASSED');

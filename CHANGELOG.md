@@ -12,6 +12,37 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.17 — 2026-12-02 · Skip an exercise for today (owner request)
+
+**New: Skip.** Every exercise in a workout in progress, lifts and cardio, has a **Skip** button next to Replace.
+- Nothing logged yet: the exercise folds to "Skipped today".
+- Some sets already done ("skip the rest"): those sets are kept, and it reads "Skipped today after 2 of 4 sets".
+- **Undo** brings it back as it was.
+
+A skipped exercise:
+- doesn't ask for its rating;
+- isn't counted in "N of M exercises rated";
+- isn't offered in the Next set bar;
+- isn't counted by Finish's "N sets are not checked off";
+- shows as "skipped" in the summary.
+
+It's left out of the muscle performance comparison. If every exercise for a muscle was skipped and no set was done, that muscle isn't rated and no performance is saved for it, so skipping never counts as a stall. If the muscle was trained by another exercise, its questions still come, folded into that exercise's pop-up.
+
+Next week's weights and reps for that lift come from the last time it was done ("wk N (last done)"), as for skipped days. Later weeks keep the exercise; Skip is for today only. A skip made with no signal is kept on the phone, still shown after a reload, and syncs later. Finished workouts and "just looking" show no Skip. "Remove from today" is still in the Replace sheet.
+
+**Database (approved):**
+- Migration `20261203000000_workout_exercise_skip` adds `workout_exercises.skipped_at timestamptz`. It's null for every existing row, and the existing RLS covers it.
+- Rollback: `supabase/ops/rollback_20261203000000_workout_exercise_skip.sql`. Roll the app back to `release/v1.21.16` first.
+- New rollback check: `rollback.skip`. Backups and restore carry the column automatically (restore drill passes).
+
+**Tests:**
+- DB: own rows only, sets kept, undo, later weeks untouched.
+- New browser suite `skip228` (26 checks).
+- Mock: `__WE_PATCH`.
+- The render snapshot baseline was updated for the Skip button and the hidden skip line.
+
+Rollback: `release/v1.21.16`, then the rollback SQL if needed.
+
 ## 1.21.16 — 2026-12-02 · No "below last time" on the light week; summary rows no longer overlap; Sync problems clear themselves
 
 **Fixed (owner report): the after-workout summary flagged every lift on the light (deload) week.**

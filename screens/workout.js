@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=79';
-import { ic } from '../icons.js?v=79';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=79';
-import { toast, openSheet, closeSheet } from '../ui.js?v=79';
-import { profile, setBuilder } from '../state.js?v=79';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=79';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=79';
+import * as L from '../logic.js?v=80';
+import { ic } from '../icons.js?v=80';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=80';
+import { toast, openSheet, closeSheet } from '../ui.js?v=80';
+import { profile, setBuilder } from '../state.js?v=80';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=80';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=80';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -142,6 +142,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   }
 
   const wes = check(await sb.from('workout_exercises').select('*, exercises(*), sets(*)').eq('workout_day_id', dayId).order('position'));
+  // v1.21.17: a skip (or undo) still waiting for signal is shown as made
+  oLoad().filter(o => o.table === 'workout_exercises' && o.values && 'skipped_at' in o.values).forEach(o => { const w = wes.find(x => x.id === o.eq?.id); if (w) w.skipped_at = o.values.skipped_at; });
   // Sets saved on the phone but not yet synced win over the server copy, so nothing typed offline disappears.
   const pending = qLoad();
   wes.forEach(w => Object.values(pending).filter(p => p.workout_exercise_id === w.id).forEach(p => {
@@ -302,12 +304,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const infoBtn = we => `<button class="ghost sm" data-info="${we.id}" aria-label="Warm-up and tips for ${esc(we.exercises.name)}" title="Warm-up & tips">${ic('info')}</button>`;
   // v1.11: only how today's muscles recovered; missed sets and lift trends live on the meso page / each lift's note.
   const todayWarn = day.completed_at ? [] : (await slipFor(meso)).filter(w => ['recovery', 'joints', 'workload'].includes(w.kind) && muscles.includes(w.muscle));
+  // v1.21.17 (owner request): skip an exercise for today. The row and any sets already done are kept; it's left out of
+  // the rating questions, the next-set bar, the rated count, Finish's "not checked off" check and the performance
+  // comparison. Undo brings it back. Later weeks are unaffected.
+  const skipBtn = we => `<button class="ghost sm skip-btn" data-skip="${we.id}" ${we.skipped_at ? 'hidden' : ''} aria-label="Skip ${esc(we.exercises.name)} today">Skip</button>`;
+  const skipText = (we, card) => { const done = card ? card.querySelectorAll('.set.done').length : we.sets.filter(x => x.completed_at).length,
+    total = card ? card.querySelectorAll('.set').length : Math.max(we.sets.length, we.target_sets || 0, 1);
+    return `${ic('skip')} Skipped today${done ? ` after ${done} of ${total} ${isCardio(we) ? 'bouts' : 'sets'}` : ''}`; };
+  const skipLine = we => `<div class="skip-line small" data-skipline="${we.id}" ${we.skipped_at ? '' : 'hidden'}><span>${skipText(we)}</span>${!day.completed_at && !preview ? `<button class="ghost sm" data-unskip="${we.id}">Undo</button>` : ''}</div>`;
   const cardioCard = we => {
     const n = Math.max(we.sets.length, we.target_sets || 0, 1);
-    return `<div class="card" data-we="${we.id}" data-muscle="Cardio">
+    return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="Cardio">
       <div class="row"><div class="grow"><h3>${ic('heart')} ${esc(we.exercises.name)} <span class="trend" data-trend="${we.id}"></span></h3>
         <div class="muted small">Cardio · minutes + intensity (RPE 0 easy → 10 max)</div></div>
-        ${infoBtn(we)}</div>
+        ${infoBtn(we)}${!day.completed_at && !preview ? skipBtn(we) : ''}</div>
+      ${skipLine(we)}
       <div class="sets"><div class="set-head"><div>#</div><div>min</div><div>RPE</div><div></div></div>
         ${Array.from({ length: n }, (_, i) => { const s = we.sets.find(x => x.set_index === i + 1) || {};
           return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}"><div class="n">${i + 1}</div>
@@ -344,10 +355,11 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (isCardio(we)) return cardioCard(we);
       const ex = we.exercises; const n = Math.max(we.sets.length, we.target_sets || 0, 1);
       const p = prev[we.exercise_id];
-      return `<div class="card" data-we="${we.id}" data-muscle="${esc(ex.muscle_group)}">
+      return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="${esc(ex.muscle_group)}">
         <div class="row"><div class="grow"><h3>${esc(ex.name)} <span class="trend" data-trend="${we.id}"></span></h3>
           <div class="meta">${esc(ex.muscle_group)} · ${we.target_sets} × ${ex.rep_min}–${ex.rep_max} reps · ${deload ? 'light week' : effortShort(we.target_rir)}</div></div>
-          ${infoBtn(we)}${!day.completed_at && !preview ? `<button class="ghost sm" data-replace="${we.id}" aria-label="Replace ${esc(ex.name)}" title="Replace exercise">${ic('swap')}</button>` : ''}</div>
+          ${infoBtn(we)}${!day.completed_at && !preview ? `<button class="ghost sm" data-replace="${we.id}" aria-label="Replace ${esc(ex.name)}" title="Replace exercise">${ic('swap')}</button>${skipBtn(we)}` : ''}</div>
+        ${skipLine(we)}
         <button type="button" class="fold-line" data-unfold="${we.id}" aria-expanded="false"></button>
         ${coachLine(we)}
         <div class="sets"><div class="set-head"><div>#</div><div>${wLabel(ex)}</div><div>reps</div><div></div></div>
@@ -406,7 +418,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // …and above Finish, how many of this workout's lifts are rated.
   function refreshRateStatus() {
     if (!exFbOn) return;
-    const lifts = wes.filter(w => !isCardio(w));
+    const lifts = wes.filter(w => !isCardio(w) && !w.skipped_at);
+    wes.filter(w => w.skipped_at).forEach(w => { const slot = app.querySelector(`[data-exrate="${w.id}"]`); if (slot) slot.innerHTML = ''; });
     for (const we of lifts) { const slot = app.querySelector(`[data-exrate="${we.id}"]`); if (slot) slot.innerHTML = exRateLine(we, exFb[we.id]); }
     const el = app.querySelector('#rateCount'); if (!el) return;
     const rated = lifts.filter(w => exFb[w.id]?.workload != null && exFb[w.id]?.joint_pain != null).length;
@@ -424,7 +437,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
 
   // v1.20.7 (owner report: a rating pop-up got stuck): a muscle with no sets on screen is never "complete" — before,
   // an empty list counted as all done, so a save landing after you left the workout asked you to rate every muscle.
-  const muscleComplete = m => { const rows = $$(`[data-muscle="${CSS.escape(m)}"] .set`); return rows.length > 0 && rows.every(r => r.classList.contains('done')); };
+  // v1.21.17: skipped exercises don't hold a muscle back; a muscle is only rated if some set of it was actually done.
+  const muscleComplete = m => { const sel = `[data-muscle="${CSS.escape(m)}"]`;
+    const rows = $$(`.card${sel}:not(.skipped) .set`), trained = $$(`${sel} .set.done`).length > 0;
+    return trained && rows.every(r => r.classList.contains('done')); };
   // ...and rating pop-ups only open while THIS workout is the screen you're on.
   // v1.20.11 hotfix: the Workout tab opens the workout in progress at "#/workout" (no id) — that counts too. 1.20.7 only
   // accepted "#/workout/<id>", so opened from the tab, rating pop-ups never appeared (owner report 2026-11-25).
@@ -453,7 +469,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const trendText = tr => tr.t === 0 && tr.change != null ? (tr.change ? `On plan · ${tr.change}` : 'Same as last time')
     : `${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(1)}%`;
   const trendHtml = tr => !tr ? '' : `<span class="pill ${tr.t > 0 ? 'on' : tr.t < 0 ? 'bad' : tr.change ? 'plan' : ''}" title="vs ${tr.vs}${tr.t === 0 && tr.change != null ? ` · strength estimate ${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(1)}%` : ''}">${tr.t > 0 ? '▲' : tr.t < 0 ? '▼' : '●'} ${trendText(tr)}</span>`;
-  const exComplete = we => { const c = app.querySelector(`[data-we="${we.id}"]`); return !!c && [...c.querySelectorAll('.set')].every(r => r.classList.contains('done')); };
+  const exComplete = we => { const c = app.querySelector(`[data-we="${we.id}"]`); return !!c && !c.classList.contains('skipped') && [...c.querySelectorAll('.set')].every(r => r.classList.contains('done')); };
   function refreshTrend(we) { const el = app.querySelector(`[data-trend="${we.id}"]`); if (el) el.innerHTML = exComplete(we) ? trendHtml(exerciseTrend(we)) : ''; }
   const isRated = m => !!feedback[m] && needKeys(m).every(k => feedback[m][k] != null);
   const exsOf = m => wes.filter(w => !isCardio(w) && w.exercises.muscle_group === m);
@@ -464,7 +480,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // "All normal" = Pretty good + no joint pain, saved in one tap. Pump stays whatever you picked (or not rated).
   function openExRating(we, required = true, withMuscle = null) {
     const m = we.exercises.muscle_group;
-    if (withMuscle == null) withMuscle = required && muscleComplete(m) && !isRated(m) && exsOf(m).every(w => w.id === we.id || exRated(w));
+    if (withMuscle == null) withMuscle = required && muscleComplete(m) && !isRated(m) && exsOf(m).every(w => w.id === we.id || exRated(w) || w.skipped_at);   // v1.21.17: a skipped one doesn't hold the fold back
     const f = { ...(exFb[we.id] || {}) }, g = { ...(feedback[m] || {}) }, touched = {};
     const solo = exsOf(m).length === 1;                 // one exercise: the muscle answers follow the exercise's
     const tr = exComplete(we) ? exerciseTrend(we) : null;
@@ -921,7 +937,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const f = foldInfo(card); b.setAttribute('aria-expanded', String(!on));
     b.innerHTML = on ? `${ic('check', 'accent')} ${f.done}/${f.total} sets${f.best ? ` · best ${f.best.w ? `${f.best.w}×` : ''}${f.best.n}` : ''} <span class="fold-show">Show sets</span>` : `<span class="fold-show">Hide sets</span>`;
     b.hidden = !on && !card.dataset.wasFolded; if (on) card.dataset.wasFolded = '1'; };
-  const nextRow = () => [...app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"]) .set:not(.done)')].find(r => !r.closest('.folded'));
+  const nextRow = () => [...app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"]):not(.skipped) .set:not(.done)')].find(r => !r.closest('.folded'));
   const bar = document.createElement('div'); bar.id = 'nextBar'; bar.className = 'next-bar'; bar.hidden = true; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Next set');
   bar.innerHTML = '<div class="grow nb-text"><div class="nb-name"></div><div class="nb-what small"></div></div><button type="button" class="ghost sm" id="nbGo">Go to</button><button type="button" class="primary sm" id="nbLog">✓ Log</button>';
   if (canLog) app.appendChild(bar);
@@ -950,7 +966,22 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   app.addEventListener('input', e => { if (e.target.matches?.('[data-f]')) refreshNext(); });
   app.querySelectorAll('.fold-line').forEach(b => b.addEventListener('click', () => { const c = b.closest('.card'); if (!c.classList.contains('folded')) c.dataset.userOpened = '1'; }));
   refreshNext();
-  rateReady = true; refreshRateStatus();   // v1.21.15: rating status under each exercise + the count above Finish
+  rateReady = true; refreshRateStatus();
+  async function setSkip(we, on) {
+    const at = on ? new Date().toISOString() : null;
+    const res = await durableWrite({ kind: 'update', table: 'workout_exercises', values: { skipped_at: at }, eq: { id: we.id } });
+    if (res === 'failed') return;
+    we.skipped_at = at;
+    const card = app.querySelector(`.card[data-we="${we.id}"]`);
+    card?.classList.toggle('skipped', on); if (on) card?.classList.remove('folded');
+    const line = app.querySelector(`[data-skipline="${we.id}"]`); if (line) { line.hidden = !on; line.querySelector('span').innerHTML = skipText(we, card); }
+    const b = app.querySelector(`[data-skip="${we.id}"]`); if (b) b.hidden = on;
+    refreshRateStatus(); refreshNext();
+    toast(on ? `Skipped ${we.exercises.name} for today${res === 'queued' ? ' — saved on your phone, it syncs automatically' : ''}` : `${we.exercises.name} is back`);
+    if (on) enforceRatings();
+  }
+  $$('[data-skip]').forEach(b => b.onclick = () => setSkip(wes.find(w => w.id === b.dataset.skip), true));
+  $$('[data-unskip]').forEach(b => b.onclick = () => setSkip(wes.find(w => w.id === b.dataset.unskip), false));   // v1.21.15: rating status under each exercise + the count above Finish
   $('#exFbProblem button') && ($('#exFbProblem button').onclick = () => renderWorkout(dayId, mode, lookCtx));   // v1.21.14: re-read the ratings
   if (preview) {   // look, don't touch: nothing can be logged until the day is started
     $$('.card[data-we] input, .card[data-we] button:not([data-info]):not(.lift-flag), #finish, #skipDay, [data-edit]').forEach(el => { el.disabled = true; });
@@ -990,7 +1021,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (exUn) { toast(`Rate ${exUn.exercises.name} first`); return openExRating(exUn); }
     const unrated = groups.filter(m => muscleComplete(m) && !isRated(m));
     if (unrated.length) { toast(`Rate ${unrated[0]} first`); return openRating(unrated[0]); }
-    const open = $$('.set:not(.done)').length;
+    const open = $$('.card[data-we]:not(.skipped) .set:not(.done)').length;   // v1.21.17: skipped exercises don't count
     if (open && !confirm(`${open} set${open > 1 ? 's are' : ' is'} not checked off. Finish anyway?`)) return;
     // Performance trend per muscle vs. last week (doc §1.7). First let in-flight saves land and push anything
     // saved offline; sets still waiting (no signal) are merged in, so the feedback never misses a logged set.
@@ -1011,7 +1042,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const bw = bwD(), perfByMuscle = {};
     for (const m of muscles) {
       // v1.18.0 (audit T3): only like-with-like counts (same lift, best sets within 5 reps); otherwise "no comparison".
-      const trends = fresh.filter(w => w.exercises.muscle_group === m).map(w => {
+      const own = fresh.filter(w => w.exercises.muscle_group === m);
+      if (!own.some(w => w.sets.some(x => x.completed_at))) continue;   // v1.21.17: every exercise for it skipped → not trained, nothing to save
+      const trends = own.filter(w => !wes.find(x => x.id === w.id)?.skipped_at).map(w => {
         const p = prev[w.exercise_id];
         return p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
       });
@@ -1033,11 +1066,12 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       lifts: fresh.filter(w => !isCardio(w)).map(w => {
         const ss = fill(w.sets.filter(x => x.completed_at), w.target_rir), p = prev[w.exercise_id];
         const cur = pick(ss, w.exercises), old = p ? pick(fill(p.sets, p.rir), w.exercises) : null;
-        const trend = p && !deload ? L.comparableTrend(ss, fill(p.sets, p.rir), w.exercises, bw) : null;   // v1.21.16: no ▼ on the light week
+        const trend = p && !deload && !wes.find(x => x.id === w.id)?.skipped_at ? L.comparableTrend(ss, fill(p.sets, p.rir), w.exercises, bw) : null;   // v1.21.16: no ▼ on the light week; v1.21.17: nor for a skip
         // v1.20.5: a flat estimate usually means you did exactly the plan — keep what changed so the summary can say so.
         const bySet = a => [...a].sort((x, y) => x.set_index - y.set_index);
         const change = trend === 0 ? L.changeLabel(L.rawChange(bySet(ss), bySet(p.sets)), unit()) : null;
-        return { name: w.exercises.name, muscle: w.exercises.muscle_group, done: ss.length, planned: w.target_sets || 0,
+        const skipped = !!wes.find(x => x.id === w.id)?.skipped_at;
+        return { name: w.exercises.name, muscle: w.exercises.muscle_group, done: ss.length, planned: w.target_sets || 0, skipped,
           best: cur ? { w: cur.x.weight, r: cur.x.reps } : null, last: old ? { w: old.x.weight, r: old.x.reps } : null,
           trend, change };
       }),

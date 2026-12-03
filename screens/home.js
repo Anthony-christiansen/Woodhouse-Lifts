@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=79';
-import { ic } from '../icons.js?v=79';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=79';
-import { toast, openSheet, closeSheet } from '../ui.js?v=79';
-import { profile } from '../state.js?v=79';
-import { sb, saveState } from '../net.js?v=79';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=79';
+import * as L from '../logic.js?v=80';
+import { ic } from '../icons.js?v=80';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=80';
+import { toast, openSheet, closeSheet } from '../ui.js?v=80';
+import { profile } from '../state.js?v=80';
+import { sb, saveState } from '../net.js?v=80';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=80';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -182,7 +182,7 @@ export function renderSummary() {
     : onPlan(l) ? '<span class="trend plan" role="img" aria-label="on plan">●</span>'
     : l.trend === 0 ? '<span class="trend flat" role="img" aria-label="same as last time">▬</span>'
     : l.trend === -1 ? '<span class="trend down" role="img" aria-label="below last time">▼</span>' : '<span class="trend na" role="img" aria-label="no fair comparison yet">·</span>';
-  const note = l => light ? (l.done ? '<div class="sum-note light tiny">Light week — lighter on purpose</div>' : '') : l.trend === 1 ? '<div class="sum-note up tiny">Beat the plan</div>' : onPlan(l) ? `<div class="sum-note plan tiny">On plan · ${esc(l.change)}</div>`
+  const note = l => l.skipped ? '' : light ? (l.done ? '<div class="sum-note light tiny">Light week — lighter on purpose</div>' : '') : l.trend === 1 ? '<div class="sum-note up tiny">Beat the plan</div>' : onPlan(l) ? `<div class="sum-note plan tiny">On plan · ${esc(l.change)}</div>`
     : l.trend === -1 ? '<div class="sum-note down tiny">An off day happens — next week starts from here</div>' : '';
   // A muscle that held steady because its lifts were on plan reads as on plan, not "about the same".
   const perfWord = x => x.perf === 1 ? 'up' : x.perf === -1 ? 'below last time' : x.perf == null ? 'no comparison yet'
@@ -204,7 +204,7 @@ export function renderSummary() {
         ${light ? '<div><b>Light</b><span class="muted tiny">recovery week</span></div>' : `<div><b>${good}</b><span class="muted tiny">on plan or better</span></div>`}</div>
       ${(l => `<div class="small ${l.cls}" id="sumSync" role="status" aria-live="polite">${l.html}</div>`)(syncLine())}</div>
     <div class="card"><h3>Your lifts</h3>
-      ${S.lifts.map(l => `<div class="sum-row"><div class="grow"><b>${esc(l.name)}</b><div class="muted tiny">${l.done}/${l.planned} sets${l.done < l.planned ? ' · fewer than planned' : ''}</div></div>
+      ${S.lifts.map(l => `<div class="sum-row"><div class="grow"><b>${esc(l.name)}</b><div class="muted tiny">${l.skipped ? `skipped${l.done ? ` after ${l.done}/${l.planned} sets` : ''}` : `${l.done}/${l.planned} sets${l.done < l.planned ? ' · fewer than planned' : ''}`}</div></div>
         <div class="sum-best small">${l.best ? `${arrow(l)} ${fmt(l.best)}` : ''}<div class="muted tiny">${l.last ? `last time ${fmt(l.last)}` : l.done ? 'first time' : 'not done'}</div></div>${note(l)}</div>`).join('')}
       ${S.cardio.map(c => `<div class="sum-row"><div class="grow"><b>${esc(c.name)}</b></div><div class="small">${c.min} min</div></div>`).join('')}
       ${light ? '<div class="muted tiny mt6">Light week: weights and reps are lighter on purpose so you recover, so nothing is compared with last week — “last time” is only for reference.</div>' : ''}<div class="muted tiny mt6" ${light ? 'hidden' : ''}>▲ beat the plan · ● on plan (one more rep or a little more weight, as planned) · ▬ same as last time · ▼ below last time. Compared by estimated strength — an estimate, and only when the reps are similar (· = no fair comparison yet).</div></div>

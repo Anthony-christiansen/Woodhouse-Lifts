@@ -27,6 +27,7 @@ export const ICONS = {
   pause: '<path d="M9 5v14M15 5v14"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  skip: '<path d="M5 5l9 7-9 7z"/><path d="M19 5v14"/>',   // v1.21.17: skip-forward
   sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   person: '<circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M8 22l4-7 4 7M6.5 11h11"/>',
   zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
