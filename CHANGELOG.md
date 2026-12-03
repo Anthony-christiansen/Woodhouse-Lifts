@@ -12,6 +12,28 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.16 — 2026-12-02 · No "below last time" on the light week; summary rows no longer overlap; Sync problems clear themselves
+
+**Fixed (owner report): the after-workout summary flagged every lift on the light (deload) week.**
+- It compared the light week's half-weight sets with last week's full ones, so every lift got ▼ and "An off day happens — next week starts from here". For example: 102.5×6, last time 205×6.
+- The workout screen had stopped doing this in 1.21.3, but the summary hadn't.
+- Now, on the light week:
+  - no ▲ ● ▬ ▼ marks and no "off day" note;
+  - each lift says "Light week — lighter on purpose", and "last time" stays for reference;
+  - the third tile says "Light · recovery week" instead of "on plan or better";
+  - "What happens next" says performance isn't compared on the light week.
+- A light-week day now also saves the muscle performance as "not compared" instead of "below". The set-adjustment logic already skipped light weeks, so next week's sets were never affected. Rows saved before this fix are left as they are.
+
+**Fixed: summary rows overlapping.** A long note ("An off day happens — next week starts from here") squeezed the lift name to a narrow column and ran over "1/1 sets". The note now has its own line under the numbers, and the lift name keeps at least half the row.
+
+**Fixed (owner report, 12-02): a cardio set stuck in Sync problems though it had saved.** The server only accepts 0 < minutes ≤ 600. A save sent while the minutes box held 0 was refused and listed in Sync problems. The set then saved fine (2 min), but the refusal stayed listed until **Clear the list**.
+- Cardio minutes outside that range are now caught on the phone: "Minutes must be more than 0 (up to 600)". Nothing is sent, so nothing is refused.
+- When a later save of the same set goes through, an earlier refusal of that set leaves Sync problems by itself. A refusal of a different set stays listed.
+
+**Tests:** new browser suite `cardio227` (12 checks; 6 fail on 1.21.15). New browser suite `light226` (21 checks). It covers a real light-week workout through Finish, a normal week still comparing as before, and a check that nothing in a summary row overlaps at 390 px and 320 px. 10 of its checks fail on 1.21.15.
+
+No database change. Rollback: `release/v1.21.15`.
+
 ## 1.21.15 — 2026-11-30 · Every exercise shows its rating status; a whole-workout test (QA audit v1.21.13, PR 2)
 
 **New (F04, P3): see what's still unrated, with no extra pop-ups.** On a workout in progress:
