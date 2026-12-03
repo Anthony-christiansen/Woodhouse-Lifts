@@ -41,7 +41,7 @@ const fixtures = {
     plan: [{ label: 'Workout 1', slots: [{ muscle: 'Quads', exerciseId: 'e5', sets: 2 }, { muscle: 'Cardio', exerciseId: 'c1', sets: 1 }] }, { label: 'Workout 2', slots: [{ muscle: 'Chest', exerciseId: 'e1', sets: 2 }] }] }],
 };
 function builder(table) {
-  let single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
+  let sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
   const b = new Proxy({}, { get(_, k) {
     if (k === 'then') return (res, rej) => {
       let data = fixtures[table] || [];
@@ -51,6 +51,8 @@ function builder(table) {
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
       if (table === 'workout_days' && window.__DONE_THROUGH) data = data.map(d => d.week <= window.__DONE_THROUGH ? { ...d, started_at: '2026-11-10', completed_at: '2026-11-10T18:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
+      if (table === 'workout_exercises' && window.__CARRY && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY;   // test hook: week 1's carry-over from the last meso
+      if (table === 'exercises' && window.__LIB_EXTRA) data = data.concat(window.__LIB_EXTRA);   // test hook: a bigger library (long Replace/Add lists)
       if (table === 'workout_exercises' && window.__WE_PATCH) data = data.map(window.__WE_PATCH);   // test hook: change workout_exercises rows (e.g. skipped_at)
       if (table === 'workout_days' && window.__SUP_AFTER) data = data.map(d => d.week > window.__SUP_AFTER ? { ...d, superseded_at: '2026-11-24T00:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && notSup) data = window.__LATE_ROWS || [];   // test hook: sets on hidden days
@@ -60,6 +62,7 @@ function builder(table) {
       if (table === 'workout_days' && maybe && window.__FILTER_DAYS) data = data.filter(d => eqs.every(([c, v]) => !(c in d) || d[c] === v));   // test hook: maybeSingle day lookups honour .eq()
       if (table === 'mesocycles' && lim) data = data.slice(0, lim);
       if (table === 'workout_exercises' && inIds && inIds.some(id => /s\d+$/.test(id))) data = inIds.map(id => ({ id, exercises: { load_type: 'weighted' }, workout_days: { week: +id.match(/s(\d+)$/)[1] + 1, mesocycle_id: 'm0', mesocycles: { name: 'Test Meso', weeks: 8 } } }));
+      if (table === 'workout_exercises' && window.__INSIGHT_MESO && inIds && inIds.some(id => /s\d+$/.test(id))) data = data.map(w => ({ ...w, workout_days: { ...w.workout_days, mesocycle_id: window.__INSIGHT_MESO } }));   // test hook: whose meso those sessions were in
       if (!payload && !del && window.__READ_ERR) { const e = window.__READ_ERR(table); if (e) return Promise.resolve({ data: null, error: e }).then(res, rej); }   // test hook: a read of this table fails (return an error object, or null to let it through)
       if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);   // test hook: no signal at all
       if (payload && window.__FAIL_NET) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
@@ -87,6 +90,7 @@ function builder(table) {
     if (k === 'single') return () => { single = true; return b; };
     if (k === 'upsert' || k === 'insert' || k === 'update') return (p) => { payload = Array.isArray(p) ? p[0] : p; (window.__rows = window.__rows || []).push([table, k, p]); return b; };
     if (k === 'delete') return () => { del = true; return b; };
+    if (k === 'select') return (cols) => { sel = cols || ''; return b; };
     if (k === 'eq') return (col, v) => { eqs.push([col, v]); return b; };
     if (k === 'limit') return n => { lim = n; return b; };
     if (k === 'not') return (col) => { if (col === 'superseded_at') notSup = true; return b; };

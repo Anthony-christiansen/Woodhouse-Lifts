@@ -1,16 +1,16 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import * as L from './logic.js?v=80';
-import * as LEARN from './learn.js?v=80';
-import * as MD from './md.js?v=80';
-import { ICONS, ic } from './icons.js?v=80';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=80';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=80';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=80';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=80';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=80';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=80';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=80';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=80';
+import * as L from './logic.js?v=81';
+import * as LEARN from './learn.js?v=81';
+import * as MD from './md.js?v=81';
+import { ICONS, ic } from './icons.js?v=81';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=81';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=81';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=81';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=81';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=81';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=81';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=81';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=81';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
@@ -24,7 +24,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.21.17'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.21.18'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -141,6 +141,11 @@ export async function liftInsights(ids, { excludeSessions = [], meso = null, rir
     for (const s of x.sessions) { if (s.deload || !s.meso) continue; const k = s.meso + '|' + s.week, c = ent.get(k); if (!c || s.raw > c.raw) ent.set(k, s); }
     x.entries = [...ent.values()].sort((p, q) => p.date.localeCompare(q.date));
     x.status = L.mesoStatus(x.entries, x.prior, { name: x.name, rir: rirFor[x.id] ?? null });
+    // v1.21.18 (owner request): in a new meso, a stall or drop from the PREVIOUS meso isn't carried in as a warning —
+    // the new one starts lighter on purpose. Trends start again from its own weeks.
+    if (meso && x.entries.length && x.entries.at(-1).meso !== meso && ['stalled', 'regressing', 'dip'].includes(x.status.status))
+      x.status = { status: 'new', label: 'New meso', pct: null, vs: x.status.vs || null,
+        rec: 'New meso — it starts lighter than the last one ended, on purpose. Trends for this lift start again from this meso’s weeks.' };
     x.prs = meso ? L.prsInMeso(x.entries, x.prior, meso) : { count: 0, last: null };
   }
   return by;
