@@ -1,16 +1,16 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import * as L from './logic.js?v=79';
-import * as LEARN from './learn.js?v=79';
-import * as MD from './md.js?v=79';
-import { ICONS, ic } from './icons.js?v=79';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=79';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=79';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=79';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=79';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=79';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=79';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=79';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=79';
+import * as L from './logic.js?v=80';
+import * as LEARN from './learn.js?v=80';
+import * as MD from './md.js?v=80';
+import { ICONS, ic } from './icons.js?v=80';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=80';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=80';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=80';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=80';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=80';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=80';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=80';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=80';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
@@ -24,7 +24,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.21.16'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.21.17'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
