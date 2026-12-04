@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=80';
-import { ic } from '../icons.js?v=80';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=80';
-import { toast, openSheet, closeSheet } from '../ui.js?v=80';
-import { profile, setBuilder } from '../state.js?v=80';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=80';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=80';
+import * as L from '../logic.js?v=81';
+import { ic } from '../icons.js?v=81';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=81';
+import { toast, openSheet, closeSheet } from '../ui.js?v=81';
+import { profile, setBuilder } from '../state.js?v=81';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=81';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=81';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -211,17 +211,19 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (meso.carry_week && d.mesocycle_id === meso.carry_meso_id && d.week !== meso.carry_week) continue;
       if (d.mesocycle_id === prevMesoId) addTrail(h.exercise_id, d.week, h.sets, d.day_index);
       const into = d.mesocycle_id === prevMesoId ? prev : staleCarry;
-      const cur = into[h.exercise_id];
-      if (!cur || d.completed_at > cur.at) into[h.exercise_id] = { rir: h.target_rir, at: d.completed_at, carried: true, wk: d.week, mname: d.mesocycles?.name || 'earlier meso', sets: h.sets.sort((a, b) => a.set_index - b.set_index).map(z => ({ ...z, weight: W(z.weight) })) };
+      // v1.21.18 (owner report): a lift done on two days of the last meso's week carries from the SAME day as today
+      // (chest day's 75s, not the upper day's 60s) — like weeks 2+. Only with no same-day session does the most recent win.
+      const cur = into[h.exercise_id], same = d.day_index === day.day_index;
+      if (!cur || (same && !cur.same) || (same === cur.same && d.completed_at > cur.at)) into[h.exercise_id] = { same, rir: h.target_rir, at: d.completed_at, carried: true, wk: d.week, mname: d.mesocycles?.name || 'earlier meso', sets: h.sets.sort((a, b) => a.set_index - b.set_index).map(z => ({ ...z, weight: W(z.weight) })) };
     }
     for (const id of Object.keys(staleCarry)) if (prev[id]) delete staleCarry[id];
   }
   // Per-lift status from earlier sessions (today excluded) → flag + recommendation on the lift (doc §6.1).
   const liftIdsToday = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercise_id))];
-  const insights = await liftInsights(liftIdsToday, { excludeSessions: wes.map(w => w.id),
+  const insights = await liftInsights(liftIdsToday, { excludeSessions: wes.map(w => w.id), meso: meso.id,
     rirFor: Object.fromEntries(wes.map(w => [w.exercise_id, w.target_rir])) }).catch(() => ({}));
   // Reference only: how last week compares with your all-time best. Never changes today's targets (those come from last week).
-  const histNote = we => { const x = insights[we.exercise_id]; if (!x || deload || day.completed_at) return '';
+  const histNote = we => { const x = insights[we.exercise_id]; if (!x || deload || day.completed_at || day.week === 1) return '';   // v1.21.18: no "below your best" at a new meso's fresh start
     const lastE = x.entries.at(-1)?.e, best = Math.max(x.prior || 0, ...x.entries.map(w => w.e));
     if (!lastE || !(best > lastE * 1.05)) return '';
     return `<span class="hist-note">${ic('pin')} ${Math.round((1 - lastE / best) * 100)}% below your all-time best estimate — for reference only; today's targets come from last week.</span>`; };
@@ -241,7 +243,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   };
   const coachLine = we => {
     if (day.completed_at || isCardio(we)) return we.flag && !day.completed_at ? `<div class="coach-flag">${esc(we.flag)}</div>` : '';
-    const n = suggestionFor(we, 0)?.note, x = insights[we.exercise_id], st = !deload && x && FLAG[x.status.status] ? x.status : null;   // v1.21.3: no trend warnings on the light week
+    const n = suggestionFor(we, 0)?.note, x = insights[we.exercise_id];
+    // v1.21.18 (owner request): a stall or drop from the PREVIOUS meso isn't shown in a new one — it starts lighter on purpose.
+    const oldMeso = x && x.entries?.length && x.entries.at(-1).meso !== meso.id && x.status.status !== 'pr';
+    const st = !deload && x && !oldMeso && FLAG[x.status.status] ? x.status : null;   // v1.21.3: no trend warnings on the light week
     const plan = n && n !== 'Deload' ? `${ic(/faster|extra rep/i.test(n) ? 'trendUp' : /holding|smaller|same weight/i.test(n) ? 'pause' : 'arrowUpRight')} <span class="prog-note">This week: ${esc(n)}</span>` : '';
     const trend = !st ? '' : st.status === 'pr' ? `${ic('trophy', 'pr')} New best last time (+${st.pct.toFixed(1)}%)`
       : st.status === 'stalled' ? `${ic('minus')} Same as the last 2 weeks — tap for a tip` : `${ic('trendDown')} ${Math.abs(st.pct).toFixed(1)}% under 2 weeks ago — tap for a tip`;
@@ -454,7 +459,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const cur = [...card.querySelectorAll('.set.done')].reduce((a, r) => a + L.cardioLoad({ minutes: r.querySelector('[data-f="duration"]').value, rpe: r.querySelector('[data-f="rpe"]').value }), 0);
       const p = prev[we.exercise_id]; const old = p ? p.sets.reduce((a, x) => a + L.cardioLoad({ minutes: x.duration_min, rpe: x.rpe }), 0) : 0;
       if (!cur || !old) return null;
-      return { t: L.performanceTrend(cur, old), pct: (cur - old) / old * 100, vs: p.carried ? 'last meso' : 'last week' };
+      return { t: L.performanceTrend(cur, old), pct: (cur - old) / old * 100, vs: p.carried ? 'last meso' : 'last week', fresh: !!p.carried };
     }
     const cur = [...card.querySelectorAll('.set.done')].map(r => ({ weight: Number(r.querySelector('[data-f="weight"]').value) || 0,
       reps: Number(r.querySelector('[data-f="reps"]').value), rir: we.target_rir })).filter(x => x.reps);
@@ -463,12 +468,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (a == null || b == null) return null;
     // v1.20.4: a flat estimate usually means you did exactly the plan (one more rep, one rep closer to failure) — say so.
     const ch = L.rawChange(cur, p.sets);
-    return { t: L.performanceTrend(a, b), pct: (a - b) / b * 100, vs: p.carried ? 'last meso' : 'last week', change: L.changeLabel(ch, unit()) };
+    // v1.21.18 (owner request): heavier on set 1 with fewer reps is not shown as ▼ "fell short".
+    const heavier = we.exercises.load_type !== 'assisted' && (ch?.weight || 0) > 0;
+    return { t: L.performanceTrend(a, b), pct: (a - b) / b * 100, vs: p.carried ? 'last meso' : 'last week', change: L.changeLabel(ch, unit()), heavier, fresh: !!p.carried };
   }
   // ▲ beat the plan · ▼ fell short · ● on plan (estimate within ±1%): shows what changed instead of "0.0%".
-  const trendText = tr => tr.t === 0 && tr.change != null ? (tr.change ? `On plan · ${tr.change}` : 'Same as last time')
+  // v1.21.18: ▼ only when you really fell short — heavier weight with fewer reps reads "● Heavier · +5 lb, −2 reps/set".
+  // v1.21.18: … nor in week 1 of a new meso compared with the end of the last one ("● New meso").
+  const heavierDip = tr => tr.t < 0 && (tr.heavier || tr.fresh);
+  const trendText = tr => heavierDip(tr) ? `${tr.fresh && !tr.heavier ? 'New meso' : 'Heavier'}${tr.change ? ` · ${tr.change}` : ''}` : tr.t === 0 && tr.change != null ? (tr.change ? `On plan · ${tr.change}` : 'Same as last time')
     : `${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(1)}%`;
-  const trendHtml = tr => !tr ? '' : `<span class="pill ${tr.t > 0 ? 'on' : tr.t < 0 ? 'bad' : tr.change ? 'plan' : ''}" title="vs ${tr.vs}${tr.t === 0 && tr.change != null ? ` · strength estimate ${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(1)}%` : ''}">${tr.t > 0 ? '▲' : tr.t < 0 ? '▼' : '●'} ${trendText(tr)}</span>`;
+  const trendHtml = tr => !tr ? '' : `<span class="pill ${tr.t > 0 ? 'on' : heavierDip(tr) ? 'plan' : tr.t < 0 ? 'bad' : tr.change ? 'plan' : ''}" title="vs ${tr.vs}${(tr.t === 0 && tr.change != null) || heavierDip(tr) ? ` · strength estimate ${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(1)}%` : ''}">${tr.t > 0 ? '▲' : tr.t < 0 && !heavierDip(tr) ? '▼' : '●'} ${trendText(tr)}</span>`;
   const exComplete = we => { const c = app.querySelector(`[data-we="${we.id}"]`); return !!c && !c.classList.contains('skipped') && [...c.querySelectorAll('.set')].every(r => r.classList.contains('done')); };
   function refreshTrend(we) { const el = app.querySelector(`[data-trend="${we.id}"]`); if (el) el.innerHTML = exComplete(we) ? trendHtml(exerciseTrend(we)) : ''; }
   const isRated = m => !!feedback[m] && needKeys(m).every(k => feedback[m][k] != null);
@@ -607,12 +617,15 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const good = dir === 'level' ? 'level' : (dir === 'up') !== invert ? 'good' : 'back';
       let cls = good, note = '';
       if (deload && dir === 'down') { cls = 'level'; note = ' — light week, lighter on purpose'; }
-      // Fewer reps at a heavier weight isn't a step back if overall performance (load × reps) held or improved.
-      if (f === 'reps' && dir === 'down' && ex.load_type === 'weighted' && old?.weight != null) {
+      // v1.21.18 (owner request): week 1 of a new meso vs the end of the last one — starting lower is the plan, never orange.
+      if (p?.carried && cls === 'back') { cls = 'level'; note = ' — new meso, starts lighter on purpose'; }
+      // Fewer reps at a heavier weight is what adding weight looks like — never an orange ▼ (v1.21.18, owner request;
+      // before, it stayed orange unless load × reps held within 1%). Assisted lifts are excluded: more assistance is easier.
+      if (f === 'reps' && dir === 'down' && ex.load_type !== 'assisted' && old?.weight != null) {
         const wNow = Number(row.querySelector('[data-f="weight"]').value || old.weight);
         if (wNow > Number(old.weight)) {
           const perf = (w, r) => w * (1 + r / 30), now = perf(wNow, Number(raw)), then = perf(Number(old.weight), Number(old.reps));
-          if (now >= then * 0.99) { cls = 'level'; note = ` — heavier weight, so overall performance is ${now >= then * 1.005 ? 'up' : 'the same'}`; }
+          cls = 'level'; note = ` — heavier weight, so fewer reps is expected${now >= then * 1.005 ? ' (overall performance is up)' : now >= then * 0.99 ? ' (overall performance is the same)' : ''}`;
         }
       }
       el.className = `dir ${cls}`; el.textContent = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '=';
@@ -672,7 +685,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const behind = markDone && done ? [...row.querySelectorAll('.dir.back')].map(el => el.title).filter(Boolean) : [];
       const setNote = behind.length ? `Set ${row.dataset.idx}: ${behind.join(' · ')}.` : '';
       if (markDone && done && exComplete(we)) { const tr = exerciseTrend(we);
-        const exNote = tr ? `${we.exercises.name}: ${tr.t > 0 ? '▲ up' : tr.t < 0 ? '▼ down' : '●'} ${trendText(tr)} vs ${tr.vs}` : '';
+        const exNote = tr ? `${we.exercises.name}: ${tr.t > 0 ? '▲ up' : heavierDip(tr) ? '●' : tr.t < 0 ? '▼ down' : '●'} ${trendText(tr)} vs ${tr.vs}` : '';
         if ((setNote || exNote) && !muscleComplete(m)) toast([setNote, exNote].filter(Boolean).join(' '), false, setNote ? 4000 : 1800);
         else if (setNote) toast(setNote, false, 4000); }
       else if (setNote) toast(`${setNote} One set under last week is fine — rest a little longer and aim to match it next set.`, false, 4000);
@@ -809,6 +822,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (!isRated(m) && !muscleComplete(m)) return toast(`Finish ${m}'s sets first — ratings open automatically`);
     openRating(m, !isRated(m));
   });
+  // v1.21.18 (owner report): after a pick in Replace / Add, shrink the list and bring the choices fully on screen —
+  // they used to sit below the bottom of the sheet, so only "Just today" showed. The picked exercise stays in view in the list.
+  const showChoices = (list, item, scope) => {
+    list.classList.add('picked'); scope.hidden = false;
+    list.scrollTop = Math.max(0, item.offsetTop - (list.clientHeight - item.offsetHeight) / 2);
+    scope.scrollIntoView({ block: 'end' });
+  };
   // Replace an exercise — just today, or today and every later week of this meso (same day). Doc §5.7.
   $$('[data-replace]').forEach(b => b.onclick = async () => {
     const we = wes.find(w => w.id === b.dataset.replace), m = we.exercises.muscle_group;
@@ -832,7 +852,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         const list = panel.querySelector('#rpList');
         panel.querySelector('#rpSearch').oninput = e => { const q = e.target.value.toLowerCase(); list.querySelectorAll('[data-rp]').forEach(x => x.hidden = !x.textContent.toLowerCase().includes(q)); };
         list.querySelectorAll('[data-rp]').forEach(x => x.onclick = () => { pick = ok.find(e => e.id === x.dataset.rp);
-          list.querySelectorAll('[data-rp]').forEach(y => y.classList.toggle('on', y === x)); panel.querySelector('#rpName').textContent = pick.name; panel.querySelector('#rpScope').hidden = false; });
+          list.querySelectorAll('[data-rp]').forEach(y => y.classList.toggle('on', y === x)); panel.querySelector('#rpName').textContent = pick.name; showChoices(list, x, panel.querySelector('#rpScope')); });
         const rm = panel.querySelector('#rpRemove'); if (rm) rm.onclick = async () => {
           if (!confirm(`Remove ${we.exercises.name} from today? Later weeks keep it.`)) return;
           const q = qLoad(); Object.keys(q).filter(k => k.startsWith(we.id + ':')).forEach(k => delete q[k]); qStore(q); syncBadge();
@@ -886,8 +906,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
             || `<p class="muted">No ${esc(muscle)} exercises left to add.</p>`;
           list.querySelectorAll('[data-ax-id]').forEach(x => x.onclick = () => { pick = opts.find(e => e.id === x.dataset.axId);
             list.querySelectorAll('[data-ax-id]').forEach(y => y.classList.toggle('on', y === x));
-            panel.querySelector('#axName').textContent = pick.name; panel.querySelector('#axScope').hidden = false; }); };
-        panel.querySelector('#axMuscle').onchange = e => { muscle = e.target.value; pick = null; panel.querySelector('#axScope').hidden = true; draw(); };
+            panel.querySelector('#axName').textContent = pick.name; showChoices(list, x, panel.querySelector('#axScope')); }); };
+        panel.querySelector('#axMuscle').onchange = e => { muscle = e.target.value; pick = null; panel.querySelector('#axScope').hidden = true; list.classList.remove('picked'); draw(); };
         search.oninput = draw;
         panel.querySelector('#axSets').onchange = e => { sets = Number(e.target.value); };
         draw();
@@ -1046,7 +1066,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (!own.some(w => w.sets.some(x => x.completed_at))) continue;   // v1.21.17: every exercise for it skipped → not trained, nothing to save
       const trends = own.filter(w => !wes.find(x => x.id === w.id)?.skipped_at).map(w => {
         const p = prev[w.exercise_id];
-        return p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
+        const t = p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
+        return p?.carried && t === -1 ? null : t;   // v1.21.18: week 1 below the last meso's end is the planned reset — no comparison, so it can't cut sets
       });
       // v1.21.16: the light week is lighter on purpose — never compared with last week (was saved as "below")
       const perf = deload ? null : L.combineTrends(trends);
@@ -1069,11 +1090,14 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         const trend = p && !deload && !wes.find(x => x.id === w.id)?.skipped_at ? L.comparableTrend(ss, fill(p.sets, p.rir), w.exercises, bw) : null;   // v1.21.16: no ▼ on the light week; v1.21.17: nor for a skip
         // v1.20.5: a flat estimate usually means you did exactly the plan — keep what changed so the summary can say so.
         const bySet = a => [...a].sort((x, y) => x.set_index - y.set_index);
-        const change = trend === 0 ? L.changeLabel(L.rawChange(bySet(ss), bySet(p.sets)), unit()) : null;
+        const raw = p ? L.rawChange(bySet(ss), bySet(p.sets)) : null;
+        const heavier = trend === -1 && w.exercises.load_type !== 'assisted' && (raw?.weight || 0) > 0;   // v1.21.18: not "below last time"
+        const fresh = trend === -1 && !!p?.carried;   // v1.21.18: week 1 of a new meso vs the end of the last one
+        const change = trend === 0 || heavier || fresh ? L.changeLabel(raw, unit()) : null;
         const skipped = !!wes.find(x => x.id === w.id)?.skipped_at;
         return { name: w.exercises.name, muscle: w.exercises.muscle_group, done: ss.length, planned: w.target_sets || 0, skipped,
           best: cur ? { w: cur.x.weight, r: cur.x.reps } : null, last: old ? { w: old.x.weight, r: old.x.reps } : null,
-          trend, change };
+          trend, change, heavier, fresh };
       }),
       cardio: fresh.filter(w => isCardio(w)).map(w => ({ name: w.exercises.name, min: w.sets.filter(x => x.completed_at).reduce((a, x) => a + (Number(x.duration_min) || 0), 0) })).filter(c => c.min),
       muscles: muscles.map(m => ({ m, perf: perfByMuscle[m] ?? null })) };

@@ -175,7 +175,8 @@ th { color: var(--muted); font-weight: 500; font-size: var(--fs-xs); }
 a { color: var(--accent-text); }
 #sheet { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; }
 #sheet .panel { background: var(--surface-1); border-top-left-radius: 20px; border-top-right-radius: 20px; width: 100%; max-width: 680px;
-  max-height: 88vh; overflow: auto; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); border: 1px solid var(--border); }
+  max-height: 88vh; max-height: 88dvh; overflow: auto; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); border: 1px solid var(--border); }
+/* v1.21.18: dvh = the height actually visible on iPhone with Safari's toolbar showing (vh counts the area behind it). */
 svg.chart { width: 100%; height: 160px; display: block; } svg.chart.h110 { height: 110px; }
 
 /* Small phones (iPhone SE / mini, compact Androids) */
@@ -328,7 +329,9 @@ button.card.stat.center .chev { top: 6px; right: 8px; font-size: var(--fs-xs); }
 .prog-note { margin-top: 4px; }
 .inc-row { align-items: center; gap: 8px; margin: 6px 0; } .inc-row select { width: 84px; }
 .rir1 { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); } .rir1 select { padding: 4px 30px 4px 8px; min-height: 44px; font-size: var(--fs-md); width: auto; background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; }
-.rp-list { max-height: 45vh; overflow: auto; margin: 8px 0; } .rp-list .list-btn.on { border-color: var(--accent); }
+.rp-list { position: relative; max-height: 45vh; max-height: 45dvh; overflow: auto; margin: 8px 0; }
+/* v1.21.18: once an exercise is picked the list shrinks, so the choices under it (Just today / every later week) fit on screen */
+.rp-list.picked { max-height: 24vh; max-height: 24dvh; } .rp-list .list-btn.on { border-color: var(--accent); }
 
 /* ---- v1.11 usability pass ---- */
 .small { font-size: var(--fs-sm); } .tiny { font-size: var(--fs-xs); }

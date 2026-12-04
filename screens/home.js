@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=80';
-import { ic } from '../icons.js?v=80';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=80';
-import { toast, openSheet, closeSheet } from '../ui.js?v=80';
-import { profile } from '../state.js?v=80';
-import { sb, saveState } from '../net.js?v=80';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=80';
+import * as L from '../logic.js?v=81';
+import { ic } from '../icons.js?v=81';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=81';
+import { toast, openSheet, closeSheet } from '../ui.js?v=81';
+import { profile } from '../state.js?v=81';
+import { sb, saveState } from '../net.js?v=81';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=81';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -181,11 +181,18 @@ export function renderSummary() {
   const arrow = l => light ? '' : l.trend === 1 ? '<span class="trend up" role="img" aria-label="beat the plan">▲</span>'
     : onPlan(l) ? '<span class="trend plan" role="img" aria-label="on plan">●</span>'
     : l.trend === 0 ? '<span class="trend flat" role="img" aria-label="same as last time">▬</span>'
+    : l.trend === -1 && l.fresh && !l.heavier ? '<span class="trend plan" role="img" aria-label="new meso, starts lighter on purpose">●</span>'
+    : l.trend === -1 && l.heavier ? '<span class="trend plan" role="img" aria-label="heavier weight, fewer reps">●</span>'
     : l.trend === -1 ? '<span class="trend down" role="img" aria-label="below last time">▼</span>' : '<span class="trend na" role="img" aria-label="no fair comparison yet">·</span>';
   const note = l => l.skipped ? '' : light ? (l.done ? '<div class="sum-note light tiny">Light week — lighter on purpose</div>' : '') : l.trend === 1 ? '<div class="sum-note up tiny">Beat the plan</div>' : onPlan(l) ? `<div class="sum-note plan tiny">On plan · ${esc(l.change)}</div>`
+    : l.trend === -1 && l.fresh && !l.heavier ? '<div class="sum-note plan tiny">New meso — starts lighter than the last one ended, on purpose</div>'
+    : l.trend === -1 && l.heavier ? `<div class="sum-note plan tiny">Heavier${l.change ? ` · ${esc(l.change)}` : ''} — fewer reps is expected</div>`
     : l.trend === -1 ? '<div class="sum-note down tiny">An off day happens — next week starts from here</div>' : '';
   // A muscle that held steady because its lifts were on plan reads as on plan, not "about the same".
-  const perfWord = x => x.perf === 1 ? 'up' : x.perf === -1 ? 'below last time' : x.perf == null ? 'no comparison yet'
+  // v1.21.18: a muscle that only dipped because its lifts went heavier (fewer reps) says so, not "below last time".
+  const heavierOnly = x => { const ls = S.lifts.filter(l => l.muscle === x.m && l.trend === -1); return ls.length > 0 && ls.every(l => l.heavier); };
+  const freshOnly = x => S.lifts.some(l => l.muscle === x.m && l.fresh);
+  const perfWord = x => x.perf === 1 ? 'up' : x.perf === -1 ? (heavierOnly(x) ? 'heavier, fewer reps' : 'below last time') : x.perf == null ? (freshOnly(x) ? 'new meso, not compared' : 'no comparison yet')
     : S.lifts.some(l => l.muscle === x.m && onPlan(l)) ? 'on plan' : 'holding steady';
   const good = S.lifts.filter(l => l.trend === 1 || onPlan(l)).length;
   // v1.20.8 (audit finding 1): the save line comes from net.js saveState() — the same answer as the sync badge — and
