@@ -211,8 +211,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (meso.carry_week && d.mesocycle_id === meso.carry_meso_id && d.week !== meso.carry_week) continue;
       if (d.mesocycle_id === prevMesoId) addTrail(h.exercise_id, d.week, h.sets, d.day_index);
       const into = d.mesocycle_id === prevMesoId ? prev : staleCarry;
-      const cur = into[h.exercise_id];
-      if (!cur || d.completed_at > cur.at) into[h.exercise_id] = { rir: h.target_rir, at: d.completed_at, carried: true, wk: d.week, mname: d.mesocycles?.name || 'earlier meso', sets: h.sets.sort((a, b) => a.set_index - b.set_index).map(z => ({ ...z, weight: W(z.weight) })) };
+      // v1.21.18 (owner report): a lift done on two days of the last meso's week carries from the SAME day as today
+      // (chest day's 75s, not the upper day's 60s) — like weeks 2+. Only with no same-day session does the most recent win.
+      const cur = into[h.exercise_id], same = d.day_index === day.day_index;
+      if (!cur || (same && !cur.same) || (same === cur.same && d.completed_at > cur.at)) into[h.exercise_id] = { same, rir: h.target_rir, at: d.completed_at, carried: true, wk: d.week, mname: d.mesocycles?.name || 'earlier meso', sets: h.sets.sort((a, b) => a.set_index - b.set_index).map(z => ({ ...z, weight: W(z.weight) })) };
     }
     for (const id of Object.keys(staleCarry)) if (prev[id]) delete staleCarry[id];
   }
