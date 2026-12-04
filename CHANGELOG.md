@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.19 — 2026-12-04 · "What's new" card after an update (owner request)
+
+**For people using the app**
+- After an update, a **What's new** card pops up once on Home with what changed, in plain words. Tap **Got it** (or close it) and it won't show again until the next update. It never pops up over a workout — it waits until you're on Home.
+- **Settings → What's new** opens it again any time; **All changes** still links to the full changelog.
+- The first time, it catches you up on the last few updates (Skip, and the 1.21.18 fixes). A brand-new account doesn't get it — there's nothing to catch up on.
+
+**Underneath**
+- New `whatsnew.js` (one plain-language entry per release, newest first) and `whatsNew()` in `app.js`. Remembered per account on this phone (`localStorage`), so nothing is stored in the database.
+- New check `test/whatsnew.check.mjs` in CI: the current version must have an entry, newest first, with no developer words. Release checklist step 4a in the playbook.
+- New browser test `whatsnew233` (18 checks): first time, Got it, closing another way, reload, last seen the previous version, already current, new account, never over a workout, Settings reopens it.
+- No database change.
+
 ## 1.21.18 — 2026-12-03 · No negative flags for heavier weight or a new meso's fresh start; Replace and Add fit on screen (owner reports)
 
 **For people using the app**
