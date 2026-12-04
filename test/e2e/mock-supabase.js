@@ -1,3 +1,5 @@
+// v1.21.19: other suites never see the What's new card (it would cover Home); whatsnew233 opts in with window.__WHATSNEW.
+try { if (!window.__WHATSNEW && !localStorage.getItem('wl_whatsnew_seen:u1')) localStorage.setItem('wl_whatsnew_seen:u1', '999.0.0'); } catch {}
 const meso = { id: 'm1', name: 'Whole Body Meso A', weeks: 5, days_per_week: 4, status: 'active', focus: 'whole', priorities: {} };
 const ex = (id, name, mg, lt = 'weighted', kind = 'compound') => ({ id, name, muscle_group: mg, equipment: 'Machine', kind, load_type: lt, rep_min: 8, rep_max: 15, secondary: ['Triceps'], owner_id: null });
 const libRaw = [ex('e1','Incline Dumbbell Press','Chest'), ex('e2','Machine Chest Press','Chest'), ex('e3','Lat Pulldown','Back'), ex('e4','Pull-Up','Back','bodyweight'),

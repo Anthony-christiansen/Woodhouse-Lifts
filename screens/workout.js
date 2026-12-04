@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=81';
-import { ic } from '../icons.js?v=81';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=81';
-import { toast, openSheet, closeSheet } from '../ui.js?v=81';
-import { profile, setBuilder } from '../state.js?v=81';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=81';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=81';
+import * as L from '../logic.js?v=82';
+import { ic } from '../icons.js?v=82';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=82';
+import { toast, openSheet, closeSheet } from '../ui.js?v=82';
+import { profile, setBuilder } from '../state.js?v=82';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=82';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=82';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
