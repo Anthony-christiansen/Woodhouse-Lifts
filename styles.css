@@ -174,8 +174,12 @@ th { color: var(--muted); font-weight: 500; font-size: var(--fs-xs); }
 .spacer { height: 10px; }
 a { color: var(--accent-text); }
 #sheet { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; }
+/* v1.21.20: sit on top of the iPhone keyboard (ui.js sets --kb / --vvh / --vvt from visualViewport) */
+#sheet { padding-bottom: var(--kb, 0px); padding-top: var(--vvt, 0px); }
 #sheet .panel { background: var(--surface-1); border-top-left-radius: 20px; border-top-right-radius: 20px; width: 100%; max-width: 680px;
   max-height: 88vh; max-height: 88dvh; overflow: auto; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); border: 1px solid var(--border); }
+#sheet .panel { max-height: min(88dvh, calc(var(--vvh, 100dvh) - 8px)); }
+@supports not (height: 1dvh) { #sheet .panel { max-height: min(88vh, calc(var(--vvh, 100vh) - 8px)); } }
 /* v1.21.18: dvh = the height actually visible on iPhone with Safari's toolbar showing (vh counts the area behind it). */
 svg.chart { width: 100%; height: 160px; display: block; } svg.chart.h110 { height: 110px; }
 

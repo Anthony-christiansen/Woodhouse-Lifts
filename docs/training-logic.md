@@ -366,10 +366,12 @@ These show as "+N" next to the direct count. Targets, colours and every other nu
 | Right after the last set of **each exercise** (v1.10) | Exercise workload | 0 Easy · 1 Pretty good · 2 Pushed my limit · 3 Too much | How hard **this exercise** felt |
 | | Exercise joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | Whether **this exercise** hurt a joint |
 | Right after the last set for a muscle in a session (after its last exercise's rating) | Pump | 0 None · 1 Mild · 2 Good · 3 Huge | Lowest weight. Only a tiebreaker. |
-| | Workload (load rating) | 0 Easy · 1 Pretty good · 2 Pushed my limit · 3 Too much | How hard the volume felt overall |
-| | Joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | A safety signal, which overrides everything else |
+| | Workload (load rating) | 0 Easy · 1 Pretty good · 2 Pushed my limit · 3 Too much | How hard the volume felt overall — v1.21.20: starts on the hardest exercise answer; change it if the sets together felt harder |
+| | Joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | A safety signal, which overrides everything else — **v1.21.20: not asked; it's the worst exercise joint pain for that muscle today** (raised if an exercise is re-rated with more pain; never lowered) |
 | At the start of your next session that trains that muscle | Recovery / soreness | 0 Never got sore · 1 Healed a while ago · 2 Healed just in time · 3 Still sore | Whether recovery kept up with the volume |
 | Calculated automatically | Performance trend | Up / Same / Down vs. last week | What you actually lifted |
+
+**No answering the same thing twice (v1.21.20).** The muscle's joint pain was the same question as its exercises' joint pain, so it's filled in as the worst of them — the safe choice for set decisions. The muscle's workload is *not* filled in: two exercises that each felt "Pretty good" can add up to "Pushed my limit", and recording "Pretty good" there would make adding sets likelier than it should be. It starts on the hardest exercise answer, so you only tap when the total felt harder. Cardio, and databases without exercise ratings, still ask all three.
 
 **Two levels, two jobs (v1.10).** The exercise rating is about one lift — "the pec dec was easy, the incline press beat me up" — and sets **how fast that lift's weight or reps move** (§4.3). The muscle rating is about the muscle as a whole that day, across all its exercises, and drives **how many sets** the muscle gets next week (§5) while also **capping** how fast any of its lifts can progress. Example: Chest day with incline press, machine press and pec dec → three exercise ratings (one after each), then one Chest rating after the pec dec.
 

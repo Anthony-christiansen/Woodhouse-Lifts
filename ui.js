@@ -38,9 +38,30 @@ export function openSheet(html, wire, locked = false) {
   if (locked) sheet.dataset.lock = '1'; else delete sheet.dataset.lock;
   sheet.onclick = e => { if (e.target === sheet && !sheet.dataset.lock) closeSheet(); };
   wire?.(panel);
+  fitKeyboard(); keepHeightWhileTyping(panel);
   if (!panel.contains(document.activeElement)) {
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } else panel.querySelector(FOCUSABLE)?.focus({ preventScroll: true });
   }
+}
+// v1.21.20 (owner report: searching in Replace "wigs out, won't search, gets stuck" on iPhone). The on-screen keyboard
+// covers the bottom of the screen but doesn't move fixed elements, so the sheet sat behind it — and as the list filtered
+// it shrank and slid further down while Safari jerked the page. The sheet now follows the visible part of the screen
+// (visualViewport): its bottom sits on top of the keyboard and it is never taller than what's visible. And once you
+// start typing in a sheet it keeps its height, so filtering never makes it shrink and slide.
+function fitKeyboard() {
+  const vv = window.visualViewport; if (!vv || sheet.hidden) return;
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  sheet.style.setProperty('--kb', kb + 'px'); sheet.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+  sheet.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
+function keepHeightWhileTyping(panel) {
+  panel.addEventListener('focusin', e => {
+    if (!e.target.matches?.('input:not([type]), input[type=text], input[type=search]') || panel.dataset.keepH) return;
+    panel.dataset.keepH = '1';
+    panel.style.minHeight = `min(${Math.ceil(panel.getBoundingClientRect().height)}px, calc(var(--vvh, 100dvh) - 8px))`;
+  });
 }
 export function closeSheet() {
   const wasOpen = !sheet.hidden;

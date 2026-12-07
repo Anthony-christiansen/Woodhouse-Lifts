@@ -1,11 +1,11 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=82';
-import { ic } from '../icons.js?v=82';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=82';
-import { toast, openSheet, closeSheet } from '../ui.js?v=82';
-import { profile, setBuilder } from '../state.js?v=82';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=82';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=82';
+import * as L from '../logic.js?v=83';
+import { ic } from '../icons.js?v=83';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=83';
+import { toast, openSheet, closeSheet } from '../ui.js?v=83';
+import { profile, setBuilder } from '../state.js?v=83';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=83';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=83';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -484,6 +484,15 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const isRated = m => !!feedback[m] && needKeys(m).every(k => feedback[m][k] != null);
   const exsOf = m => wes.filter(w => !isCardio(w) && w.exercises.muscle_group === m);
 
+  // v1.21.20 (owner request): the muscle's joint pain is no longer asked — it's the worst joint pain from that muscle's
+  // exercises today (the same thing, asked twice). The muscle's workload is still asked (all of today's sets together can
+  // be harder than any one exercise) but starts on the hardest exercise answer, so most days it's already right.
+  // Exercise ratings that aren't in yet, cardio, and phones without exercise ratings keep the old questions.
+  const exAnswers = (m, extra = {}) => exsOf(m).filter(w => !w.skipped_at).map(w => extra[w.id] || exFb[w.id]).filter(x => x && x.workload != null);
+  const worst = (xs, k) => xs.length ? Math.max(...xs.map(x => x[k] ?? 0)) : null;
+  const deriveJoint = m => m !== 'Cardio' && exFbOn;
+  const askKeys = m => rateKeys(m).filter(k => !(deriveJoint(m) && k === 'joint_pain'));
+  const jointLine = (m, v) => `<div class="fb-row derived" data-derived="joint_pain"><label>${RATINGS.joint_pain.label}</label><div class="small"><b class="dj">${v == null ? '—' : esc(RATINGS.joint_pain.opts[v])}</b> <span class="muted tiny">the worst of today's ${esc(m)} exercises</span></div></div>`;
   // Per-exercise rating (v1.10): workload + joint pain for THIS exercise, asked after its last set.
   // One sheet per finished exercise (v1.11). When it was the last exercise for its muscle, the muscle-as-a-whole
   // questions are on the same sheet, so a muscle with one exercise is one pop-up, not two.
@@ -502,18 +511,29 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       ${['workload', 'joint_pain'].map(k => `<div class="fb-row"><label>${RATINGS[k].label}</label>${segHtml(k, f[k], 'data-s="e"')}</div>`).join('')}
       ${withMuscle ? `<div class="rate-h">${esc(m)} overall today</div>
         <div class="muted small">All of today's ${esc(m)} work together — sets next week come from this.${others.length ? ` Also today: ${others.map(w => esc(w.exercises.name)).join(', ')}.` : ''}</div>
-        ${rateKeys(m).map(k => `<div class="fb-row" data-row="${k}"><label>${RATINGS[k].label}${OPTIONAL[k] ? ' <span class="muted tiny">(optional)</span>' : ''}</label>${segHtml(k, g[k], 'data-s="m"')}</div>`).join('')}` : ''}
+        ${askKeys(m).map(k => `<div class="fb-row" data-row="${k}"><label>${RATINGS[k].label}${OPTIONAL[k] ? ' <span class="muted tiny">(optional)</span>' : ''}</label>${segHtml(k, g[k], 'data-s="m"')}${k === 'workload' && !solo ? '<div class="muted tiny">Starts on your hardest exercise — change it if all the sets together felt harder.</div>' : ''}</div>`).join('')}
+        ${deriveJoint(m) ? jointLine(m, null) : ''}` : ''}
       <div class="spacer"></div><button class="primary block" id="saveExRate">Save</button>
       ${required ? '<button class="ghost block" id="later">Not now</button>' : '<button class="ghost block" id="later">Cancel</button>'}`, panel => {
       const pick = (sec, k, v) => {
         (sec === 'e' ? f : g)[k] = v;
         panel.querySelectorAll(`[data-s="${sec}"][data-k="${k}"]`).forEach(x => x.classList.toggle('on', +x.dataset.v === v));
       };
+      const otherAns = () => exAnswers(m).filter(x => x.workout_exercise_id !== we.id);
+      const mine = () => f.workload == null ? [] : [{ workload: f.workload, joint_pain: f.joint_pain }];
+      const syncMuscle = () => {   // v1.21.20: muscle workload starts on the hardest exercise; joint pain = the worst
+        if (!withMuscle) return;
+        const all = [...otherAns(), ...mine()];
+        if (!touched.workload && all.length) pick('m', 'workload', worst(all, 'workload'));
+        if (deriveJoint(m)) { const j = f.joint_pain == null && !otherAns().length ? null : worst([...otherAns(), { joint_pain: f.joint_pain ?? 0 }], 'joint_pain');
+          g.joint_pain = j; const el = panel.querySelector('[data-derived="joint_pain"] .dj'); if (el) el.textContent = j == null ? '—' : RATINGS.joint_pain.opts[j]; }
+        else if (solo && !touched.joint_pain && f.joint_pain != null) pick('m', 'joint_pain', f.joint_pain);
+      };
       panel.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
         const sec = b.dataset.s, k = b.dataset.k, v = +b.dataset.v; pick(sec, k, v);
-        if (sec === 'm') touched[k] = true;
-        else if (withMuscle && solo && !touched[k] && (k === 'workload' || k === 'joint_pain')) pick('m', k, v);
+        if (sec === 'm') touched[k] = true; else syncMuscle();
       });
+      syncMuscle();
       const save = async () => {
         if (f.workload == null || f.joint_pain == null) return toast('Pick workload and joint pain for this exercise', true);
         if (withMuscle && needKeys(m).some(k => g[k] == null)) {
@@ -535,13 +555,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           feedback[m] = { ...(feedback[m] || {}), ...payload, _queued: r2 === 'queued' };
           if ((r1 === 'queued' || r2 === 'queued') && !storageAtRisk) toast('No signal — rating saved on your phone, it will sync automatically');
           const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]);
+        } else if (deriveJoint(m) && isRated(m)) {
+          // v1.21.20: an exercise re-rated after its muscle was rated — the muscle's joint pain rises to the worst exercise.
+          // Only up, never down: a joint pain already recorded for the muscle (also one entered the old way) never disappears.
+          const j = worst(exAnswers(m), 'joint_pain');
+          if (j != null && j > (feedback[m].joint_pain ?? 0)) {
+            const r3 = await durableWrite({ kind: 'upsert', table: 'muscle_feedback', values: { workout_day_id: dayId, muscle_group: m, joint_pain: j }, onConflict: 'workout_day_id,muscle_group' });
+            if (r3 !== 'failed') { feedback[m] = { ...feedback[m], joint_pain: j, _queued: r3 === 'queued' }; const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]); }
+          }
         }
         closeSheet();
         refreshRateStatus(); enforceRatings();
       };
       panel.querySelector('#allNormal').onclick = () => {
         pick('e', 'workload', 1); pick('e', 'joint_pain', 0);
-        if (withMuscle) { pick('m', 'workload', 1); pick('m', 'joint_pain', 0); }
+        if (withMuscle) { syncMuscle(); if (!deriveJoint(m)) pick('m', 'joint_pain', 0); }
         save();
       };
       const later = panel.querySelector('#later'); if (later) later.onclick = () => { if (required) { notNow.add('ex:' + we.id); if (withMuscle) notNow.add('m:' + m); } closeSheet(); };
@@ -554,6 +582,11 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const f = { ...(feedback[m] || {}) };
     if (!feedback[m] && m !== 'Cardio' && exsOf(m).length === 1 && exFb[exsOf(m)[0].id]) {   // one exercise: start from its rating
       const e1 = exFb[exsOf(m)[0].id]; f.workload ??= e1.workload; f.joint_pain ??= e1.joint_pain; }
+    // v1.21.20: workload starts on the hardest exercise answer; joint pain is the worst exercise answer (not asked)
+    const xs = m === 'Cardio' ? [] : exAnswers(m);
+    if (xs.length) f.workload ??= worst(xs, 'workload');
+    const dj = deriveJoint(m) && xs.length > 0;
+    if (dj) f.joint_pain = worst(xs, 'joint_pain');
     const exs = m === 'Cardio' ? wes.filter(isCardio) : wes.filter(w => !isCardio(w) && w.exercises.muscle_group === m);
     openSheet(`<h3>${esc(m)} overall today</h3>
       <div class="muted small">${required ? 'All of today’s ' + esc(m) + ' work together — sets next week come from this.' : 'Adjust your ratings.'}</div>
@@ -562,7 +595,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         ${exs.map(w => { const tr = exComplete(w) ? exerciseTrend(w) : null;
           const ef = exFb[w.id], er = ef?.workload != null ? ` <span class="muted tiny">· ${RATINGS.workload.opts[ef.workload].toLowerCase()}, joints ${RATINGS.joint_pain.opts[ef.joint_pain].toLowerCase()}</span>` : '';
           return `<div class="mover"><span>${esc(w.exercises.name)}${er}</span>${tr ? trendHtml(tr) : `<span class="muted tiny">${exComplete(w) ? 'no history yet' : 'not finished'}</span>`}</div>`; }).join('')}</div>
-      ${rateKeys(m).map(k => `<div class="fb-row" data-row="${k}"><label>${RATINGS[k].label}${OPTIONAL[k] ? ' <span class="muted tiny">(optional)</span>' : ''}</label>${segHtml(k, f[k])}</div>`).join('')}
+      ${rateKeys(m).filter(k => !(dj && k === 'joint_pain')).map(k => `<div class="fb-row" data-row="${k}"><label>${RATINGS[k].label}${OPTIONAL[k] ? ' <span class="muted tiny">(optional)</span>' : ''}</label>${segHtml(k, f[k])}</div>`).join('')}
+      ${dj ? jointLine(m, f.joint_pain) : ''}
       <div class="spacer"></div><button class="primary block" id="saveRate">Save</button>
       ${required ? '<button class="ghost block" id="later">Not now</button>' : '<button class="ghost block" id="later">Cancel</button>'}`, panel => {
       panel.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
@@ -571,7 +605,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       });
       const later = panel.querySelector('#later'); if (later) later.onclick = () => { if (required) notNow.add('m:' + m); closeSheet(); };
       panel.querySelector('#allNormal').onclick = () => {
-        [['workload', 1], ['joint_pain', 0]].forEach(([k, v]) => { f[k] = v; panel.querySelectorAll(`[data-k="${k}"]`).forEach(x => x.classList.toggle('on', +x.dataset.v === v)); });
+        [['workload', xs.length ? Math.max(1, worst(xs, 'workload')) : 1], ...(dj ? [] : [['joint_pain', 0]])].forEach(([k, v]) => { f[k] = v; panel.querySelectorAll(`[data-k="${k}"]`).forEach(x => x.classList.toggle('on', +x.dataset.v === v)); });
         panel.querySelector('#saveRate').click();
       };
       panel.querySelector('#saveRate').onclick = async () => {
@@ -693,7 +727,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     };
     row.querySelector('.check').onclick = () => save(true);
     row.querySelectorAll('.dir').forEach(el => el.onclick = e => { if (!el.title) return; e.preventDefault(); e.stopPropagation(); toast(el.title, false, 3000); });
-    row.querySelectorAll('input').forEach(i => { i.oninput = () => { i.classList.remove('sug'); if (i.dataset.f === 'weight') retarget(we, row); updateDirs(we, row); }; i.onchange = () => save(false); });
+    row.querySelectorAll('input').forEach(i => { i.oninput = () => { i.classList.remove('sug'); if (i.dataset.f === 'weight') { i.dataset.typed = '1'; retarget(we, row); } updateDirs(we, row); }; i.onchange = () => save(false); });
     row.querySelector('[data-f="weight"]').addEventListener('change', () => {
       const wIn = row.querySelector('[data-f="weight"]'), r = repsFor(we, +row.dataset.idx - 1, wIn.value);
       const last = baseFor(we, +row.dataset.idx - 1), lastW = last?.weight != null ? Number(last.weight) : null;   // already in display units
@@ -705,10 +739,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         toast(`Manual bump: +${fmtNum(+wIn.value - lastW)} ${unit()} over last week (${fmtNum(lastW)} → ${fmtNum(+wIn.value)} ${unit()}). Auto increases stop at ${fmtNum(L.safeMax(lastW, we.exercises, unit()))} — bigger jumps cost reps and raise injury risk. It still saves if you go for it.`, true);
       else if (r?.outside) toast(r.outside === 'heavy' ? `Heavy for this lift — matching last time needs only ~${r.lo} reps (range ${we.exercises.rep_min}–${we.exercises.rep_max})`
         : `Light for this lift — you'd need ~${r.lo} reps to match last time (range ${we.exercises.rep_min}–${we.exercises.rep_max})`, true);
-      // carry the new weight to later sets that are still on the suggested weight
+      // carry the new weight to later open sets that are still on the suggested weight — or empty (v1.21.20, owner
+      // report: an exercise with no history had nothing suggested, so nothing carried). A weight you typed yourself on a
+      // later set, and a finished set, are never touched. Carried weights stay "suggested", so they keep following.
       let n = row.nextElementSibling;
       for (; n; n = n.nextElementSibling) { const nw = n.querySelector('[data-f="weight"]');
-        if (!n.classList.contains('done') && nw?.classList.contains('sug')) { nw.value = wIn.value; retarget(we, n); updateDirs(we, n); } }
+        if (!nw || n.classList.contains('done') || nw.dataset.typed) continue;
+        if (nw.classList.contains('sug') || nw.value === '') { nw.value = wIn.value; nw.classList.add('sug'); retarget(we, n); updateDirs(we, n); } }
     });
   }
   // New weight → new reps target ("lo–hi") in the reps box placeholder; the ✓ button fills in lo if left empty.
@@ -977,8 +1014,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     // fixing a set right after finishing never means reopening the card
     for (const m of muts) if (m.type === 'attributes' && m.target.classList?.contains('set') && m.target.classList.contains('done')) {
       const here = m.target.closest('.card[data-we]');
+      // v1.21.20 (owner report): keep the set you just logged where it is on screen. Folding a finished card above it
+      // used to slide everything up (Safari has no scroll anchoring), so you had to scroll back to your exercise.
+      const t0 = m.target.getBoundingClientRect().top;
       app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"]):not(.folded)').forEach(c => {
         if (c !== here && !c.dataset.userOpened && foldInfo(c).complete) setFold(c, true); });
+      const moved = m.target.getBoundingClientRect().top - t0;
+      if (Math.abs(moved) > 1) window.scrollBy(0, moved);
     }
     refreshNext();
   });
