@@ -3,6 +3,12 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.21.20', title: 'Fewer repeat questions, steadier screen', items: [
+    '<b>Rating a muscle:</b> joint pain isn’t asked twice anymore — the muscle uses the worst joint pain from its exercises today. Workload is still asked (all the sets together can feel harder than any one exercise), but it starts on your hardest exercise, so most days it’s already right.',
+    '<b>No more jumping:</b> logging the first set of the next exercise keeps your screen where it is instead of sliding past it.',
+    '<b>Searching in Replace / Add an exercise:</b> the list now sits above the keyboard and stays put while you type.',
+    '<b>Weights fill in:</b> type set 1’s weight and the later sets follow — now also for exercises with no history yet. A weight you typed yourself on a later set is never changed.',
+  ] },
   { v: '1.21.19', title: 'What’s new, right here', items: [
     'After an update, this card shows what changed — once. Settings → What’s new opens it again any time.',
   ] },

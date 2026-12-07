@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.21.20 — 2026-12-07 · Fewer repeat rating questions; no screen jump; Replace search above the keyboard; weights follow set 1 (owner reports)
+
+**For people using the app**
+- **Muscle ratings ask less.** When you finish the last exercise for a muscle, the muscle section no longer asks joint pain — it shows the worst joint pain from that muscle's exercises today (and goes up if you re-rate one with more pain later — it never goes down, so pain you reported can't disappear). Workload for the muscle is still asked, because all of today's sets together can be harder than any single exercise, but it starts on your hardest exercise answer, so usually it's already right. Pump is unchanged. "All normal" still finishes it in one tap.
+- **No screen jump after ✓.** Logging the first set of the next exercise folds the finished one above it; the screen used to slide past where you were (iPhone has no automatic correction for this). The set you just logged now stays exactly where it was.
+- **Searching in Replace / Add an exercise works on iPhone.** The pop-up sat behind the keyboard and shrank and slid with every letter. It now sits on top of the keyboard and keeps its size while you type.
+- **Weights follow set 1.** Changing a set's weight fills the later open sets — now also when they were empty (an exercise with no history yet). A weight you typed on a later set, and finished sets, are never changed.
+
+**Underneath**
+- Ratings (`screens/workout.js`): `askKeys`, `deriveJoint`, `exAnswers`; muscle `joint_pain` = max of today's exercise `joint_pain`; muscle `workload` pre-selected to the max exercise workload until you change it. Cardio, and phones where exercise ratings can't be read, ask as before. **Training rules unchanged** — next week's sets still come from the muscle's workload, joint pain, pump, recovery and performance; only where joint pain comes from changed (docs/training-logic.md).
+- Scroll: the fold step measures the set you just logged before and after and scrolls by the difference. Sheets: `ui.js` follows `visualViewport` (`--kb`, `--vvh`, `--vvt`) and keeps the sheet's height once you type in it. Weights: `data-typed` marks a weight you typed; empty later sets now follow.
+- New browser tests `scroll234` (12), `kbsheet235` (20), `weight236` (9), `rate237` (23) — each failed on 1.21.19 first.
+- No database change.
+
 ## 1.21.19 — 2026-12-04 · "What's new" card after an update (owner request)
 
 **For people using the app**
