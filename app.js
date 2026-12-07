@@ -1,16 +1,17 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import * as L from './logic.js?v=81';
-import * as LEARN from './learn.js?v=81';
-import * as MD from './md.js?v=81';
-import { ICONS, ic } from './icons.js?v=81';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=81';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=81';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=81';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=81';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=81';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=81';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=81';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=81';
+import * as L from './logic.js?v=82';
+import * as LEARN from './learn.js?v=82';
+import * as MD from './md.js?v=82';
+import { ICONS, ic } from './icons.js?v=82';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=82';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=82';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=82';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=82';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=82';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=82';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=82';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=82';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=82';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
@@ -24,7 +25,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.21.18'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.21.19'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -505,6 +506,28 @@ export async function checkVersion(force = false) {
     bar.innerHTML = `<span>${needed ? `<b>Update needed.</b> This is version ${esc(APP_VERSION)}; reload to get ${esc(v.latest)} before logging more.` : `Version ${esc(v.latest)} is ready.`} Nothing waiting to sync is lost.</span><button class="sm primary" id="updGo" type="button">Reload</button>`;
     bar.querySelector('#updGo').onclick = () => location.reload();
   } catch {}   // offline or no file: say nothing
+}
+// v1.21.19 (owner request): "What's new" pops up once on Home after an update (never over a workout).
+// Remembered per account on this phone. A brand-new account starts from the current version (nothing to catch up on).
+const wnKey = () => `wl_whatsnew_seen:${session?.user?.id || 'anon'}`;
+export function whatsNew(force = false) {
+  if (!session) return;
+  let seen = null; try { seen = localStorage.getItem(wnKey()); } catch { return; }   // no storage: never nag
+  const markSeen = () => { try { localStorage.setItem(wnKey(), APP_VERSION); } catch {} };
+  if (!seen && !force) {
+    const created = Date.parse(profile?.created_at || '');
+    if (created && Date.now() - created < 2 * 864e5) return markSeen();   // new account
+    seen = SEEN_BEFORE_CARD;
+  }
+  const notes = WHATSNEW.filter(n => cmpVer(n.v, APP_VERSION) <= 0 && (force || cmpVer(n.v, seen) > 0)).slice(0, force ? 3 : 5);
+  if (!notes.length) return markSeen();
+  openSheet(`<div class="whatsnew"><h3>What’s new${notes.length === 1 ? ` in ${esc(notes[0].v)}` : ''}</h3>
+    ${notes.map(n => `<div class="wn-ver"><div class="wn-head"><b>${esc(n.title)}</b> <span class="muted tiny">${esc(n.v)}</span></div>
+      <ul class="small">${n.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`).join('')}
+    <button class="primary block" id="wnOk" type="button">Got it</button>
+    <p class="muted tiny center mt6"><a href="${CHANGELOG_URL}" target="_blank" rel="noopener">Full list of changes</a></p></div>`,
+    panel => { panel.querySelector('#wnOk').onclick = () => closeSheet(); });
+  markSeen();   // shown = seen, however it's closed
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
 checkVersion(true);

@@ -557,3 +557,9 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .skip-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); }
 .skip-line[hidden] { display: none; }
 .skip-btn { font-weight: 600; }
+/* v1.21.19: "What's new" card after an update */
+.whatsnew .wn-ver { margin: 10px 0 12px; }
+.whatsnew .wn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.whatsnew ul { margin: 6px 0 0; padding-left: 18px; }
+.whatsnew li { margin: 4px 0; line-height: 1.4; }
+.linklike { background: none; border: 0; padding: 0 6px; min-height: 40px; display: inline-flex; align-items: center; vertical-align: middle; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }

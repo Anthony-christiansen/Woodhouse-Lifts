@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=81';
-import { ic } from '../icons.js?v=81';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=81';
-import { toast, openSheet, closeSheet } from '../ui.js?v=81';
-import { profile } from '../state.js?v=81';
-import { sb, saveState } from '../net.js?v=81';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, wireLate, workoutCardioSince } from '../app.js?v=81';
+import * as L from '../logic.js?v=82';
+import { ic } from '../icons.js?v=82';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=82';
+import { toast, openSheet, closeSheet } from '../ui.js?v=82';
+import { profile } from '../state.js?v=82';
+import { sb, saveState } from '../net.js?v=82';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=82';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -146,6 +146,7 @@ export async function renderHome() {
       panel => { panel.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { closeSheet(); go('#/workout/' + b.dataset.day); });
         panel.querySelector('[data-meso]').onclick = () => { closeSheet(); go('#/meso/' + meso.id); }; }); });
   $('#moreLifts') && ($('#moreLifts').onclick = e => { e.stopPropagation(); $$('.lift-row.more').forEach(r => r.hidden = false); e.target.remove(); });
+  if (location.hash.replace(/^#\/?/, '') === '') whatsNew();   // v1.21.19: once after an update, on Home only
 }
 
 // ---------- explore ----------
