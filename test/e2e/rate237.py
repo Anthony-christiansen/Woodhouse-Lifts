@@ -33,7 +33,7 @@ async def on(pg, s, k):
     x=await pg.locator(f'#sheet [data-s="{s}"][data-k="{k}"].on').all(); return int(await x[0].get_attribute('data-v')) if x else None
 async def derived(pg): return (await pg.inner_text('#sheet [data-derived="joint_pain"] .dj')).strip() if await pg.locator('#sheet [data-derived="joint_pain"]').count() else None
 async def writes(pg, table, key):
-    return await pg.evaluate(f"(window.__writes||[]).filter(x => x[0]==='{table}').map(x => x[1]).filter(v => (v.muscle_group||v.workout_exercise_id)==='{key}')")
+    return await pg.evaluate(f"(window.__writes||[]).filter(x => x[0]==='{table}').filter(x => (x[1].muscle_group||x[1].workout_exercise_id||Object.fromEntries(x[2]||[]).muscle_group)==='{key}').map(x => x[1])")
 async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox'])

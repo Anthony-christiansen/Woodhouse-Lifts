@@ -14,7 +14,7 @@ async def main():
         await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=MOCK))
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(B+'#/new'); await pg.wait_for_timeout(700)
-        n=await pg.evaluate("document.querySelectorAll('[data-goal]').length"); ok('4 goal tiles (Hybrid Soccer added in 1.22.0)', n==4, n)
+        n=await pg.evaluate("document.querySelectorAll('[data-goal]').length"); ok('4 goal tiles (Hybrid Athlete added in 1.22.0)', n==4, n)
         await pg.click('[data-goal="hypertrophy"]')
         await pg.click('[data-days="6"]'); await pg.wait_for_timeout(150)
         await pg.click('[data-start="scratch"]'); await pg.wait_for_timeout(150)

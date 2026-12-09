@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.1 — 2026-12-09 · Hybrid Soccer → Hybrid Athlete; muscle joint pain follows corrections both ways (independent audit 2026-12-08, F01 + F03)
+
+**For people using the app**
+- **Hybrid Soccer is now "Hybrid Athlete"** (owner request): the same mode, named for what it is — lifting to build and keep muscle alongside any sport or athletic training. Warm-ups say "Sport warm-up"; a new hybrid copy is named "<meso> — Hybrid Athlete". Nothing about how it trains changed; the database value is still `hybrid` (and `variant = 'hybrid_soccer'` for forks), so existing hybrid mesos keep working.
+- The muscle's joint pain (the worst of today's exercises, not asked since 1.21.20) now follows a re-rated exercise **down** as well as up, and leaves out an exercise you skipped (Undo puts it back). Before, correcting a mistaken "A lot" left the muscle at "A lot", which could cut next week's sets or hold a lift.
+
+**Underneath**
+- `screens/workout.js` `syncDerivedJoint(m)`: recomputes the worst of today's rated, non-skipped exercises after an exercise re-rating or a Skip/Undo, and writes it only when it changed — as a targeted `update` of `muscle_feedback.joint_pain` for that day + muscle (`durableWrite` kind `update`, row filter `workout_day_id` + `muscle_group`), replacing the partial upsert. Other columns are untouched; offline it waits behind the rating it follows; a missing row is kept aside (never recreated as a half-rated row).
+- Tests: browser `rate239` (14 checks: [3,0]→3, lower to 0, raise to 2, no write when unchanged, skip/undo, offline order) — 8 failed on 1.22.0 first; DB "F03" block (one column changes, the rest byte-identical; a merge upsert also keeps them, but would create a half row when the row is gone; owner only). `rate237` reads update filters too.
+- A muscle joint pain entered directly (the old question, or before any exercise was rated) is a floor: an exercise rating can raise it but never erase it (only values that were derived are re-derived). `rate239` (17 checks) covers it; `offline123` caught it.
+- No database change. No change to set-adjustment thresholds.
+
+**Rollback:** revert the merge (back to 1.22.0); no data to undo.
+
 ## 1.22.0 — 2026-12-09 · Hybrid Soccer mode, and a Hybrid Soccer version of a meso (owner request)
 
 **For people using the app**

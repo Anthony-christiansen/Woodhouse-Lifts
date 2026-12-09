@@ -1,5 +1,5 @@
-# v1.22.0 (owner request 2026-12-09): a Hybrid Soccer version of a meso.
-#  - meso page: "Make a Hybrid Soccer version…" → preview first (dry run only, nothing written)
+# v1.22.0 (owner request 2026-12-09): a Hybrid Athlete version of a meso.
+#  - meso page: "Make a Hybrid Athlete version…" → preview first (dry run only, nothing written)
 #  - preview: what's copied, same exercises/order, per-muscle table, guide-mode toggle, clearance text
 #  - create: one fork call; every planned lift keeps ≥1 set, RIR ≥2, no set above the source
 #  - an existing hybrid version is opened, not duplicated
@@ -7,9 +7,9 @@
 #  - hybrid meso page: lineage, no second fork button, impact clearance needs a confirm
 #  - hybrid workout: conditioning card, logging, next-day symptoms, "worse" pauses impact
 #  - a normal meso's workout has no conditioning card
-#  - Hybrid Soccer is a goal (mode): pick it when building a meso by hand → saved as goal 'hybrid', legs/core 3 RIR,
+#  - Hybrid Athlete is a goal (mode): pick it when building a meso by hand → saved as goal 'hybrid', legs/core 3 RIR,
 #    upper ≥2; that meso gets the conditioning card and the mode card, with no fork lineage
-#  - feedback drivers: the same rating that adds sets in a hypertrophy meso holds them in Hybrid Soccer mode, and says why
+#  - feedback drivers: the same rating that adds sets in a hypertrophy meso holds them in Hybrid Athlete mode, and says why
 #  - no page errors
 import os, asyncio, subprocess, sys, json, re
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.abspath(os.path.join(HERE,'..','..'))
@@ -37,11 +37,11 @@ async def main():
         # 1. normal meso → preview → create
         ctx,pg=await ctxp(br, errs=errs); await pg.goto(B+'#/meso/m1'); await pg.wait_for_timeout(1500)
         btn=pg.locator('#forkHyb')
-        ok('normal meso: "Make a Hybrid Soccer version…" shown', await btn.count()==1)
-        ok('normal meso: no hybrid card', 'Hybrid Soccer ·' not in await pg.locator('main, body').first.inner_text())
+        ok('normal meso: "Make a Hybrid Athlete version…" shown', await btn.count()==1)
+        ok('normal meso: no hybrid card', 'Hybrid Athlete ·' not in await pg.locator('main, body').first.inner_text())
         await btn.click(); await pg.wait_for_timeout(800)
         sh=pg.locator('#sheet:not([hidden])'); t=await sh.inner_text() if await sh.count() else ''
-        ok('preview opens', 'Hybrid Soccer version of Whole Body Meso A' in t, t[:200])
+        ok('preview opens', 'Hybrid Athlete version of Whole Body Meso A' in t, t[:200])
         ok('preview: copied counts from the dry run', '20 workouts' in t and '31 logged sets' in t, t[:600])
         ok('preview: same exercises, same order', 'Same exercises, same order, same days' in t)
         ok('preview: per-muscle table', await sh.locator('.hyb-table tbody tr').count()>=2)
@@ -63,6 +63,7 @@ async def main():
         ok('create: a plan for the unstarted lifts', len(plan)>0, len(plan))
         ok('create: every lift keeps ≥1 set', all(r['target_sets']>=1 for r in plan), plan[:3])
         ok('create: RIR never below 2', all(r['target_rir']>=2 for r in plan), plan[:3])
+        ok('create: named "<meso> — Hybrid Athlete"', c.get('name')=='Whole Body Meso A — Hybrid Athlete', c.get('name'))
         ok('create: "Keep the most muscle" is the default', (c.get('hybrid') or {}).get('volume_mode')=='retain', c.get('hybrid'))
         ok('create: hybrid settings start at phase 1, impact off', (c.get('hybrid') or {}).get('phase_offset')==0 and (c.get('hybrid') or {}).get('impact_cleared') is False, c.get('hybrid'))
         ok('create: goes to the new meso', pg.url.endswith('#/meso/m9'), pg.url)
@@ -91,7 +92,7 @@ async def main():
         init=f"window.__MESO_PATCH = {json.dumps(HYB)}; window.__MESO_EXTRA = {json.dumps(ORIG)};"
         ctx,pg=await ctxp(br, init, errs); await pg.goto(B+'#/meso/m1'); await pg.wait_for_timeout(1500)
         t=await pg.locator('body').inner_text()
-        ok('hybrid meso: lineage to the original', 'Hybrid Soccer' in t and await pg.locator('a[href="#/meso/m0"]').count()>=1, t[:300])
+        ok('hybrid meso: lineage to the original', 'Hybrid Athlete' in t and await pg.locator('a[href="#/meso/m0"]').count()>=1, t[:300])
         ok('hybrid meso: no second fork button', await pg.locator('#forkHyb').count()==0)
         pg.once('dialog', lambda dg: asyncio.ensure_future(dg.dismiss()))
         await pg.locator('#hybClear').click(); await pg.wait_for_timeout(400)
@@ -147,14 +148,14 @@ async def main():
         ctx,pg=await ctxp(br, '', errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500)
         ok('normal meso workout: no conditioning card', await pg.locator('#hybridCond').count()==0)
         await ctx.close()
-        # 10. build a meso by hand in Hybrid Soccer mode
+        # 10. build a meso by hand in Hybrid Athlete mode
         ctx,pg=await ctxp(br, '', errs); await pg.goto(B+'#/new'); await pg.wait_for_timeout(1000)
         hb=pg.locator('[data-goal="hybrid"]')
-        ok('builder: Hybrid Soccer is one of the modes', await hb.count()==1 and await pg.locator('[data-goal]').count()==4)
+        ok('builder: Hybrid Athlete is one of the modes', await hb.count()==1 and await pg.locator('[data-goal]').count()==4)
         await hb.click(); await pg.wait_for_timeout(200)
         t=await pg.inner_text('main')
-        ok('builder: the mode explains itself', 'Keep your muscle' in t and await pg.locator('a[href="#/learn/hybrid"]').count()==1, t[:300])
-        await pg.fill('#name','Soccer block'); await pg.click('#next'); await pg.wait_for_timeout(800)
+        ok('builder: the mode explains itself', 'Build and keep muscle' in t and await pg.locator('a[href="#/learn/hybrid"]').count()==1, t[:300])
+        await pg.fill('#name','Sport block'); await pg.click('#next'); await pg.wait_for_timeout(800)
         if await pg.locator('#propNo').count(): await pg.click('#propNo'); await pg.wait_for_timeout(300)
         if await pg.locator('#fillLeft').count(): await pg.click('#fillLeft'); await pg.wait_for_timeout(300)
         await pg.evaluate("[...document.querySelectorAll('[data-se]')].forEach(s=>{ if(!s.value && s.options.length>1){ s.value=s.options[1].value; s.dispatchEvent(new Event('change')); } })")
@@ -170,12 +171,12 @@ async def main():
         # 11. a hand-built hybrid meso (goal only, no fork): mode card + conditioning, no lineage sentence
         ctx,pg=await ctxp(br, "window.__MESO_PATCH = { goal: 'hybrid' };", errs); await pg.goto(B+'#/meso/m1'); await pg.wait_for_timeout(1500)
         t=await pg.locator('body').inner_text()
-        ok('hand-built hybrid: mode card, no "shared history" line, no fork button', 'Hybrid Soccer mode' in t and 'shared history' not in t and await pg.locator('#forkHyb').count()==0, t[:300])
+        ok('hand-built hybrid: mode card, no "shared history" line, no fork button', 'Hybrid Athlete mode' in t and 'shared history' not in t and await pg.locator('#forkHyb').count()==0, t[:300])
         await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
         ok('hand-built hybrid: conditioning card on the workout', await pg.locator('#hybridCond [data-cond]').count()==1)
-        ok('hand-built hybrid: the mode tip on the workout', 'Hybrid Soccer.' in await pg.locator('body').inner_text())
+        ok('hand-built hybrid: the mode tip on the workout', 'Hybrid Athlete.' in await pg.locator('body').inner_text())
         await ctx.close()
-        # 12. feedback drivers: same recovery answer, hypertrophy vs Hybrid Soccer
+        # 12. feedback drivers: same recovery answer, hypertrophy vs Hybrid Athlete
         async def adj(goal):
             # a Chest stall two sessions running with good recovery and an easy workload → the engine asks for +1 set
             fx=FB.replace("workload: 1, joint_pain: 0, pump: 2, performance: 0","workload: 0, joint_pain: 0, pump: 1, performance: 0").replace("return rpcOk || wrote ? [] : [__row];","return rpcOk || wrote ? [] : [{ ...__row, id: 'mf0', soreness: 0, adjusted: true, workout_days: { ...__row.workout_days, completed_at: '2026-11-03T18:00:00Z' } }, __row];")
@@ -193,8 +194,8 @@ async def main():
         cur={'w1':2,'w2':2,'w3':1,'w4':1,'w5':1}
         grew=lambda ch: [c for c in (ch or []) if c.get('target_sets') is not None and c['target_sets']>cur.get(c['id'].split('_')[0], 99)]
         ok('hypertrophy: this rating adds sets (the test means something)', bool(grew(base)), base)
-        ok('Hybrid Soccer: the same rating adds none', hyb is not None and not grew(hyb), hyb)
-        ok('Hybrid Soccer: the coach note says why', 'Hybrid Soccer: sets don’t go up automatically' in toast, toast[:240])
+        ok('Hybrid Athlete: the same rating adds none', hyb is not None and not grew(hyb), hyb)
+        ok('Hybrid Athlete: the coach note says why', 'Hybrid Athlete: sets don’t go up automatically' in toast, toast[:240])
         ok('no page errors', not errs, errs[:3])
         await br.close()
     srv.terminate()

@@ -511,17 +511,17 @@ export const GOALS = {
     reps: { compound: [3, 6], isolation: [6, 12] }, rirFloor: { compound: 1, isolation: 1 } },
   athletic: { name: 'Athleticism (experimental)', short: 'Athletic*', experimental: true, blurb: 'Power & speed. Explosive main lifts 3–5 reps far from failure, accessories 8–12, least volume. Experimental: the app can’t measure speed or jump height, so it can’t tell whether power is improving — lift each rep as fast as you can with good form, and pair it with your sport’s own training.', volume: 0.6,
     reps: { compound: [3, 5], isolation: [8, 12] }, rirFixed: { compound: 3 }, rirFloor: { isolation: 2 } },
-  // v1.22.0 — Hybrid Soccer: lifting kept for muscle while soccer conditioning (aerobic → walk-jog → accelerations → jumps,
+  // v1.22.0 — Hybrid Athlete: lifting kept for muscle while sport conditioning (aerobic → walk-jog → accelerations → jumps,
   // after clearance) is added. Legs/core ~55 % of the hypertrophy sets, upper body ~80 %; each exercise keeps its own
   // rep range (loads stay heavy, which is what keeps muscle); legs/core stay 3 reps short every hard week, upper body ≥2;
   // feedback can hold or trim sets but never adds them. Doc §1.11.
-  hybrid: { name: 'Hybrid Soccer', short: 'Hybrid', blurb: 'Keep your muscle while you train for soccer. Fewer leg sets (≈55%), most upper-body sets (≈80%), legs 3 reps short and upper body 2, sets never rise automatically, and a conditioning block on every workout (impact work only after you confirm clearance).', volume: 0.8, lowerVolume: 0.55,
+  hybrid: { name: 'Hybrid Athlete', short: 'Hybrid', blurb: 'Build and keep muscle while you train for a sport — lifting for size plus conditioning for speed, jumping and fitness. Fewer leg sets (≈55%), most upper-body sets (≈80%), legs 3 reps short and upper body 2, sets never rise automatically, and a conditioning block on every workout (impact work only after you confirm clearance).', volume: 0.8, lowerVolume: 0.55,
     rirLeg: 3, rirFloor: { compound: 2, isolation: 2 }, noSetIncrease: true, conditioning: true },
 };
 export const goalOf = g => (GOALS[g] ? g : 'hypertrophy');
-// Legs and core: what Hybrid Soccer treats as "lower body" (they share the load with running and jumping).
+// Legs and core: what Hybrid Athlete treats as "lower body" (they share the load with running and jumping).
 export const LEG_CORE = ['Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs'];
-/** The set change feedback asked for, as the meso's goal allows it. Hybrid Soccer: hold or trim, never add. */
+/** The set change feedback asked for, as the meso's goal allows it. Hybrid Athlete: hold or trim, never add. */
 export function goalSetDelta(goal, delta) {
   const G = GOALS[goalOf(goal)];
   return G.noSetIncrease && delta > 0 ? { delta: 0, capped: true, why: `${G.name}: sets don’t go up automatically — held` } : { delta, capped: false, why: null };

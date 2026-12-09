@@ -122,23 +122,23 @@ Why:
 - Power improves with moderate loads lifted explosively and with low-to-moderate volume (≤24 reps × sets) (ACSM 2026). Plyometrics help jump, sprint and change of direction (Oliver 2024; Zheng 2025).
 - Narrower rep ranges make double progression add load sooner. That is what strength and power training need.
 
-### 1.11 Hybrid Soccer mode (v1.22.0)
+### 1.11 Hybrid Athlete mode (v1.22.0; named Hybrid Soccer until 1.22.1)
 
-**Hybrid Soccer is a training goal (mode), like Strength or Athleticism** (`mesocycles.goal = 'hybrid'`). The goal is what drives the feedback and progression you see, in two ways to get one:
+**Hybrid Athlete is a training goal (mode), like Strength or Athleticism** — for lifting to build and keep muscle alongside any sport or athletic training (it started as the owner's soccer plan, hence the soccer-style warm-up and sprint progression) (`mesocycles.goal = 'hybrid'`). The goal is what drives the feedback and progression you see, in two ways to get one:
 - **Build a meso by hand** and pick *Hybrid* in step 1. Starting weekly sets: legs and core ×0.55, upper body ×0.8 of the hypertrophy targets. Each exercise keeps its own rep range (heavy loads are what hold muscle). Legs/core stay **3 reps short** every hard week; upper body never below **2**.
-- **Make a Hybrid Soccer version…** of an existing meso (below): a copy that switches to this goal from the first unstarted week.
+- **Make a Hybrid Athlete version…** of an existing meso (below): a copy that switches to this goal from the first unstarted week.
 
 What the goal changes in the engine (`logic.js` `GOALS.hybrid`, `targetRir(…, muscle)`, `goalSetDelta`) — and nothing else:
-| Driver | Hypertrophy | Hybrid Soccer |
+| Driver | Hypertrophy | Hybrid Athlete |
 |---|---|---|
 | Starting weekly sets | as §2.1 | legs/core ×0.55, upper ×0.8 |
 | RIR in hard weeks | 3 → 0 ramp | legs/core **3**; upper body the ramp with a floor of **2** |
-| Your recovery/performance ratings → next week's sets | can add, hold or cut (§5) | **hold or cut only** — when the ratings would add a set, the note says "Hybrid Soccer: sets don't go up automatically — held" |
+| Your recovery/performance ratings → next week's sets | can add, hold or cut (§5) | **hold or cut only** — when the ratings would add a set, the note says "Hybrid Athlete: sets don't go up automatically — held" |
 | Weight progression | §4 | unchanged (§4) |
 | Light week | §1.8 | §1.8, RIR never below 2, and conditioning cut too |
 | Conditioning card | — | on every workout (phases below) |
 
-Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only runs for a Hybrid Soccer meso; every other meso is unchanged. `variant = 'hybrid_soccer'` only records that a meso was made by forking another one (lineage).
+Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only runs for a Hybrid Athlete meso; every other meso is unchanged. `variant = 'hybrid_soccer'` only records that a meso was made by forking another one (lineage).
 
 **What is copied exactly.** Same days, same exercises (same exercise IDs), same order on each day, same week the meso is on. Every finished workout, every logged set, the workout in progress (finished and entered-but-unfinished sets), and every exercise and muscle rating up to the moment of the fork (the *cutoff*, shown in the preview). Copies keep a `copied_from` link to the original row.
 
@@ -149,7 +149,7 @@ Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only ru
 | | Rule | Why |
 |---|---|---|
 | Sets, lower body (Quads, Hamstrings, Glutes, Calves, and Abs/core) | **≈55%** of the original's sets per muscle per week | Running, sprinting and jumping load the legs; lifting volume makes room for them (product rule from the implementation brief: 50–60%) |
-| Sets, upper body | **≈80%** of the original's (brief: 75–80%) | Upper body isn't loaded by soccer conditioning |
+| Sets, upper body | **≈80%** of the original's (brief: 75–80%) | Upper body isn't loaded much by running and jumping |
 | Every exercise occurrence | **at least 1 set**, never more than the original | No exercise is dropped, nothing goes up |
 | How sets are split inside a muscle | largest remainder, by each exercise's original share | Keeps the original's emphasis |
 | RIR, lower body | **3** every hard week (never below 2) | Leaves legs fresh for conditioning |
@@ -172,7 +172,7 @@ Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only ru
 | 5–6 | 40 / 120 | 15 min | 5–6 × 20 m at 70–80% | + low box jump with step-down 2×5 (or lateral bounds) |
 | 7–8 | 45 / 135 | 15 min | 4–6 × 20–30 m at 80–90% + easy direction changes | as above |
 
-Walk-jog, accelerations and jumps all wait for clearance (below); until then those slots are easy walks. Every leg day starts with a FIFA 11+-style soccer warm-up. Logged per item: minutes, distance, reps, % effort, jump contacts, session RPE (0–10), poor sleep, and how you felt the next day (fine / a bit sore / worse).
+Walk-jog, accelerations and jumps all wait for clearance (below); until then those slots are easy walks. Every leg day starts with a FIFA 11+-style sport warm-up. Logged per item: minutes, distance, reps, % effort, jump contacts, session RPE (0–10), poor sleep, and how you felt the next day (fine / a bit sore / worse).
 
 **Safety gates (always on):**
 - **Clearance.** Walk-jog, accelerations and jumps stay off until the owner ticks "cleared for impact" on the hybrid meso (with a confirm). The app never grants clearance; it only follows what it's told.
@@ -432,11 +432,13 @@ These show as "+N" next to the direct count. Targets, colours and every other nu
 | | Exercise joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | Whether **this exercise** hurt a joint |
 | Right after the last set for a muscle in a session (after its last exercise's rating) | Pump | 0 None · 1 Mild · 2 Good · 3 Huge | Lowest weight. Only a tiebreaker. |
 | | Workload (load rating) | 0 Easy · 1 Pretty good · 2 Pushed my limit · 3 Too much | How hard the volume felt overall — v1.21.20: starts on the hardest exercise answer; change it if the sets together felt harder |
-| | Joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | A safety signal, which overrides everything else — **v1.21.20: not asked; it's the worst exercise joint pain for that muscle today** (raised if an exercise is re-rated with more pain; never lowered) |
+| | Joint pain | 0 None · 1 Low · 2 Moderate · 3 A lot | A safety signal, which overrides everything else — **v1.21.20: not asked; it's the worst exercise joint pain for that muscle today** (v1.22.1: it follows the exercises in **both** directions — re-rating an exercise up or down, or skipping one, recomputes it) |
 | At the start of your next session that trains that muscle | Recovery / soreness | 0 Never got sore · 1 Healed a while ago · 2 Healed just in time · 3 Still sore | Whether recovery kept up with the volume |
 | Calculated automatically | Performance trend | Up / Same / Down vs. last week | What you actually lifted |
 
 **No answering the same thing twice (v1.21.20).** The muscle's joint pain was the same question as its exercises' joint pain, so it's filled in as the worst of them — the safe choice for set decisions. The muscle's workload is *not* filled in: two exercises that each felt "Pretty good" can add up to "Pushed my limit", and recording "Pretty good" there would make adding sets likelier than it should be. It starts on the hardest exercise answer, so you only tap when the total felt harder. Cardio, and databases without exercise ratings, still ask all three.
+
+**Current, not a record (v1.22.1, independent audit 2026-12-08 F01).** The muscle's joint pain is the *current* worst of today's rated, non-skipped exercises for that muscle — exactly what the screen says. If you correct a mistaken "A lot" to "None", the muscle drops too; re-rating another exercise higher raises it; skipping a rated exercise takes it out (Undo puts it back). Until 1.22.1 it could only go up, so a corrected mistake kept a high joint pain that could cut next week's sets or hold a lift for no reason. A muscle with no exercise ratings at all keeps the value you entered. The correction changes only that one value (a targeted update of that day's row for that muscle): pump, workload, soreness, performance and whether next week's sets were already adjusted stay as they were. If next week's sets were already adjusted from the old value (that happens at your next session for the muscle), they aren't recalculated — the corrected value is what later decisions use.
 
 **Two levels, two jobs (v1.10).** The exercise rating is about one lift — "the pec dec was easy, the incline press beat me up" — and sets **how fast that lift's weight or reps move** (§4.3). The muscle rating is about the muscle as a whole that day, across all its exercises, and drives **how many sets** the muscle gets next week (§5) while also **capping** how fast any of its lifts can progress. Example: Chest day with incline press, machine press and pec dec → three exercise ratings (one after each), then one Chest rating after the pec dec.
 

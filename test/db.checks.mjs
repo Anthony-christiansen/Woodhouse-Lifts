@@ -549,5 +549,34 @@ export async function runChecks(db) {
     }
 
   }
+
+  // ---- v1.22.1 (audit 2026-12-08 F03): changing only a muscle's joint pain leaves every other column exactly as it was
+  {
+    const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week) values ('F03', 2, 1) returning id`))[0].id;
+    const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label) values ($1, 1, 1, 'D') returning id`, [m]))[0].id;
+    await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, pump, workload, joint_pain, soreness, performance, adjusted)
+                     values ($1, 'Back', 2, 3, 3, 1, -1, true)`, [d]);
+    const row = async () => (await as(db, A, `select to_jsonb(f) - 'joint_pain' j, joint_pain from public.muscle_feedback f where workout_day_id = $1 and muscle_group = 'Back'`, [d]))[0];
+    const before = await row();
+    // what the app sends now (net.js opQuery): UPDATE … SET joint_pain WHERE workout_day_id AND muscle_group, returning id
+    const upd = await as(db, A, `update public.muscle_feedback set joint_pain = 0 where workout_day_id = $1 and muscle_group = 'Back' returning id`, [d]);
+    const after = await row();
+    assert.equal(upd.length, 1, 'F03: one row updated');
+    assert.equal(after.joint_pain, 0, 'F03: joint pain lowered');
+    assert.deepEqual(after.j, before.j, 'F03: pump, workload, soreness, performance, adjusted, ids, times all unchanged');
+    // the old path (PostgREST upsert with merge-duplicates = INSERT … ON CONFLICT DO UPDATE SET only the sent columns) also kept them …
+    await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, joint_pain) values ($1, 'Back', 2)
+                     on conflict (workout_day_id, muscle_group) do update set joint_pain = excluded.joint_pain`, [d]);
+    assert.deepEqual((await row()).j, before.j, 'F03: merge upsert of one column keeps the others (PostgreSQL semantics)');
+    // … but when the row is gone it INSERTS a half-rated muscle row; the targeted update instead matches nothing (kept aside by the app)
+    await as(db, A, `delete from public.muscle_feedback where workout_day_id = $1 and muscle_group = 'Back'`, [d]);
+    assert.equal((await as(db, A, `update public.muscle_feedback set joint_pain = 1 where workout_day_id = $1 and muscle_group = 'Back' returning id`, [d])).length, 0, 'F03: update of a missing row writes nothing');
+    assert.equal((await as(db, A, `select count(*)::int n from public.muscle_feedback where workout_day_id = $1`, [d]))[0].n, 0, 'F03: no half row created');
+    // another account can't change it
+    await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, pump, workload, joint_pain) values ($1, 'Back', 1, 1, 3)`, [d]);
+    assert.equal((await as(db, B, `update public.muscle_feedback set joint_pain = 0 where workout_day_id = $1 and muscle_group = 'Back' returning id`, [d])).length, 0, "F03: B can't change A's rating");
+    await as(db, A, 'delete from public.mesocycles where id = $1', [m]);
+    console.log('F03 MUSCLE JOINT-PAIN UPDATE: one column changed, everything else byte-identical, no half rows, owner only');
+  }
   console.log('ALL DB TESTS PASSED');
 }

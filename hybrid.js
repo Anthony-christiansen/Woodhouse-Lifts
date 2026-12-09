@@ -1,7 +1,7 @@
-// Woodhouse Lifts — Hybrid Soccer rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
-// Used ONLY for a meso whose goal is 'hybrid' (Hybrid Soccer mode — picked when building a meso, or set by a fork).
+// Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
+// Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=84';
+import { LOWER, deloadSets } from './logic.js?v=85';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
@@ -120,7 +120,7 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
     if (p >= 7 && !noIntense && slot === 'upper') items.at(-1).detail += ' Optional once a week: swap it for easy bike intervals.';
     return items;
   }
-  items.push({ kind: 'warmup', title: 'Soccer warm-up · 8–10 min', detail: 'Jog-in-place or easy bike, leg swings, hip openers, glute bridges, side planks, slow lunges (FIFA 11+-style). Before lifting.' });
+  items.push({ kind: 'warmup', title: 'Sport warm-up · 8–10 min', detail: 'Jog-in-place or easy bike, leg swings, hip openers, glute bridges, side planks, slow lunges (FIFA 11+-style). Before lifting.' });
   if (slot === 'lower1') {
     if (noImpact) items.push({ kind: 'aerobic', title: `Easy walk · ${p >= 3 ? 15 : 10} min`, detail: worse ? 'Walking only today — your symptoms were worse after the last impact session.' : 'Pain-free walking. Walk-jog starts once you’ve confirmed clearance (hybrid settings).', minutes: p >= 3 ? 15 : 10 });
     else if (deload || poorSleep) items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: deload ? 'Light week: no running intensity.' : 'Poor sleep: keep it easy today.', minutes: 10 });
