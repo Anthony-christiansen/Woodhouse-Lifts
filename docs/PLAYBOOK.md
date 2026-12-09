@@ -67,7 +67,7 @@ How every change gets to the live app, how we check it, and how we undo it. Foll
 11. Mark the release: `git push origin <merge sha>:refs/heads/release/vX.Y.Z`.
 
 **After deploying (about 1–2 minutes for Pages)**
-12. Smoke test on the live site (§5). If it fails → §6.
+12. Smoke test on the live site (§5). If it fails → §6. For releases that touch the workout screen, sheets, keyboard, scrolling or ratings, also run `docs/DEVICE-SMOKE.md` on a real iPhone and Android phone (audit 2026-12-08 F05) and record which checks were real-device vs. only simulated in Chromium.
 13. Drive (private handoff only, owner-only sharing): copy the current docs into **Archive — earlier versions** with the version in the title, then update the current docs. The app never links to Drive; its "How it works" page is served from `docs/training-logic.md` in this repo, so rule changes go live with the release.
 14. Post the result (version live, smoke test passed, snapshot time if any) on the PR and to the owner.
 

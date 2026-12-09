@@ -76,7 +76,7 @@ function builder(table) {
       if (payload && window.__REFUSE && window.__REFUSE(table, payload)) { const rms = window.__REFUSE_MS || 0;   // test hook: __REFUSE_MS = how long the refusal takes (default: at once)
         return new Promise(r => setTimeout(r, rms)).then(() => ({ data: null, error: { code: '23514', message: 'new row violates check constraint "sets_reps_check"' } })).then(res, rej); }   // test hook: server refuses (permanent)
       if (del) { if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
-        (window.__deletes = window.__deletes || []).push([table, eqs]); (window.__ops = window.__ops || []).push(['delete', table, eqs]); return Promise.resolve({ data: null, error: null }).then(res, rej); }   // __ops: what reached the 'server', in order
+        (window.__deletes = window.__deletes || []).push([table, eqs]); (window.__ops = window.__ops || []).push(['delete', table, eqs]); return Promise.resolve({ data: window.__DEL_ROWS ? window.__DEL_ROWS(table, eqs) : null, error: null }).then(res, rej); }   // test hook: __DEL_ROWS = the rows a delete … select() returns   // __ops: what reached the 'server', in order
       if (table === 'app_feedback' && window.__NO_FEEDBACK) return Promise.resolve({ data: null, error: { message: 'relation "public.app_feedback" does not exist' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOVER && payload.app_version !== undefined)   // test hook: database without sets.app_version yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "app_version" of relation "sets" does not exist' } }).then(res, rej);

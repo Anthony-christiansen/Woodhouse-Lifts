@@ -700,6 +700,8 @@ Tap **⇄** on an exercise in a workout → pick another exercise for the same m
 
 Logged sets of the old exercise on today's workout are removed (you're told first). The new exercise starts fresh: the first time you pick the weight, then it progresses normally.
 
+**Safeguards (v1.22.2, independent audit 2026-12-08 F04).** Replace is still several separate requests, so: (1) sets of that exercise still waiting on your phone are sent first, and if they can't be, nothing is changed; (2) with logged sets you confirm a message that says how many sets (and the rating) will be removed; (3) with no signal it stops before removing anything; (4) the removed sets and rating are kept and **put back with the same ids** if the switch then fails, so you never end up with neither; (5) if only the later weeks fail, today stays replaced and the message says the later weeks still have the old exercise. Making it one all-or-nothing database call is proposed (needs an approved migration).
+
 ### 5.3a-2 Adding or removing an exercise mid-meso (v1.15.0)
 
 **+ Add an exercise** (above Finish) → pick a muscle, an exercise and 1–5 sets → choose **Just today** or **Today and every later week (this day)**. The same filters as Replace apply (excluded, equipment, injury areas), and exercises already in today's workout aren't offered.

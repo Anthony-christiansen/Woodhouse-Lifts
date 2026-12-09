@@ -1,14 +1,14 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=85';
-import { ic } from '../icons.js?v=85';
-import { esc, today, dayName } from '../format.js?v=85';
-import { toast, openSheet, closeSheet } from '../ui.js?v=85';
-import { profile, builder, setBuilder } from '../state.js?v=85';
-import { sb } from '../net.js?v=85';
-import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=85';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=85';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=85';
-import { isHybrid } from '../hybrid.js?v=85';
+import * as L from '../logic.js?v=86';
+import { ic } from '../icons.js?v=86';
+import { esc, today, dayName } from '../format.js?v=86';
+import { toast, openSheet, closeSheet } from '../ui.js?v=86';
+import { profile, builder, setBuilder } from '../state.js?v=86';
+import { sb } from '../net.js?v=86';
+import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=86';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=86';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=86';
+import { isHybrid } from '../hybrid.js?v=86';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {

@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=85';
-import { ic } from '../icons.js?v=85';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=85';
-import { toast, openSheet, closeSheet } from '../ui.js?v=85';
-import { conditioningCard } from '../screens/hybrid.js?v=85';
-import { isHybrid } from '../hybrid.js?v=85';
-import { profile, setBuilder } from '../state.js?v=85';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=85';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=85';
+import * as L from '../logic.js?v=86';
+import { ic } from '../icons.js?v=86';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=86';
+import { toast, openSheet, closeSheet } from '../ui.js?v=86';
+import { conditioningCard } from '../screens/hybrid.js?v=86';
+import { isHybrid } from '../hybrid.js?v=86';
+import { profile, setBuilder } from '../state.js?v=86';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=86';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=86';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -918,16 +918,40 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         };
         panel.querySelectorAll('[data-scope]').forEach(x => x.onclick = async () => {
           if (!pick) return;
-          if (logged) check(await sb.from('sets').delete().eq('workout_exercise_id', we.id));
-          if (exFbOn && exFb[we.id]) await sb.from('exercise_feedback').delete().eq('workout_exercise_id', we.id);
+          // v1.22.2 (independent audit 2026-12-08, F04): Replace is several separate requests (remove today's logged sets and
+          // rating, then switch the exercise). Until it is one database transaction (proposed, needs an approved migration):
+          //  1. sets of this exercise still waiting on the phone are sent first — if they can't be, nothing happens
+          //     (they were deleted from the phone's queue before, so a failure later could lose them);
+          //  2. removing logged sets needs an explicit OK that names how many;
+          //  3. no signal → stop before anything is removed;
+          //  4. the removed sets and rating are kept in memory and put back if a later step fails, so a half-done Replace
+          //     can't leave you with neither the old sets nor the new exercise.
+          const mine = () => Object.keys(qLoad()).filter(k => k.startsWith(we.id + ':'));
+          if (mine().length) { await flushQueue(); if (mine().length) return toast('Some of this exercise’s sets are still waiting to sync. Replace it once they’ve synced — nothing was changed.', true); }
+          if (logged && !confirm(`Replace ${we.exercises.name} with ${pick.name}?\n\nThis removes the ${logged} set${logged > 1 ? 's' : ''} you logged for it today${exFb[we.id] ? ' and its rating' : ''}.`)) return;
+          if (navigator.onLine === false) return toast('No signal — Replace needs a connection. Nothing was changed.', true);
+          panel.querySelectorAll('[data-scope]').forEach(y => y.disabled = true);
+          const fail = (error, undone) => { panel.querySelectorAll('[data-scope]').forEach(y => y.disabled = false);
+            toast(`${isNetErr(error) ? 'Lost the connection' : `Couldn’t replace it (${error.message})`} — ${undone ? 'nothing was changed' : 'your logged sets were put back'}. Try again.`, true, 6000); };
+          let gone = [], goneFb = null;
+          if (logged) { const r = await sb.from('sets').delete().eq('workout_exercise_id', we.id).select('*'); if (r.error) return fail(r.error, true); gone = r.data || []; }
+          if (exFbOn && exFb[we.id]) { const r = await sb.from('exercise_feedback').delete().eq('workout_exercise_id', we.id).select('*'); if (!r.error) goneFb = (r.data || [])[0] || null; }
+          const up = await sb.from('workout_exercises').update({ exercise_id: pick.id, flag: null }).eq('id', we.id).select('id');
+          if (up.error || !up.data || (Array.isArray(up.data) && !up.data.length)) {   // put back what was removed (same ids, same values); no row back = it no longer exists
+            if (gone.length) await sb.from('sets').upsert(gone.map(r => ({ ...r, based_on: r.id })), { onConflict: 'id' });   // based_on = id: "put the deleted row itself back" passes the delete guard
+            if (goneFb) await sb.from('exercise_feedback').upsert(goneFb, { onConflict: 'workout_exercise_id' });
+            return fail(up.error || { message: 'that exercise no longer exists' }, !gone.length && !goneFb);
+          }
           const q = qLoad(); Object.keys(q).filter(k => k.startsWith(we.id + ':')).forEach(k => delete q[k]); qStore(q); syncBadge();
-          check(await sb.from('workout_exercises').update({ exercise_id: pick.id, flag: null }).eq('id', we.id));
           let n = 0;
           if (x.dataset.scope === 'future') {
-            const later = check(await sb.from('workout_exercises').select('id, workout_days!inner(id, week, day_index, mesocycle_id, completed_at)')
-              .eq('exercise_id', we.exercise_id).eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).gt('workout_days.week', day.week));
+            const lr = await sb.from('workout_exercises').select('id, workout_days!inner(id, week, day_index, mesocycle_id, completed_at)')
+              .eq('exercise_id', we.exercise_id).eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).gt('workout_days.week', day.week);
+            const later = lr.data || [];
+            if (lr.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be read (${isNetErr(lr.error) ? 'no signal' : lr.error.message}) — they still have ${we.exercises.name}.`, true, 7000); return renderWorkout(dayId); }
             const ids = later.filter(w => !w.workout_days.completed_at).map(w => w.id);
-            if (ids.length) check(await sb.from('workout_exercises').update({ exercise_id: pick.id }).in('id', ids));
+            const r = ids.length ? await sb.from('workout_exercises').update({ exercise_id: pick.id }).in('id', ids) : { error: null };
+            if (r.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be changed (${isNetErr(r.error) ? 'no signal' : r.error.message}) — they still have ${we.exercises.name}; replace them there.`, true, 7000); return renderWorkout(dayId); }
             n = ids.length;
           }
           closeSheet(); toast(`${we.exercises.name} → ${pick.name}${x.dataset.scope === 'future' ? ` today + ${n} later week${n === 1 ? '' : 's'}` : ' for today'}`, false, 3500);
