@@ -122,6 +122,53 @@ Why:
 - Power improves with moderate loads lifted explosively and with low-to-moderate volume (≤24 reps × sets) (ACSM 2026). Plyometrics help jump, sprint and change of direction (Oliver 2024; Zheng 2025).
 - Narrower rep ranges make double progression add load sooner. That is what strength and power training need.
 
+### 1.11 Hybrid Soccer version of a meso (v1.22.0)
+
+A **variant**, not a new engine. "Make a Hybrid Soccer version…" on a meso page copies that meso and changes only what hasn't been done yet. Everything here lives in `hybrid.js` and only runs for a meso with `variant = 'hybrid_soccer'`; every other meso (and the bodybuilding engine itself) is unchanged.
+
+**What is copied exactly.** Same days, same exercises (same exercise IDs), same order on each day, same week the meso is on. Every finished workout, every logged set, the workout in progress (finished and entered-but-unfinished sets), and every exercise and muscle rating up to the moment of the fork (the *cutoff*, shown in the preview). Copies keep a `copied_from` link to the original row.
+
+**Counted once.** History-wide numbers (Home stats, records/PRs, strength trends, library history, cardio totals) skip rows with `copied_from` set, so a workout done before the fork counts once whichever version you're on. Inside the hybrid meso the copies are used normally (progression, ratings, weekly volume), so it picks up exactly where the original was.
+
+**What changes — only unstarted lift prescriptions, from the first week with an unstarted day:**
+
+| | Rule | Why |
+|---|---|---|
+| Sets, lower body (Quads, Hamstrings, Glutes, Calves, and Abs/core) | **≈55%** of the original's sets per muscle per week | Running, sprinting and jumping load the legs; lifting volume makes room for them (product rule from the implementation brief: 50–60%) |
+| Sets, upper body | **≈80%** of the original's (brief: 75–80%) | Upper body isn't loaded by soccer conditioning |
+| Every exercise occurrence | **at least 1 set**, never more than the original | No exercise is dropped, nothing goes up |
+| How sets are split inside a muscle | largest remainder, by each exercise's original share | Keeps the original's emphasis |
+| RIR, lower body | **3** every hard week (never below 2) | Leaves legs fresh for conditioning |
+| RIR, upper body | **3** in the first hybrid week, then **2** | Brief: 2–3 |
+| Light (deload) week | the original's deload rule applied to the hybrid's previous week; RIR never below 2 | Conditioning is cut in the same week (below) |
+| Automatic set increases | **off** — feedback can hold or cut sets, never add | Brief: no forced increases; hold volume for at least the first 2 weeks |
+
+*Guide mode.* The preview can instead fit the brief's starting ranges (effective weekly sets; a secondary muscle counts 0.5): chest and back 8–10, side delts 6–8, rear delts 4–6, biceps and triceps 4–6, each leg muscle 4–6, core 4–6 — still never above the original and never below 1 set per exercise. The per-muscle table in the preview marks with ⚠ any muscle that can't land in its range, and why that happens: **"at least 1 set per exercise" wins** (e.g. ten core exercises in a week can't be cut below 10 sets), and **"never above the original" wins** (a muscle that started below the range stays below it).
+
+**Conditioning** has its own phase counter: phase = weeks since the hybrid started + 1 (+ an offset the owner can set). Upper days get easy aerobic; the first leg day of the week gets walk-jog and (from phase 3) accelerations; the second leg day gets landing and jumps.
+
+| Phase | Easy aerobic (per upper day / week) | Walk-jog | Accelerations | Jumps |
+|---|---|---|---|---|
+| 1–2 | 25 min / 75 min | 12 min | none | pogo 2×10, snap-down 2×5 |
+| 3–4 | 30 / 90 | 15 min | 4–6 × 15 m at 60–70% | as above |
+| 5–6 | 40 / 120 | 15 min | 5–6 × 20 m at 70–80% | + low box jump with step-down 2×5 (or lateral bounds) |
+| 7–8 | 45 / 135 | 15 min | 4–6 × 20–30 m at 80–90% + easy direction changes | as above |
+
+Walk-jog, accelerations and jumps all wait for clearance (below); until then those slots are easy walks. Every leg day starts with a FIFA 11+-style soccer warm-up. Logged per item: minutes, distance, reps, % effort, jump contacts, session RPE (0–10), poor sleep, and how you felt the next day (fine / a bit sore / worse).
+
+**Safety gates (always on):**
+- **Clearance.** Walk-jog, accelerations and jumps stay off until the owner ticks "cleared for impact" on the hybrid meso (with a confirm). The app never grants clearance; it only follows what it's told.
+- **Worse the next day** (back, leg symptoms) after an impact session → impact is paused for 3 days: walking only, with the stop rules shown.
+- **Poor sleep** (manual toggle, 2+ nights) → no accelerations or jumps that day.
+- **Light week** → aerobic ×0.7, no running intensity, jumps 1×10 / 1×5.
+- **Stop rules** shown on the card: back pain, pain or tingling down a leg, new weakness, a changed walk, or symptoms worse the next day → stop impact work and get checked. New numbness in the groin/saddle area or new bladder or bowel problems → emergency care.
+
+**Evidence vs product rules.** Concurrent training doesn't blunt whole-muscle hypertrophy and running interferes a little more than cycling (§1.9); plyometrics improve jump, sprint and change of direction (§1.10). The exact percentages, guide ranges, phase lengths and gates above are **product rules from the owner's implementation brief**, chosen to be conservative, not research-derived thresholds.
+
+**Switching.** Forking pauses the original (`status = 'paused'`) and makes the hybrid the current meso. "Switch to this program" on either one pauses the other; nothing is copied or lost, and each keeps its own position.
+
+**Not in this version.** The app has no sleep or HRV data (poor sleep is a manual toggle; HRV is context only). Cardio rows already in the original (e.g. a sprint row) are copied unchanged — the conditioning card is the guide, so skip a sprint row in phases 1–2. A "strength dropping 20–30% → offer to cut more" check isn't built yet; ordinary performance and recovery feedback still holds or cuts sets.
+
 ---
 
 ## 2. Mesocycle templates

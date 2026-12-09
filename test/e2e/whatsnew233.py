@@ -35,7 +35,7 @@ async def main():
         ok('existing account: card pops up on Home', shown)
         t=await pg.locator(card).inner_text() if shown else ''
         ok(f'card is about {APPV}', APPV in t, t[:200])
-        vs=re.findall(r'1\.21\.\d+', t)
+        vs=re.findall(r'1\.2\d\.\d+', t)
         ok('recent versions, newest first', len(vs)>=2 and vs==sorted(vs, key=lambda v: [int(x) for x in v.split('.')], reverse=True), vs)
         ok('plain words: mentions Skip and the new-meso fix', 'Skip' in t and 'New meso' in t, t[:400])
         ok('no developer jargon (test names, file names)', not re.search(r'\.js|\.py|PR #|e2e|PGlite', t), t)
@@ -58,7 +58,7 @@ async def main():
         ok('closing it any other way also counts as seen', await pg.locator(card).count()==0)
         await ctx.close()
         # 3. last seen the previous version → only the new one
-        prev='.'.join(APPV.split('.')[:2]+[str(int(APPV.split('.')[2])-1)])
+        prev=re.findall(r"v: '([\d.]+)'", open(ROOT+'/whatsnew.js').read())[1]   # the release before this one (works across 1.21.x → 1.22.0)
         ctx,pg=await ctxp(br, seen=prev, errs=errs); await pg.goto(B+'#/'); await pg.wait_for_timeout(1500)
         t=await pg.locator(card).inner_text() if await pg.locator(card).count() else ''
         ok(f'last seen {prev}: only {APPV}', APPV in t and prev not in t, t[:200])

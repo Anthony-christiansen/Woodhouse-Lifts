@@ -567,3 +567,13 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .whatsnew ul { margin: 6px 0 0; padding-left: 18px; }
 .whatsnew li { margin: 4px 0; line-height: 1.4; }
 .linklike { background: none; border: 0; padding: 0 6px; min-height: 40px; display: inline-flex; align-items: center; vertical-align: middle; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+/* v1.22.0: Hybrid Soccer — fork preview table and conditioning card */
+.hyb-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.hyb-table th, .hyb-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.hyb-table th { font-weight: 600; color: var(--muted); }
+.hyb-item { border-top: 1px solid var(--border); padding: 10px 0 6px; }
+.hyb-item:first-of-type { border-top: 0; }
+.hyb-item.done b { color: var(--accent-text); }
+.hyb-fields { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.hyb-fields input { flex: 1 1 88px; min-width: 0; min-height: 44px; }
+.hyb-fields button { min-height: 44px; }

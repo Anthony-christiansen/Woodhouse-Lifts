@@ -1,12 +1,14 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=83';
-import { ic } from '../icons.js?v=83';
-import { esc, today, dayName } from '../format.js?v=83';
-import { toast, openSheet, closeSheet } from '../ui.js?v=83';
-import { profile, builder, setBuilder } from '../state.js?v=83';
-import { sb } from '../net.js?v=83';
-import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=83';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=83';
+import * as L from '../logic.js?v=84';
+import { ic } from '../icons.js?v=84';
+import { esc, today, dayName } from '../format.js?v=84';
+import { toast, openSheet, closeSheet } from '../ui.js?v=84';
+import { profile, builder, setBuilder } from '../state.js?v=84';
+import { sb } from '../net.js?v=84';
+import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=84';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=84';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=84';
+import { isHybrid } from '../hybrid.js?v=84';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -19,6 +21,7 @@ export async function renderMesos() {
   app.innerHTML = `<div class="muted small mb10">A mesocycle is a training block of 4–8 weeks: effort builds week by week, then a light week lets you recover.</div>
     <div class="grid2"><button class="primary" data-go="#/new">+ New mesocycle</button><button data-go="#/templates">From a template</button></div>
     ${by(['active', 'planned']).length ? '<h2>Current</h2>' + by(['active', 'planned']).map(item).join('') : ''}
+    ${by(['paused']).length ? '<h2>Paused</h2><div class="muted tiny mb6">Kept exactly where you left them — open one to switch to it.</div>' + by(['paused']).map(item).join('') : ''}
     <h2>Past</h2>${by(['completed', 'abandoned']).map(item).join('') || '<p class="muted">None yet.</p>'}`;
   $$('[data-meso]').forEach(b => b.onclick = () => go('#/meso/' + b.dataset.meso));
   $$('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go === '#/new') setBuilder(null); go(b.dataset.go); });
@@ -341,17 +344,18 @@ export async function renderBuilder() {
 export async function renderMeso(id) {
   const meso = check(await sb.from('mesocycles').select('*').eq('id', id).single());
   setHeader(meso.name, '#/mesos', 'mesos');
-  const [days, warnings, late] = await Promise.all([mesoDays(id), slipFor(meso), lateSets(meso)]);
+  const [days, warnings, late, hyb] = await Promise.all([mesoDays(id), slipFor(meso), lateSets(meso), mesoBits(meso)]);
   const next = openDays(days)[0];
   const weeks = [...new Set(days.map(d => d.week))];
   app.innerHTML = `
     <div class="card"><div class="row"><div class="grow muted small">${meso.source === 'rp_import' ? 'Imported from RP · ' : ''}${L.GOALS[L.goalOf(meso.goal)].name} · ${esc(L.TEMPLATES[meso.focus]?.name || '')} · ${meso.weeks} weeks · ${meso.days_per_week} days/week</div>
       <span class="pill ${meso.status === 'active' ? 'on' : ''}">${esc(meso.status)}</span></div></div>
+    ${hyb.html}
     ${lateCard(meso, late)}
     ${warnings.length ? `<div class="card warn"><b>Things to check</b><div class="muted tiny">Everything worth a look on this meso, in one place.</div>${warnList(warnings)}</div>` : ''}
     <div class="weeks-scroll"><div class="weeks" style="--days:${meso.days_per_week}">
-      ${weeks.map(w => { const r = L.targetRir(w, meso.weeks, meso.goal, 'compound'); return `<div class="week">
-        <div class="muted small">Wk ${w}<br><span class="${r.deload ? 'pill warn' : 'tiny'}">${r.deload ? 'light' : effortShort(r.rir)}</span></div>
+      ${weeks.map(w => { const r = L.targetRir(w, meso.weeks, meso.goal, 'compound'), hw = isHybrid(meso) && w >= (meso.hybrid?.start_week ?? 1) && !r.deload; return `<div class="week">
+        <div class="muted small">Wk ${w}<br><span class="${r.deload ? 'pill warn' : 'tiny'}">${r.deload ? 'light' : hw ? 'hybrid · 2–3 short' : effortShort(r.rir)}</span></div>
         ${days.filter(d => d.week === w).map(d => `<button class="day ${d.completed_at ? 'done' : ''} ${d.skipped_at ? 'skipped' : ''} ${d.started_at && !d.completed_at && !d.skipped_at ? 'live' : ''} ${next && d.id === next.id ? 'next' : ''}" data-day="${d.id}">${esc(dayName(d))}</button>`).join('')}
       </div>`; }).join('')}
     </div></div><div class="spacer"></div>
@@ -362,6 +366,8 @@ export async function renderMeso(id) {
     <div class="spacer"></div>
     <div class="grid2"><button data-go="#/volume/${id}">${ic('bars')} Volume</button><button data-go="#/history">${ic('history')} History</button>
       <button id="again">${ic('refresh')} Run it again</button><button id="tpl">${ic('star')} Save as template</button></div>
+    ${!isHybrid(meso) && !hyb.other && ['active', 'paused', 'planned'].includes(meso.status) && days.some(d => !d.started_at && !d.completed_at && !d.skipped_at)
+      ? `<button class="block mt6" id="forkHyb">${ic('heart')} Make a Hybrid Soccer version…</button>` : ''}
     <div class="spacer"></div>
     ${meso.status !== 'completed' ? '<button class="block" id="complete">Mark complete</button>' : ''}
     <div class="danger-zone"><button class="link-danger" id="del">Delete this mesocycle…</button></div>`;
@@ -371,6 +377,8 @@ export async function renderMeso(id) {
   if ($('#lightNow')) $('#lightNow').onclick = async e => { e.target.disabled = true; if (await startLightWeek(meso)) renderMeso(id); else e.target.disabled = false; };
   if ($('#lightUndo')) $('#lightUndo').onclick = async e => { e.target.disabled = true; if (await undoLightWeek(meso)) renderMeso(id); else e.target.disabled = false; };
   wireLate(meso, () => renderMeso(id));
+  hyb.wire(() => renderMeso(id));
+  if ($('#forkHyb')) $('#forkHyb').onclick = async e => { e.target.disabled = true; try { await forkSheet(meso, days); } finally { e.target.disabled = false; } };
   const planFromMeso = async () => {
     const d1 = days.filter(d => d.week === 1);
     const wes = check(await sb.from('workout_exercises').select('workout_day_id, exercise_id, target_sets, position, exercises(muscle_group, name)')

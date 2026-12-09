@@ -17,12 +17,12 @@ declare
   uid uuid := '__USER__'; ts timestamptz := '__TAKEN_AT__'; mode text := '__MODE__';
   t text; owner text; pk text; cols text; upd text; n int; total int := 0;
   tables text[] := array['profiles','exercises','templates','mesocycles','workout_days','workout_exercises','sets',
-                         'muscle_feedback','exercise_feedback','exercise_prefs','cardio_sessions','app_feedback'];
+                         'muscle_feedback','exercise_feedback','exercise_prefs','cardio_sessions','app_feedback','conditioning_logs'];
 begin
   if mode not in ('missing', 'overwrite') then raise exception 'mode must be missing or overwrite'; end if;
   if not exists (select 1 from backup.snapshot where taken_at = ts) then raise exception 'no snapshot at %', ts; end if;
   foreach t in array tables loop
-    continue when not exists (select 1 from backup.snapshot where taken_at = ts and tbl = t);
+    continue when not exists (select 1 from backup.snapshot where taken_at = ts and tbl = t) or to_regclass(format('public.%I', t)) is null;
     owner := case t when 'profiles' then 'id' when 'exercises' then 'owner_id' else 'user_id' end;
     select string_agg(quote_ident(a.attname), ',' order by a.attnum) into pk
       from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
