@@ -110,13 +110,24 @@ async def main():
         ok('phase shown', re.search(r'phase \d', t) is not None, t[:200])
         ok('impact not cleared: no accelerations or jumps', await card.locator('[data-kind="accel"], [data-kind="plyo"]').count()==0)
         ok('lifting still there below', await pg.locator('.ex, [data-we]').count()>0)
-        k=await card.locator('[data-hsave]').first.get_attribute('data-hsave') if await card.count() else None
-        box=card.locator(f'[data-kind="{k}"]')
+        # v1.22.4: easy aerobic is AFTER lifting — its own card below the last exercise
+        after=pg.locator('#hybridCondAfter [data-cond-after]')
+        order=await pg.evaluate("(() => { const a = document.querySelector('#hybridCondAfter [data-cond-after]'), we = [...document.querySelectorAll('.card[data-we]')].pop(); return !!a && !!we && !!(we.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })()")
+        ok('upper day: easy aerobic is in an "after lifting" card below the last exercise', await after.count()==1 and order and await after.locator('[data-kind="aerobic"]').count()==1, order)
+        ok('…and the top card says so instead of listing it', 'after your last exercise' in t, t[:300])
+        k='aerobic'
+        box=after.locator(f'[data-kind="{k}"]')
+        ok('aerobic has an optional RPM field for bikes', await box.locator('[data-hf="rpm"]').count()==1)
+        await box.locator('[data-hf="rpm"]').fill('85')
         await box.locator('[data-hf="minutes"]').fill('25')
         if await box.locator('[data-hf="session_rpe"]').count(): await box.locator('[data-hf="session_rpe"]').fill('4')
         await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(800)
         w=await writes(pg,'conditioning_logs')
-        ok('logging saves one conditioning row', len(w)==1 and w[0]['minutes']==25 and w[0]['kind']==k and w[0]['workout_day_id']=='d21', w)
+        ok('logging saves one conditioning row (with RPM 85)', len(w)==1 and w[0]['minutes']==25 and w[0]['kind']==k and w[0]['workout_day_id']=='d21' and w[0].get('rpm')==85, w)
+        box=pg.locator('#hybridCondAfter [data-kind="aerobic"]')
+        await box.locator('[data-hf="rpm"]').fill('400'); await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(400)
+        ok('RPM 400 is refused before saving', len(await writes(pg,'conditioning_logs'))==1)
+        await box.locator('[data-hf="rpm"]').fill('')
         if await box.locator('[data-hf="session_rpe"]').count():
             await box.locator('[data-hf="session_rpe"]').fill('14'); await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(500)
             ok('RPE over 10 is refused before saving', len(await writes(pg,'conditioning_logs'))==1)
@@ -140,8 +151,28 @@ async def main():
         await ctx.close()
         # same but fine → impact work appears
         logs[0]['next_day']=0
-        LEG="window.__DAYS_PATCH = d => d.day_index === 1 ? { ...d, workout_exercises: (d.workout_exercises || []).filter(w => ['Quads','Hamstrings','Glutes','Calves'].includes(w.exercises?.muscle_group)) } : d;"
+        # d21 is this week's only leg day (the mock ignores the week filter, so other weeks' Day 1 rows are moved out of the way)
+        LEG="window.__DAYS_PATCH = d => d.id === 'd21' ? { ...d, workout_exercises: (d.workout_exercises || []).filter(w => ['Quads','Hamstrings','Glutes','Calves'].includes(w.exercises?.muscle_group)) } : d.day_index === 1 ? { ...d, day_index: 9 } : d;"
         ctx,pg=await ctxp(br, LEG+f"window.__MESO_PATCH = {json.dumps(hy)}; window.__MESO_EXTRA = {json.dumps(ORIG)}; window.__COND_LOGS = {json.dumps(logs)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
+        ok('leg day: warm-up and sprints before lifting, walk-jog after', await pg.locator('#hybridCond [data-kind="warmup"]').count()==1 and await pg.locator('#hybridCondAfter [data-kind="walk_jog"]').count()==1 and await pg.locator('#hybridCond [data-kind="walk_jog"]').count()==0)
+        box=pg.locator('#hybridCondAfter [data-kind="walk_jog"]')
+        if await box.count():
+            ph=await box.locator('[data-hf="distance_m"]').get_attribute('placeholder'); st=await box.locator('[data-hf="distance_m"]').get_attribute('step')
+            ok('walk-jog distance in miles, to the tenth (pound user)', ph=='miles' and st=='0.1', (ph, st))
+            await box.locator('[data-hf="minutes"]').fill('15'); await box.locator('[data-hf="distance_m"]').fill('1.6'); await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(700)
+            w=[x for x in await writes(pg,'conditioning_logs') if x.get('kind')=='walk_jog']
+            ok('1.6 miles is stored as metres (2575)', w and abs(w[-1]['distance_m']-2575.0)<0.06, w[-1:])
+        await ctx.close()
+        logs2=logs+[{'id':'c9','mesocycle_id':'m1','workout_day_id':'d21','kind':'walk_jog','minutes':15,'distance_m':2575,'performed_on':'2026-12-09','created_at':'2026-12-09T18:00:00Z'}]
+        ctx,pg=await ctxp(br, LEG+f"window.__MESO_PATCH = {json.dumps(hy)}; window.__MESO_EXTRA = {json.dumps(ORIG)}; window.__COND_LOGS = {json.dumps(logs2)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
+        if True:
+            ok('2575 m logged → shown as 1.6 miles', await pg.locator('#hybridCondAfter [data-kind="walk_jog"] [data-hf="distance_m"]').input_value()=='1.6')
+        else: ok('walk-jog item present on a cleared first leg day', False)
+        ac=pg.locator('#hybridCond [data-kind="accel"]')
+        if await ac.count():
+            t=await ac.inner_text()
+            ok('sprint tips in yards, not metres', ' yd' in t and ' m ' not in t, t[:160])
+            ok('sprint distance field in yards', await ac.locator('[data-hf="distance_m"]').get_attribute('placeholder')=='yd each')
         ok('cleared, feeling fine, leg day (phase 7+): accelerations offered', await pg.locator('#hybridCond [data-kind="accel"], #hybridCond [data-kind="plyo"]').count()>=1, (await pg.locator('#hybridCond').inner_text())[:300])
         await ctx.close()
         # 9. normal meso workout: no card

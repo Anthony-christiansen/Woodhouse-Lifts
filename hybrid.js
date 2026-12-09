@@ -1,7 +1,7 @@
 // Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
 // Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=87';
+import { LOWER, deloadSets } from './logic.js?v=88';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
@@ -103,6 +103,11 @@ export function dayKind(wes) {
   return lo > up ? 'lower' : 'upper';
 }
 const AEROBIC = [null, 25, 25, 30, 30, 40, 40, 45, 45, 45, 45, 45, 45];
+// v1.22.4 (owner request): distances in miles / yards for pound users. Stored in metres either way (no data change).
+export const M_PER_MI = 1609.344, M_PER_YD = 0.9144;
+// "15 m" / "20–30 m" in a tip → "16 yd" / "22–33 yd" (accelerations are short: yards, not miles)
+export const localizeDistances = (text, imperial) => !imperial ? text
+  : text.replace(/(\d+)(?:–(\d+))? m\b/g, (_, a, b) => `${Math.round(a / M_PER_YD)}${b ? '–' + Math.round(b / M_PER_YD) : ''} yd`);
 const ACCEL = { 3: '4–6 × 15 m at 60–70% effort', 4: '4–6 × 15 m at 60–70% effort', 5: '5–6 × 20 m at 70–80% effort, slow down gradually',
   6: '5–6 × 20 m at 70–80% effort, slow down gradually', 7: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes',
   8: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes' };
@@ -110,7 +115,7 @@ const ACCEL = { 3: '4–6 × 15 m at 60–70% effort', 4: '4–6 × 15 m at 60�
  * Today's conditioning items. slot: 'upper' | 'lower1' (first lower day of the week) | 'lower2'.
  * flags: cleared (owner confirmed clinician/PT clearance — the app never grants it), deload, poorSleep, worse (next-day symptoms got worse).
  */
-export function conditioningFor(phase, slot, { cleared = false, deload = false, poorSleep = false, worse = false } = {}) {
+export function conditioningFor(phase, slot, { cleared = false, deload = false, poorSleep = false, worse = false, imperial = false } = {}) {
   if (!phase) return [];
   const p = Math.min(phase, 12), items = [];
   const noImpact = !cleared || worse, noIntense = noImpact || poorSleep || deload;
@@ -126,7 +131,7 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
     else if (deload || poorSleep) items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: deload ? 'Light week: no running intensity.' : 'Poor sleep: keep it easy today.', minutes: 10 });
     else {
       items.push({ kind: 'walk_jog', title: `Walk-jog · ${p >= 3 ? 15 : 12} min`, detail: '1 min easy jog / 2 min walk. Stop if your back or legs complain.', minutes: p >= 3 ? 15 : 12 });
-      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: (ACCEL[p] || '4–6 × 20–30 m at 80–90%; 90–95% only if symptom-free and cleared (optional)') + '. Full recovery: 90–180 s walk-back rest. Before lifting.' });
+      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: localizeDistances(ACCEL[p] || '4–6 × 20–30 m at 80–90%; 90–95% only if symptom-free and cleared (optional)', imperial) + '. Full recovery: 90–180 s walk-back rest. Before lifting.' });
     }
   } else if (slot === 'lower2') {
     if (!noImpact && !poorSleep) items.push({ kind: 'plyo', title: 'Landing & jumps', detail: deload ? 'Light week: pogo jumps 1 × 10, snap-down landings 1 × 5.'

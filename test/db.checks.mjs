@@ -595,5 +595,19 @@ export async function runChecks(db) {
     await as(db, A, 'delete from public.mesocycles where id = $1', [m]);
     console.log('F04 REPLACE PUT-BACK: deleted sets come back with the same ids and values through the delete guard');
   }
+  // ---- v1.22.4: bike cadence (rpm) — optional, 20–250, on cardio bouts, conditioning logs and stand-alone cardio; a fork copies it
+  {
+    const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week) values ('RPM', 2, 1) returning id`))[0].id;
+    const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label) values ($1, 1, 1, 'D') returning id`, [m]))[0].id;
+    const w = (await as(db, A, `insert into public.workout_exercises (workout_day_id, exercise_id, position, target_sets, target_rir) values ($1, $2, 1, 1, 2) returning id`, [d, ex.press.id]))[0].id;
+    await as(db, A, `insert into public.sets (workout_exercise_id, set_index, duration_min, rpe, rpm, completed_at) values ($1, 1, 20, 4, 85, now())`, [w]);
+    await assert.rejects(as(db, A, `insert into public.sets (workout_exercise_id, set_index, duration_min, rpe, rpm) values ($1, 2, 20, 4, 400)`, [w]), /rpm_check/, 'rpm 20–250');
+    await as(db, A, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind, minutes, rpm) values ($1, $2, 'aerobic', 25, 80)`, [m, d]);
+    await assert.rejects(as(db, A, `update public.conditioning_logs set rpm = 5 where workout_day_id = $1`, [d]), /rpm_check/, 'conditioning rpm 20–250');
+    await as(db, A, `insert into public.cardio_sessions (activity, performed_on, minutes, rpe, rpm) values ('Bike', current_date, 30, 3, 90)`);
+    assert.match((await as(db, A, `select pg_get_functiondef('public.fork_mesocycle(jsonb)'::regprocedure) d`))[0].d, /s\.rpm/, 'fork copies rpm');
+    await as(db, A, 'delete from public.mesocycles where id = $1', [m]); await as(db, A, `delete from public.cardio_sessions where rpm = 90`);
+    console.log('CARDIO RPM: optional 20–250 on cardio bouts, conditioning logs and stand-alone cardio; forks copy it');
+  }
   console.log('ALL DB TESTS PASSED');
 }
