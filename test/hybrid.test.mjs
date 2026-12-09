@@ -95,4 +95,9 @@ assert.equal(H.dayKind(week(2).filter(r => r.day_index === 1)), 'lower'); assert
   assert.equal(L.weeklyTarget('Chest', 'grow', 'whole', 'hybrid'), Math.max(2, Math.round(L.weeklyTarget('Chest', 'grow', 'whole', 'hypertrophy') * 0.8)), 'upper ≈80%');
   assert.deepEqual(L.goalSetDelta('hybrid', 2).delta, 0); assert.equal(L.goalSetDelta('hybrid', -1).delta, -1); assert.equal(L.goalSetDelta('athletic', 2).delta, 2);
   assert.equal(L.effortRir(2, 5, 'hybrid', 'compound', 'standard', 'Hamstrings').rir, 3); }
+// v1.22.4: distances for pound users — yards in the sprint tips (stored metres unchanged)
+assert.equal(H.localizeDistances('4–6 × 15 m at 60–70% effort', true), '4–6 × 16 yd at 60–70% effort');
+assert.equal(H.localizeDistances('4–6 × 20–30 m at 80–90%', true), '4–6 × 22–33 yd at 80–90%');
+assert.equal(H.localizeDistances('4–6 × 20–30 m at 80–90%', false), '4–6 × 20–30 m at 80–90%');
+assert.ok(H.conditioningFor(7, 'lower1', { cleared: true, imperial: true }).find(x => x.kind === 'accel').detail.includes('yd'));
 console.log('HYBRID RULES PASSED (allocation, min sets, RIR floors, light week, guide mode, conditioning phases, clearance and recovery gates, hybrid goal in the engine)');

@@ -1,11 +1,12 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=87';
-import { ic } from '../icons.js?v=87';
-import { esc } from '../format.js?v=87';
-import { toast, openSheet, closeSheet } from '../ui.js?v=87';
-import { sb, durableWrite, isNetErr } from '../net.js?v=87';
-import { check, go } from '../app.js?v=87';
+import * as H from '../hybrid.js?v=88';
+import { ic } from '../icons.js?v=88';
+import { esc } from '../format.js?v=88';
+import { toast, openSheet, closeSheet } from '../ui.js?v=88';
+import { sb, durableWrite, isNetErr } from '../net.js?v=88';
+import { check, go } from '../app.js?v=88';
+import { profile } from '../state.js?v=88';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -109,16 +110,26 @@ export async function mesoBits(meso) {
 }
 
 // ---------- the conditioning card on a hybrid workout ----------
+// v1.22.4 (owner request): pound users enter walk-jog distance in miles to the tenth (0.1, 1.6 …) and sprint distance in
+// yards; kg users keep km-friendly metres. The database keeps metres (distance_m), converted on the way in and out.
+const imperialUnits = () => (profile?.unit || 'lb') !== 'kg';
+const DIST = {   // per kind: [placeholder, step, metres per unit]
+  walk_jog: imp => imp ? ['miles', '0.1', H.M_PER_MI] : ['metres', '10', 1],
+  accel: imp => imp ? ['yd each', '1', H.M_PER_YD] : ['m each', '1', 1],
+};
 const FIELDS = {
   warmup: [['minutes', 'min']],
-  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],
-  walk_jog: [['minutes', 'min'], ['distance_m', 'metres'], ['session_rpe', 'RPE 0–10']],
-  accel: [['reps', 'reps'], ['distance_m', 'm each'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
+  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['rpm', 'rpm (bike)'], ['activity', 'bike / walk…']],
+  walk_jog: [['minutes', 'min'], ['distance_m', 'dist'], ['session_rpe', 'RPE 0–10']],
+  accel: [['reps', 'reps'], ['distance_m', 'dist'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
   plyo: [['contacts', 'jump contacts'], ['session_rpe', 'RPE 0–10']],
 };
-export async function conditioningCard(el, { meso, day, wes, preview }) {
+// stored metres → what the field shows (miles to 0.1, whole yards / metres)
+const shownDist = (kind, m) => { if (m == null) return ''; const [, step, per] = DIST[kind](imperialUnits()); const v = m / per;
+  return step === '0.1' ? String(Math.round(v * 10) / 10) : String(Math.round(v)); };
+export async function conditioningCard(el, { meso, day, wes, preview }, elAfter = null) {
   const phase = H.conditioningPhase(meso, day.week);
-  if (!phase || !el) { if (el) el.innerHTML = ''; return; }
+  if (!phase || !el) { if (el) el.innerHTML = ''; if (elAfter) elAfter.innerHTML = ''; return; }
   // which slot is today (upper / first lower / second lower day of the week)?
   const r = await sb.from('workout_days').select('id, day_index, workout_exercises(target_sets, exercises(muscle_group, load_type))').eq('mesocycle_id', meso.id).eq('week', day.week);
   const kinds = (r.data || []).map(d => ({ day_index: d.day_index, kind: H.dayKind(d.workout_exercises || []) }));
@@ -130,38 +141,58 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
   const ask = impact.find(l => l.next_day == null), worse = impact.some(l => l.next_day === 2 && l.performed_on >= new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10));
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
-  const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
+  const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse, imperial: imperialUnits() });
+  // v1.22.4 (owner question "shouldn't cardio be after lifts?"): yes for the endurance work — easy aerobic and walk-jog go
+  // AFTER lifting (lifting first keeps strength and size work fresh; concurrent-training evidence favours that order).
+  // The warm-up, accelerations and jumps stay BEFORE lifting: they're short, need you fresh, and prime the session.
+  const AFTER = new Set(['aerobic', 'walk_jog']);
+  const before = items.filter(it => !AFTER.has(it.kind)), after = items.filter(it => AFTER.has(it.kind));
+  const itemHtml = it => { const l = mine[it.kind] || {}, done = !!l.id;
+      return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
+        ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph0]) => { const d = f === 'distance_m' ? DIST[it.kind](imperialUnits()) : null, ph = d ? d[0] : ph0;
+          return `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${d ? ` step="${d[1]}"` : ''}`} data-hf="${f}" placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(d ? shownDist(it.kind, l[f]) : l[f] ?? '')}">`; }).join('')}
+          <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
+  if (elAfter) elAfter.innerHTML = after.length ? `<div class="card hyb-card" data-cond-after><b>${ic('heart')} Conditioning · after lifting</b>
+    <div class="muted tiny">Phase ${phase} · do this once your lifting is done</div>${after.map(itemHtml).join('')}</div>` : '';
   el.innerHTML = `<div class="card hyb-card" data-cond>
     <div class="row"><div class="grow"><b>${ic('heart')} Conditioning · phase ${phase}${deload ? ' · light week' : ''}</b>
       <div class="muted tiny">${slot === 'upper' ? 'Upper day' : 'Leg day'} · this week about ${H.weeklyAerobic(phase, { deload })} min easy aerobic in total</div></div></div>
     ${ask && !preview ? `<div class="card info small mt6" id="ndAsk"><b>How did you feel the day after your last ${ask.kind === 'plyo' ? 'jumps' : ask.kind === 'accel' ? 'accelerations' : 'walk-jog'}?</b>
       <div class="seg mt6">${['Fine', 'A bit sore or stiff', 'Worse (back, leg symptoms)'].map((t, i) => `<button type="button" data-nd="${i}">${t}</button>`).join('')}</div></div>` : ''}
     ${worse ? `<div class="card warn small mt6"><b>Impact paused.</b> Your symptoms were worse after recent impact work, so today is low-impact only. ${esc(H.STOP_RULES)}</div>` : ''}
-    ${items.map(it => { const l = mine[it.kind] || {}, done = !!l.id;
-      return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-        ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : 'type="number" inputmode="decimal" min="0"'} data-hf="${f}" placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(l[f] ?? (f === 'minutes' && it.minutes && !done ? '' : ''))}">`).join('')}
-          <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; }).join('')}
+    ${before.length ? `<div class="hyb-when">Before lifting</div>${before.map(itemHtml).join('')}` : ''}
+    ${after.length ? `<div class="muted small mt6">${ic('history')} ${after.map(it => esc(it.title.split(' · ')[0])).join(' and ')}: <b>after your last exercise</b> — it's at the bottom of the workout.</div>` : ''}
     ${preview ? '' : `<label class="switch small mt6"><input type="checkbox" id="hybSleep" ${poorSleep ? 'checked' : ''}> <span>Slept poorly 2+ nights — keep today easy (no sprints or jumps)</span></label>`}
     <details class="small mt6"><summary>Safety and how this adapts</summary>
       <p>${esc(H.STOP_RULES)}</p><p>${esc(H.CLEARANCE)}</p>
       <p>Leave 2–3 days between hard impact sessions. If running goes up, leg sets don’t. Soreness that lasts into the next session holds or trims that muscle’s sets (your recovery answers already do this). Heart-rate variability is context only.</p></details>
   </div>`;
   if (preview) return;
+  const boxes = [el, elAfter].filter(Boolean), qa = sel => boxes.flatMap(x => [...x.querySelectorAll(sel)]);
+  const again = () => conditioningCard(el, { meso, day, wes, preview }, elAfter);
   const save = async (kind, extra = {}) => {
-    const box = el.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
+    const box = qa(`[data-kind="${kind}"]`)[0], values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
     box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : Number(v); });
+    if (values.distance_m != null && DIST[kind]) {   // miles / yards / metres → metres
+      const [unitName, step, per] = DIST[kind](imperialUnits());
+      if (!(values.distance_m > 0)) return toast(`Distance: more than 0 ${unitName.replace(' each', '')}`, true);
+      if (step === '0.1') values.distance_m = Math.round(values.distance_m * 10) / 10;   // to the tenth of a mile
+      values.distance_m = Math.round(values.distance_m * per * 10) / 10;
+      if (values.distance_m > 50000) return toast(`Distance: up to ${unitName === 'miles' ? '31 miles' : '50 km'}`, true);
+    }
     if (values.session_rpe != null && (values.session_rpe < 0 || values.session_rpe > 10)) return toast('RPE is 0–10', true);
+    if (values.rpm != null) { values.rpm = Math.round(values.rpm); if (values.rpm < 20 || values.rpm > 250) return toast('RPM is 20–250 (or leave it empty)', true); }
     if (values.minutes != null && (values.minutes <= 0 || values.minutes > 300)) return toast('Minutes: 1–300', true);
     const res = await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values, onConflict: 'workout_day_id,kind' });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
-    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); conditioningCard(el, { meso, day, wes, preview });
+    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); again();
   };
-  el.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave));
+  qa('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave));
   el.querySelector('#hybSleep')?.addEventListener('change', e => { const k = items[0]?.kind; if (k) save(k, { poor_sleep: e.target.checked }); });
   el.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => {
     const res = await durableWrite({ kind: 'update', table: 'conditioning_logs', values: { next_day: +b.dataset.nd, updated_at: new Date().toISOString() }, eq: { id: ask.id } });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
     if (+b.dataset.nd === 2) toast('Impact paused — low-impact only for now. ' + H.STOP_RULES, false, 9000);
-    conditioningCard(el, { meso, day, wes, preview });
+    again();
   });
 }

@@ -104,7 +104,7 @@ The result is scored as **Up** (more than +1%), **Same** (within ±1%) or **Down
 - **At the fiber level there may be a small interference effect, more with running than with cycling.** Lundberg et al., 2022, *Sports Med*. [doi:10.1007/s40279-022-01688-x](https://doi.org/10.1007/s40279-022-01688-x)
 - **Session-RPE is a valid, reliable way to track training load:** RPE (0–10) × minutes. Haddad et al., 2017, *Front Neurosci*. [doi:10.3389/fnins.2017.00612](https://doi.org/10.3389/fnins.2017.00612)
 
-**App rule:** Cardio is logged by **type, minutes and intensity (session RPE 0–10)**, plus optional distance and heart rate. The app calculates **training load = RPE × minutes** and shows weekly totals. Cardio doesn't change the lifting adjustments. The home screen does note when cardio load spikes, and the app suggests doing cardio after lifting, or cycling over running on leg days.
+**App rule:** Cardio is logged by **type, minutes and intensity (session RPE 0–10)**, plus optional distance, heart rate and — for bikes — RPM (cadence, v1.22.4). The app calculates **training load = RPE × minutes** and shows weekly totals. Cardio doesn't change the lifting adjustments. The home screen does note when cardio load spikes, and the app suggests doing cardio after lifting, or cycling over running on leg days.
 
 ### 1.10 Training goal: hypertrophy, strength or athleticism
 
@@ -172,7 +172,7 @@ Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only ru
 | 5–6 | 40 / 120 | 15 min | 5–6 × 20 m at 70–80% | + low box jump with step-down 2×5 (or lateral bounds) |
 | 7–8 | 45 / 135 | 15 min | 4–6 × 20–30 m at 80–90% + easy direction changes | as above |
 
-Walk-jog, accelerations and jumps all wait for clearance (below); until then those slots are easy walks. Every leg day starts with a FIFA 11+-style sport warm-up. Logged per item: minutes, distance, reps, % effort, jump contacts, session RPE (0–10), poor sleep, and how you felt the next day (fine / a bit sore / worse).
+**Order in the workout (v1.22.4):** the warm-up, accelerations and jumps come *before* lifting (short, need you fresh, prime the session); easy aerobic and walk-jog come *after* lifting (lifting first keeps the strength and size work fresh — §1.9). Distances show in miles (walk-jog, to 0.1) and yards (sprints) for pound users; they're stored in metres. Bike aerobic can log RPM (cadence) next to RPE. Walk-jog, accelerations and jumps all wait for clearance (below); until then those slots are easy walks. Every leg day starts with a FIFA 11+-style sport warm-up. Logged per item: minutes, distance, reps, % effort, jump contacts, session RPE (0–10), poor sleep, and how you felt the next day (fine / a bit sore / worse).
 
 **Safety gates (always on):**
 - **Clearance.** Walk-jog, accelerations and jumps stay off until the owner ticks "cleared for impact" on the hybrid meso (with a confirm). The app never grants clearance; it only follows what it's told.

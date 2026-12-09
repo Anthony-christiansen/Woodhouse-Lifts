@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=87';
-import { ic } from '../icons.js?v=87';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=87';
-import { toast, openSheet, closeSheet } from '../ui.js?v=87';
-import { conditioningCard } from '../screens/hybrid.js?v=87';
-import { isHybrid } from '../hybrid.js?v=87';
-import { profile, setBuilder } from '../state.js?v=87';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=87';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=87';
+import * as L from '../logic.js?v=88';
+import { ic } from '../icons.js?v=88';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=88';
+import { toast, openSheet, closeSheet } from '../ui.js?v=88';
+import { conditioningCard } from '../screens/hybrid.js?v=88';
+import { isHybrid } from '../hybrid.js?v=88';
+import { profile, setBuilder } from '../state.js?v=88';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=88';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=88';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -330,18 +330,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     total = card ? card.querySelectorAll('.set').length : Math.max(we.sets.length, we.target_sets || 0, 1);
     return `${ic('skip')} Skipped today${done ? ` after ${done} of ${total} ${isCardio(we) ? 'bouts' : 'sets'}` : ''}`; };
   const skipLine = we => `<div class="skip-line small" data-skipline="${we.id}" ${we.skipped_at ? '' : 'hidden'}><span>${skipText(we)}</span>${!day.completed_at && !preview ? `<button class="ghost sm" data-unskip="${we.id}">Undo</button>` : ''}</div>`;
+  // v1.22.4 (owner request): bike cardio gets an RPM (cadence) column next to RPE — a number the bike shows, not just a feeling.
+  const isBike = we => /bike|cycl|spin|peloton|echo|assault|airdyne|erg/i.test(`${we.exercises.name} ${we.exercises.equipment || ''}`) && !/row|ski/i.test(we.exercises.name);
   const cardioCard = we => {
-    const n = Math.max(we.sets.length, we.target_sets || 0, 1);
+    const n = Math.max(we.sets.length, we.target_sets || 0, 1), bike = isBike(we);
     return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="Cardio">
       <div class="row"><div class="grow"><h3>${ic('heart')} ${esc(we.exercises.name)} <span class="trend" data-trend="${we.id}"></span></h3>
-        <div class="muted small">Cardio · minutes + intensity (RPE 0 easy → 10 max)</div></div>
+        <div class="muted small">Cardio · minutes + intensity (RPE 0 easy → 10 max)${bike ? ' · RPM from the bike (optional)' : ''}</div></div>
         ${infoBtn(we)}${!day.completed_at && !preview ? skipBtn(we) : ''}</div>
       ${skipLine(we)}
-      <div class="sets"><div class="set-head"><div>#</div><div>min</div><div>RPE</div><div></div></div>
+      <div class="sets${bike ? ' rpm' : ''}"><div class="set-head"><div>#</div><div>min</div><div>RPE</div>${bike ? '<div>RPM</div>' : ''}<div></div></div>
         ${Array.from({ length: n }, (_, i) => { const s = we.sets.find(x => x.set_index === i + 1) || {};
           return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}"><div class="n">${i + 1}</div>
             <input type="number" inputmode="decimal" step="any" data-f="duration" value="${s.duration_min ?? ''}" placeholder="min">
             <input type="number" inputmode="numeric" min="0" max="10" data-f="rpe" value="${s.rpe ?? ''}" placeholder="0–10">
+            ${bike ? `<input type="number" inputmode="numeric" min="20" max="250" data-f="rpm" value="${s.rpm ?? ''}" placeholder="rpm" aria-label="RPM">` : ''}
             <button class="check">✓</button></div>`; }).join('')}
       </div>
       <div class="row mt8"><button class="ghost sm" data-addset>+ bout</button><button class="ghost sm" data-rmset>− bout</button></div>
@@ -406,6 +409,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         ${lastOfMuscle[ex.muscle_group] === we.id ? `<div data-rate="${esc(ex.muscle_group)}">${rateLine(ex.muscle_group, feedback[ex.muscle_group])}</div>` : ''}
       </div>`;
     }).join('')}
+    ${isHybrid(meso) ? '<div id="hybridCondAfter"></div>' : ''}
     ${!day.completed_at && !preview ? `<button class="block add-ex" id="addEx">${ic('plus')} Add an exercise</button>` : ''}
     <div class="muted small rate-count" id="rateCount" role="status"></div><button class="primary block" id="finish">${day.completed_at ? 'Done' : 'Finish workout'}</button>
     ${!day.completed_at ? '<div class="spacer"></div><button class="ghost block" id="skipDay">Skip this workout</button>' : ''}`;
@@ -787,7 +791,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     // v1.21.12 (QA 1.21.11 P1): same durable path as lifting sets — a change or ✓ made while a save is in flight goes
     // on the phone at once (queueOnly) and is sent once that save lands, so a reload or closed app can't lose it.
     const save = async (markDone, want) => {
-      const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]');
+      const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]'), mIn = row.querySelector('[data-f="rpm"]');
+      const rpm = !mIn || mIn.value === '' ? null : Math.round(Number(mIn.value));
+      if (rpm != null && !(rpm >= 20 && rpm <= 250)) { mIn.setAttribute('aria-invalid', 'true'); return toast('RPM is 20–250 (or leave it empty)', true); }
+      mIn?.removeAttribute('aria-invalid');
       const duration = dIn.value === '' ? null : Number(dIn.value), rpe = rIn.value === '' ? null : Math.max(0, Math.min(10, Math.round(Number(rIn.value))));
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       // v1.21.16: the server only takes 0 < minutes ≤ 600 — say so here instead of sending a save it will refuse
@@ -795,7 +802,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       dIn.removeAttribute('aria-invalid');
       if (markDone && done && (!duration || rpe == null)) return toast('Enter minutes and RPE', true);
       if (!markDone && want == null && duration == null && rpe == null) return;
-      const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
+      const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe, ...(mIn ? { rpm } : {}),
         weight: null, reps: null, completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };
       if (row.dataset.busy) { row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done);
         if (markDone && done) enforceRatings(); return; }
@@ -846,7 +853,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     };
   });
 
-  if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview }).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
+  if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview }, $('#hybridCondAfter')).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
   $('#warmOk') && ($('#warmOk').onclick = () => { try { localStorage.setItem('wl_warmup_seen', '1'); } catch {} $('#warmNote').outerHTML = `<div class="muted small warm-line">${ic('flame')} Warm up first — tap ${ic('info')} on each muscle’s first exercise for ramp-up sets. Warm-ups aren’t logged.</div>`; });
   const trendSheet = we => { const x = insights[we.exercise_id]; if (!x) return;
     openSheet(`<h3>${esc(we.exercises.name)}</h3><div class="row my6">${statusPill(x.status)}<span class="muted small">by meso week · reps × load</span></div>
@@ -1258,7 +1265,8 @@ export async function renderCardio() {
         <div class="row"><div class="grow"><label>Activity</label><select name="activity">${ACTIVITIES.map(a => `<option>${a}</option>`).join('')}</select></div>
           <div class="w140"><label>Date</label><input type="date" name="date" value="${today()}"></div></div>
         <div class="row"><div class="grow"><label>Minutes</label><input name="minutes" type="number" inputmode="decimal" step="any" required></div>
-          <div class="grow"><label>Avg HR (optional)</label><input name="hr" type="number" inputmode="numeric"></div></div>
+          <div class="grow"><label>Avg HR (optional)</label><input name="hr" type="number" inputmode="numeric"></div>
+          <div class="grow"><label>RPM (bike, optional)</label><input name="rpm" type="number" inputmode="numeric" min="20" max="250"></div></div>
         <label>Intensity (session RPE): <b id="rpeLbl">5 · ${RPE_WORDS[5]}</b></label>
         <div class="seg c11">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-rpe="${i}" class="${i === 5 ? 'on' : ''}">${i}</button>`).join('')}</div>
         <div class="row"><div class="grow"><label>Distance (optional)</label><input name="dist" type="number" inputmode="decimal" step="any"></div>
@@ -1275,13 +1283,13 @@ export async function renderCardio() {
           <text x="${i * 40 + 20}" y="119" font-size="9" text-anchor="middle">${w.s.getMonth() + 1}/${w.s.getDate()}</text>`; }).join('')}</svg></div>
     <h2>Recent</h2>
     ${list.length ? `<div class="card"><table><tr><th>Date</th><th>Activity</th><th>Min</th><th>RPE</th><th>Load</th><th></th></tr>
-      ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}</td>
+      ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}${c.rpm ? ` <span class="muted tiny">${c.rpm} rpm</span>` : ''}</td>
         <td>${fmt(c.minutes)}</td><td>${c.rpe}</td><td>${fmt(L.cardioLoad(c))}</td><td><button class="ghost sm danger" data-del="${c.id}" aria-label="Delete this cardio session">${ic('x')}</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No cardio logged yet.</p>'}`;
   $$('[data-rpe]').forEach(b => b.onclick = () => { rpe = +b.dataset.rpe; $$('[data-rpe]').forEach(x => x.classList.toggle('on', x === b)); $('#rpeLbl').textContent = `${rpe} · ${RPE_WORDS[rpe]}`; });
   $('#f').onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target);
     check(await sb.from('cardio_sessions').insert({ activity: fd.get('activity'), performed_on: fd.get('date') || today(), minutes: Number(fd.get('minutes')), rpe,
-      avg_hr: fd.get('hr') ? Number(fd.get('hr')) : null, distance: fd.get('dist') ? Number(fd.get('dist')) : null,
+      avg_hr: fd.get('hr') ? Number(fd.get('hr')) : null, ...(fd.get('rpm') ? { rpm: Math.round(Number(fd.get('rpm'))) } : {}), distance: fd.get('dist') ? Number(fd.get('dist')) : null,
       distance_unit: fd.get('dist') ? fd.get('du') : null, notes: fd.get('notes') || null }));
     toast('Cardio saved'); renderCardio();
   };

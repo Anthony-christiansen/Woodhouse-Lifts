@@ -35,7 +35,7 @@ jobs:
       - name: Engine tests
         run: node test/logic.test.mjs && node test/hybrid.test.mjs
       - name: Database tests (all migrations on a fresh database)
-        run: cd test && node db.test.mjs && node rollback.lw.check.mjs && node rollback.guard.check.mjs && node rollback.lw70.check.mjs && node rollback.switch.check.mjs && node rollback.ver.check.mjs && node rollback.skip.check.mjs && node rollback.fork.check.mjs
+        run: cd test && node db.test.mjs && node rollback.lw.check.mjs && node rollback.guard.check.mjs && node rollback.lw70.check.mjs && node rollback.switch.check.mjs && node rollback.ver.check.mjs && node rollback.skip.check.mjs && node rollback.fork.check.mjs && node rollback.rpm.check.mjs
       - name: Restore drill
         run: node test/restore.drill.mjs
       - name: Privacy check (no personal data in this public repo)

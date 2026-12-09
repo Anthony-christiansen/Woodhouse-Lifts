@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.4 — 2026-12-09 · Miles and yards, RPM for bikes, conditioning cardio after lifting (owner requests)
+
+**For people using the app**
+- **Miles / yards** (pound users): walk-jog distance in miles to the tenth; sprint tips and the sprint distance field in yards (15 m → 16 yd, 20–30 m → 22–33 yd). Kilogram users keep metres.
+- **RPM for bikes:** optional RPM (20–250) next to RPE on bike cardio rows (name/equipment like bike, Assault, Echo, spin, Peloton), on the conditioning card's easy aerobic, and on the Cardio page. RPE stays — RPM adds a number you read off the bike.
+- **Cardio after lifting** (Hybrid Athlete): easy aerobic and walk-jog are in a "Conditioning · after lifting" card below the last exercise; the warm-up, accelerations and jumps stay before lifting. Your meso's own cardio rows (Sprints, Zone 2, Assault Bike) were already last on each day.
+
+**Underneath**
+- Migration `20261210000000_cardio_rpm`: `rpm smallint` (20–250, optional) on `sets`, `conditioning_logs`, `cardio_sessions`; `fork_mesocycle` copies `rpm`. Rollback `supabase/ops/rollback_20261210000000_cardio_rpm.sql` (tested: `test/rollback.rpm.check.mjs`, in CI). **Apply before merging** — bike rows now send `rpm`.
+- Distances are still stored in metres (`distance_m`), converted in the app (1 mi = 1609.344 m, 1 yd = 0.9144 m); miles rounded to 0.1 on entry.
+- Tests: browser `rpm244` (10), `hybrid238` (65: before/after order, RPM, miles stored as metres and shown back as 1.6), DB "CARDIO RPM" block, `hybrid.test` (yards in tips).
+
+**Rollback:** revert the merge (back to 1.22.3), then (optional) the rollback script after a snapshot.
+
 ## 1.22.3 — 2026-12-09 · Week 1 of a Hybrid copy starts from the right session (owner report: "had to manually update biceps")
 
 **For people using the app**
