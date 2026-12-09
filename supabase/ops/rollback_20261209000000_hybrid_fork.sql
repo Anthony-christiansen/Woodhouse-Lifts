@@ -104,4 +104,12 @@ alter table public.mesocycles drop constraint if exists mesocycles_status_check;
 alter table public.mesocycles add constraint mesocycles_status_check check (status = any (array['planned', 'active', 'completed', 'abandoned']));
 alter table public.mesocycles drop column if exists hybrid, drop column if exists variant, drop column if exists fork_key,
   drop column if exists fork_cutoff, drop column if exists forked_from;
+-- goal 'hybrid' goes back to hypertrophy (the original engine), then the old goal checks return.
+update public.mesocycles set goal = 'hypertrophy' where goal = 'hybrid';
+update public.templates set goal = 'hypertrophy' where goal = 'hybrid';
+alter table public.mesocycles drop constraint if exists mesocycles_goal_check;
+alter table public.mesocycles add constraint mesocycles_goal_check check (goal in ('hypertrophy', 'strength', 'athletic'));
+alter table public.templates drop constraint if exists templates_goal_check;
+alter table public.templates add constraint templates_goal_check check (goal in ('hypertrophy', 'strength', 'athletic'));
 commit;
+

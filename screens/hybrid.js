@@ -43,11 +43,12 @@ export async function forkSheet(meso, days) {
         <li><b>Copied as they are:</b> ${d.days} workouts, ${d.logged_sets} logged sets${d.partial_sets ? ` + ${d.partial_sets} entered but not finished` : ''}, ${d.exercise_ratings + d.muscle_ratings} ratings — including the workout in progress. They count once in your history.</li>
         <li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>
         <li><b>Changed:</b> only the ${plan.length} unstarted lift prescriptions from week ${startWeek} — fewer sets (every lift keeps at least one), lower body 3 reps short, upper body 3 then 2 reps short, and sets never go up automatically.</li>
+        <li><b>Hybrid Soccer mode</b> drives it from here on, like choosing Strength or Athletic: your ratings can hold or trim sets but never add them, and weights progress as usual.</li>
         <li><b>Conditioning</b> starts at phase 1: 25 min easy aerobic on upper days (75 min a week), a soccer warm-up on leg days. Walk-jog, sprints and jumps stay off until you confirm clearance.</li>
       </ul>
-      <div class="seg mb6" role="radiogroup" aria-label="Volume">
-        <button type="button" data-mode="percent" class="${mode === 'percent' ? 'on' : ''}" role="radio" aria-checked="${mode === 'percent'}">≈55% legs · 80% upper</button>
-        <button type="button" data-mode="guide" class="${mode === 'guide' ? 'on' : ''}" role="radio" aria-checked="${mode === 'guide'}">Fit the guide ranges</button></div>
+      <div class="seg c3 mb6" role="radiogroup" aria-label="Volume">
+        ${[['retain', 'Keep the most muscle'], ['percent', '≈55% legs · 80% upper'], ['guide', 'Fit the guide ranges']].map(([k, t]) => `<button type="button" data-mode="${k}" class="${mode === k ? 'on' : ''}" role="radio" aria-checked="${mode === k}">${t}</button>`).join('')}</div>
+      <div class="muted tiny mb6">${mode === 'retain' ? 'Per muscle, whichever of the other two keeps more sets: legs land in their 4–6 range, upper body keeps about 80%.' : mode === 'guide' ? 'Held inside the starting guide ranges where the original allows it.' : 'A straight cut: about 55% of leg and core sets, 80% of upper-body sets.'}</div>
       <table class="small hyb-table"><thead><tr><th>Muscle</th><th>Now</th><th>Hybrid</th><th>Guide</th></tr></thead><tbody>
         ${lifts.map(m => `<tr><td>${esc(m.muscle)}</td><td>${m.before}</td><td><b>${m.after}</b></td><td class="${m.within === false ? 'warn-text' : 'muted'}">${m.guide ? `${m.guide[0]}–${m.guide[1]}${m.within === false ? ' ⚠' : ''}` : '—'}</td></tr>`).join('')}
       </tbody></table>
@@ -55,7 +56,7 @@ export async function forkSheet(meso, days) {
       <p class="muted tiny">${esc(H.CLEARANCE)}</p>
       <button class="primary block" id="fkGo">Create the hybrid version</button><button class="block mt6" id="fkNo">Cancel</button>` };
   };
-  let mode = 'percent';
+  let mode = 'retain';
   const open = () => { const v = draw(mode);
     openSheet(v.html, panel => {
       panel.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; open(); });
@@ -90,7 +91,7 @@ export async function mesoBits(meso) {
   if (H.isHybrid(meso)) {
     const h = meso.hybrid || {};
     html += `<div class="card small"><b>${ic('heart')} Hybrid Soccer</b>${other ? ` · from <a href="#/meso/${other.id}">${esc(other.name)}</a>` : ''}
-      <div class="muted tiny mt6">Workouts before ${meso.fork_cutoff ? esc(fmtWhen(meso.fork_cutoff)) : 'the fork'} are shared history with the original and count once. From week ${h.start_week ?? 1}: fewer sets, lower body 3 reps short, upper body 2–3, no automatic set increases, and a conditioning block on every day.</div>
+      <div class="muted tiny mt6">${meso.forked_from ? `Workouts before ${meso.fork_cutoff ? esc(fmtWhen(meso.fork_cutoff)) : 'the fork'} are shared history with the original and count once. ` : ''}Hybrid Soccer mode${meso.forked_from ? ` from week ${h.start_week ?? 1}` : ''}: fewer leg sets, legs 3 reps short, upper body 2–3, your ratings can trim sets but never add them, and a conditioning block on every day. <a href="#/learn/hybrid">More ›</a></div>
       <label class="switch small mt8"><input type="checkbox" id="hybClear" ${h.impact_cleared ? 'checked' : ''}> <span>My clinician / sports PT has cleared me for impact work (jogging, sprints, jumps)</span></label>
       <div class="muted tiny">${esc(H.CLEARANCE)}</div></div>`;
   } else if (other) html += `<div class="muted small mb6">${ic('heart')} Hybrid version: <a href="#/meso/${other.id}">${esc(other.name)}</a> (${esc(other.status)})</div>`;

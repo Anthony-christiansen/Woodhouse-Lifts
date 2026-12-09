@@ -114,7 +114,7 @@ export async function renderBuilder() {
         <label id="lMin">Time per workout</label>
         <div class="seg c5" role="radiogroup" aria-labelledby="lMin">${[45, 60, 75, 90, 120].map(n => `<button type="button" role="radio" aria-checked="${S.minutes === n}" data-min="${n}" class="${S.minutes === n ? 'on' : ''}">${n}<span class="tiny"> min</span></button>`).join('')}</div>
         <label id="lGoal">Goal</label>
-        <div class="seg c3" role="radiogroup" aria-labelledby="lGoal">${Object.entries(L.GOALS).map(([k, g]) => `<button type="button" role="radio" aria-checked="${S.goal === k}" data-goal="${k}" class="${S.goal === k ? 'on' : ''}" aria-label="${esc(g.name)}">${esc(g.short || g.name)}</button>`).join('')}</div>
+        <div class="seg c2" role="radiogroup" aria-labelledby="lGoal">${Object.entries(L.GOALS).map(([k, g]) => `<button type="button" role="radio" aria-checked="${S.goal === k}" data-goal="${k}" class="${S.goal === k ? 'on' : ''}" aria-label="${esc(g.name)}">${esc(g.short || g.name)}</button>`).join('')}</div>
         <div class="muted tiny" style="margin-top:6px">${esc(G.blurb)} <a href="#/learn/${L.goalOf(S.goal)}">More ›</a></div>
         <label id="lExp">Experience</label>
         <div class="seg c3" role="radiogroup" aria-labelledby="lExp">${Object.entries(L.EXPERIENCE).map(([k, x]) => `<button type="button" role="radio" aria-checked="${S.exp === k}" data-exp="${k}" class="${S.exp === k ? 'on' : ''}" aria-label="${esc(x.name)}">${esc(x.short)}</button>`).join('')}</div>
@@ -307,9 +307,10 @@ export async function renderBuilder() {
     const libById = new Map(lib.map(e => [e.id, e]));
     for (let w = 1; w <= S.weeks; w++) {
       S.plan.forEach((d, i) => days.push({ week: w, day_index: i + 1, label: d.label,
-        exercises: d.slots.map(s => { const kind = libById.get(s.exerciseId)?.kind;
+        exercises: d.slots.map(s => { const ex = libById.get(s.exerciseId), kind = ex?.kind;
           // v1.16.0 (audit T4): the chosen effort style sets the floor (Standard / Main lifts ≥1 / Conservative).
-          const { rir, deload } = L.effortRir(w, S.weeks, S.goal, kind, S.effort);
+          // v1.22.0: the muscle too — Hybrid Soccer keeps legs/core 3 reps short.
+          const { rir, deload } = L.effortRir(w, S.weeks, S.goal, kind, S.effort, ex?.muscle_group);
           return { exercise_id: s.exerciseId, target_sets: deload ? L.deloadSets(s.sets) : Number(s.sets), target_rir: rir }; }) }));
     }
     const { data: mesoId, error } = await sb.rpc('create_mesocycle', { p: { client_key: S.clientKey, name: S.name.trim(), weeks: S.weeks,

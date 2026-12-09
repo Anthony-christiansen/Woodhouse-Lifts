@@ -64,7 +64,7 @@ async def main():
         # builder: goals and indirect sets
         await pg.goto(B+'#/new'); await pg.wait_for_timeout(1000)
         labels=await pg.locator('[data-goal]').all_inner_texts()
-        ok('goal buttons: Hypertrophy / Strength / Athletic*', labels==['Hypertrophy','Strength','Athletic*'], labels)
+        ok('goal buttons: Hypertrophy / Strength / Athletic* / Hybrid (v1.22.0)', labels==['Hypertrophy','Strength','Athletic*','Hybrid'], labels)
         ok('full names for screen readers', await pg.get_attribute('[data-goal="athletic"]','aria-label')=='Athleticism (experimental)')
         await pg.click('[data-goal="athletic"]'); await pg.wait_for_timeout(200)
         ok('athletic explains it is experimental', 'Experimental' in await pg.inner_text('main'))

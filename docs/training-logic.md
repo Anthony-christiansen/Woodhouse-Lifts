@@ -122,15 +122,29 @@ Why:
 - Power improves with moderate loads lifted explosively and with low-to-moderate volume (≤24 reps × sets) (ACSM 2026). Plyometrics help jump, sprint and change of direction (Oliver 2024; Zheng 2025).
 - Narrower rep ranges make double progression add load sooner. That is what strength and power training need.
 
-### 1.11 Hybrid Soccer version of a meso (v1.22.0)
+### 1.11 Hybrid Soccer mode (v1.22.0)
 
-A **variant**, not a new engine. "Make a Hybrid Soccer version…" on a meso page copies that meso and changes only what hasn't been done yet. Everything here lives in `hybrid.js` and only runs for a meso with `variant = 'hybrid_soccer'`; every other meso (and the bodybuilding engine itself) is unchanged.
+**Hybrid Soccer is a training goal (mode), like Strength or Athleticism** (`mesocycles.goal = 'hybrid'`). The goal is what drives the feedback and progression you see, in two ways to get one:
+- **Build a meso by hand** and pick *Hybrid* in step 1. Starting weekly sets: legs and core ×0.55, upper body ×0.8 of the hypertrophy targets. Each exercise keeps its own rep range (heavy loads are what hold muscle). Legs/core stay **3 reps short** every hard week; upper body never below **2**.
+- **Make a Hybrid Soccer version…** of an existing meso (below): a copy that switches to this goal from the first unstarted week.
+
+What the goal changes in the engine (`logic.js` `GOALS.hybrid`, `targetRir(…, muscle)`, `goalSetDelta`) — and nothing else:
+| Driver | Hypertrophy | Hybrid Soccer |
+|---|---|---|
+| Starting weekly sets | as §2.1 | legs/core ×0.55, upper ×0.8 |
+| RIR in hard weeks | 3 → 0 ramp | legs/core **3**; upper body the ramp with a floor of **2** |
+| Your recovery/performance ratings → next week's sets | can add, hold or cut (§5) | **hold or cut only** — when the ratings would add a set, the note says "Hybrid Soccer: sets don't go up automatically — held" |
+| Weight progression | §4 | unchanged (§4) |
+| Light week | §1.8 | §1.8, RIR never below 2, and conditioning cut too |
+| Conditioning card | — | on every workout (phases below) |
+
+Everything else (the fork, conditioning, gates) lives in `hybrid.js` and only runs for a Hybrid Soccer meso; every other meso is unchanged. `variant = 'hybrid_soccer'` only records that a meso was made by forking another one (lineage).
 
 **What is copied exactly.** Same days, same exercises (same exercise IDs), same order on each day, same week the meso is on. Every finished workout, every logged set, the workout in progress (finished and entered-but-unfinished sets), and every exercise and muscle rating up to the moment of the fork (the *cutoff*, shown in the preview). Copies keep a `copied_from` link to the original row.
 
 **Counted once.** History-wide numbers (Home stats, records/PRs, strength trends, library history, cardio totals) skip rows with `copied_from` set, so a workout done before the fork counts once whichever version you're on. Inside the hybrid meso the copies are used normally (progression, ratings, weekly volume), so it picks up exactly where the original was.
 
-**What changes — only unstarted lift prescriptions, from the first week with an unstarted day:**
+**The fork — what changes: only unstarted lift prescriptions, from the first week with an unstarted day:**
 
 | | Rule | Why |
 |---|---|---|
@@ -142,6 +156,10 @@ A **variant**, not a new engine. "Make a Hybrid Soccer version…" on a meso pag
 | RIR, upper body | **3** in the first hybrid week, then **2** | Brief: 2–3 |
 | Light (deload) week | the original's deload rule applied to the hybrid's previous week; RIR never below 2 | Conditioning is cut in the same week (below) |
 | Automatic set increases | **off** — feedback can hold or cut sets, never add | Brief: no forced increases; hold volume for at least the first 2 weeks |
+
+*Keep the most muscle (default, owner's choice 2026-12-09: "maintain as much muscle mass as possible").* Per muscle, whichever of the two options below keeps more sets: legs and core land in their 4–6 guide range when the original allows it, upper body keeps about 80%.
+
+*≈55 / 80%.* The straight percentage cut in the table above.
 
 *Guide mode.* The preview can instead fit the brief's starting ranges (effective weekly sets; a secondary muscle counts 0.5): chest and back 8–10, side delts 6–8, rear delts 4–6, biceps and triceps 4–6, each leg muscle 4–6, core 4–6 — still never above the original and never below 1 set per exercise. The per-muscle table in the preview marks with ⚠ any muscle that can't land in its range, and why that happens: **"at least 1 set per exercise" wins** (e.g. ten core exercises in a week can't be cut below 10 sets), and **"never above the original" wins** (a muscle that started below the range stays below it).
 

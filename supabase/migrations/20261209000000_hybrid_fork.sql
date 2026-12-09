@@ -4,7 +4,7 @@
 --
 -- Data model
 --  * mesocycles.forked_from / fork_cutoff / fork_key / variant / hybrid  — lineage + per-meso hybrid settings.
---    Only a meso with variant = 'hybrid_soccer' gets hybrid behaviour; every other meso is unchanged.
+--    variant = 'hybrid_soccer' marks a fork (lineage); the behaviour comes from goal = 'hybrid' (any meso with that goal).
 --  * status 'paused' — a program you switched away from. It keeps its position and can be switched back to.
 --  * copied_from on workout_days / workout_exercises / sets / exercise_feedback / muscle_feedback — a copy made by the
 --    fork points at the row it came from. A copy is the SAME physical workout, so lifetime history, PRs, the dashboard
@@ -13,13 +13,20 @@
 --  * conditioning_logs — hybrid conditioning (easy aerobic, walk-jog, accelerations, jumps) with minutes, distance,
 --    reps, intensity, jump contacts, session RPE and next-day symptoms, kept apart from lifting sets.
 
+-- Hybrid Soccer is a training goal (mode) like strength / athletic: it drives the starting volume, RIR, feedback
+-- (sets never rise automatically) and the conditioning card — for a meso built by hand or forked from another.
+alter table public.mesocycles drop constraint if exists mesocycles_goal_check;
+alter table public.mesocycles add constraint mesocycles_goal_check check (goal in ('hypertrophy', 'strength', 'athletic', 'hybrid'));
+alter table public.templates drop constraint if exists templates_goal_check;
+alter table public.templates add constraint templates_goal_check check (goal in ('hypertrophy', 'strength', 'athletic', 'hybrid'));
+
 alter table public.mesocycles
   add column if not exists forked_from uuid references public.mesocycles(id) on delete set null,
   add column if not exists fork_cutoff timestamptz,
   add column if not exists fork_key uuid,
   add column if not exists variant text check (variant is null or variant in ('hybrid_soccer')),
   add column if not exists hybrid jsonb;
-comment on column public.mesocycles.variant is 'null = normal engine. hybrid_soccer = hybrid rules (no automatic set increases, conditioning block).';
+comment on column public.mesocycles.variant is 'null = not a fork. hybrid_soccer = made by fork_mesocycle from another meso (lineage). Behaviour comes from goal = hybrid.';
 comment on column public.mesocycles.hybrid is 'hybrid settings: start_week (first week with hybrid prescriptions), phase_offset, impact_cleared (owner-confirmed clinician/PT clearance; the app never grants clearance), volume_mode.';
 
 alter table public.mesocycles drop constraint if exists mesocycles_status_check;
@@ -170,7 +177,7 @@ begin
   if uid is null then raise exception 'Not signed in' using errcode = '28000'; end if;
   select * into src from public.mesocycles where id = nullif(p->>'source', '')::uuid and user_id = uid for update;
   if not found then raise exception 'Mesocycle not found' using errcode = 'P0002'; end if;
-  if src.variant is not null then raise exception 'This meso is already a hybrid — fork the original instead' using errcode = '22023'; end if;
+  if src.variant is not null or src.goal = 'hybrid' then raise exception 'This meso is already a hybrid — fork the original instead' using errcode = '22023'; end if;
   if src.status not in ('active', 'paused', 'planned') then raise exception 'Only a current program can be forked' using errcode = '22023'; end if;
   if cutoff > now() + interval '5 minutes' then raise exception 'The cutoff can''t be in the future' using errcode = '22023'; end if;
 
@@ -206,7 +213,7 @@ begin
   insert into public.mesocycles (user_id, name, weeks, days_per_week, start_date, status, source, notes, focus, priorities, started_on,
       goal, carry_meso_id, carry_week, light_week_undo, forked_from, fork_cutoff, fork_key, variant, hybrid)
   values (uid, coalesce(nullif(trim(p->>'name'), ''), src.name || ' — Hybrid Soccer'), src.weeks, src.days_per_week, src.start_date, 'active',
-      src.source, src.notes, src.focus, src.priorities, src.started_on, src.goal, src.carry_meso_id, src.carry_week, src.light_week_undo,
+      src.source, src.notes, src.focus, src.priorities, src.started_on, 'hybrid', src.carry_meso_id, src.carry_week, src.light_week_undo,
       src.id, cutoff, key, 'hybrid_soccer', coalesce(p->'hybrid', '{}'::jsonb))
   returning id into mid;
 

@@ -59,8 +59,9 @@ export async function applyAdjustment(fb, R, meso) {
     const prevWeeklyTotal = bothWeeks.filter(w => w.workout_days.week === src.week).reduce((a, w) => a + (w.target_sets || 0), 0);
     const sess = weekWes.filter(w => w.workout_day_id === target.id).sort((a, b) => a.position - b.position);
     const weeklyTotal = weekWes.reduce((a, w) => a + w.target_sets, 0);
-    // v1.22.0: a Hybrid Soccer meso never adds sets automatically (it can still trim them, and hold RIR).
-    const changes = L.distributeDelta(sess, isHybrid(meso) ? Math.min(0, adj.delta) : adj.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
+    // v1.22.0: the meso's goal (mode) has the last word on the change — Hybrid Soccer holds or trims, never adds.
+    const gd = L.goalSetDelta(isHybrid(meso) ? 'hybrid' : meso.goal, adj.delta);
+    const changes = L.distributeDelta(sess, gd.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
     const srcWes = check(await sb.from('workout_exercises').select('target_rir, exercises!inner(muscle_group)').eq('workout_day_id', src.id).eq('exercises.muscle_group', fb.muscle_group));
     const srcRir = srcWes[0]?.target_rir;
     // Everything below goes to the database as ONE call that runs at most once per feedback entry
@@ -85,7 +86,7 @@ export async function applyAdjustment(fb, R, meso) {
     // Explain the decision like a coach (review #2): what changed, and why.
     const applied_delta = changes.reduce((a, c) => a + c.target_sets - (sess.find(w => w.id === c.id)?.target_sets || 0), 0);
     const after = weeklyTotal + applied_delta;
-    const why = adj.delta > 0 && applied_delta < adj.delta ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but it's at the weekly limit for this muscle — ${applied_delta > 0 ? `+${applied_delta} only` : 'held'}` : adj.why;
+    const why = gd.capped ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but ${gd.why}` : adj.delta > 0 && applied_delta < adj.delta ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but it's at the weekly limit for this muscle — ${applied_delta > 0 ? `+${applied_delta} only` : 'held'}` : adj.why;
     if (applied) toast(`${fb.muscle_group}: ${applied_delta ? `${weeklyTotal} → ${after}` : `kept at ${weeklyTotal}`} weekly sets — ${why}${adj.holdRir ? '; RIR held' : ''}.`, false, 5000);
     return;
   }
@@ -359,6 +360,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
     ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
+    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Soccer.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Conditioning is below.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {
@@ -959,9 +961,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           const kind = pick.kind, goalName = meso.goal;
           // Follow the meso's effort style (v1.16.0): read it back from today's targets — any lift above this week's
           // normal target shows a floor (main lifts ≥1, or Conservative).
-          const above = k => wes.filter(z => (z.exercises.kind === 'compound') === (k === 'compound') && z.target_rir != null && z.target_rir > L.targetRir(day.week, meso.weeks, goalName, k).rir).map(z => z.target_rir);
+          const above = k => wes.filter(z => (z.exercises.kind === 'compound') === (k === 'compound') && z.target_rir != null && z.target_rir > L.targetRir(day.week, meso.weeks, goalName, k, z.exercises.muscle_group).rir).map(z => z.target_rir);
           const mode = above('isolation').length || above('compound').some(r => r >= 2) ? 'conservative' : above('compound').length ? 'main1' : 'standard';
-          const rirAt = w => L.effortRir(w, meso.weeks, goalName, kind, mode);
+          const rirAt = w => L.effortRir(w, meso.weeks, goalName, kind, mode, pick.muscle_group);
           const row = (dId, w, pos) => { const r = rirAt(w); return { workout_day_id: dId, exercise_id: pick.id, position: pos, target_sets: r.deload ? L.deloadSets(sets) : sets, target_rir: r.rir }; };
           const pos = Math.max(0, ...wes.map(w => w.position || 0)) + 1;
           try {

@@ -12,7 +12,7 @@ const week = w => [
   ...day(5, [['Shoulders', 3], ['Shoulders', 3], ['Triceps', 2], ['Triceps', 2], ['Chest', 2], ['Biceps', 3], ['Biceps', 3], ['Back', 3], ['Forearms', 3], ['Abs', 2], ['Abs', 2], ['Cardio', 2, { load_type: 'cardio' }]]),
 ].map(r => ({ ...r, week: w, id: `w${w}d${r.day_index}p${r.position}`, target_rir: w === 5 ? 4 : r.target_rir }));
 const rows = [2, 3, 4, 5].flatMap(week);
-const { plan, weeks } = H.hybridPlan(rows, { startWeek: 2, weeks: 5 });
+const { plan, weeks } = H.hybridPlan(rows, { startWeek: 2, weeks: 5, mode: 'percent' });
 const get = id => plan.find(p => p.source_we === id);
 const src = id => rows.find(r => r.id === id);
 
@@ -41,8 +41,14 @@ assert.deepEqual(['w2d1p1', 'w2d1p3', 'w2d4p1', 'w2d4p4'].map(i => get(i).target
 assert.equal(get('w5d1p1').target_sets, Math.max(1, Math.round(get('w4d1p1').target_sets * 0.7)));
 // (10) no recursion: planning from an already-planned (hybrid) week reduces again — so the fork refuses hybrids;
 // and the plan itself is a pure function of the SOURCE sets (same input → same output)
-assert.deepEqual(H.hybridPlan(rows, { startWeek: 2, weeks: 5 }).plan, plan, 'deterministic');
+assert.deepEqual(H.hybridPlan(rows, { startWeek: 2, weeks: 5, mode: 'percent' }).plan, plan, 'deterministic');
 // guidance mode holds muscles inside the guide where the exercise list allows
+// 'retain' (default): per muscle the larger of percent and guide — never above the source, ≥1 per lift
+{ const r = H.hybridPlan(rows, { startWeek: 2, weeks: 5 }).weeks[2].muscles, p = weeks[2].muscles, gg = H.hybridPlan(rows, { startWeek: 2, weeks: 5, mode: 'guide' }).weeks[2].muscles;
+  for (const m of r) { const a = p.find(x => x.muscle === m.muscle), b = gg.find(x => x.muscle === m.muscle);
+    assert.ok(m.after >= Math.min(a.after, b.after) && m.after <= m.before, `retain ${m.muscle}: ${m.after} vs percent ${a.after} / guide ${b.after}`); } }
+// Hybrid as a goal (mode): isHybrid follows meso.goal; a fork is also hybrid
+assert.equal(H.isHybrid({ goal: 'hybrid' }), true); assert.equal(H.isHybrid({ goal: 'athletic' }), false); assert.equal(H.isHybrid({ variant: 'hybrid_soccer' }), true);
 const g = H.hybridPlan(rows, { startWeek: 2, weeks: 5, mode: 'guide' }).weeks[2].muscles;
 const gm = Object.fromEntries(g.map(m => [m.muscle, m]));
 assert.equal(gm.Biceps.after, 6, 'guide mode: biceps down to 6'); assert.equal(gm.Abs.after, 10, 'guide mode: core can only go to one set per exercise (10)');
@@ -78,4 +84,15 @@ assert.equal(H.conditioningFor(5, 'upper', { deload: true })[0].minutes, 28, 'li
 // slots and day kinds
 assert.deepEqual(H.slotsFor([{ day_index: 1, kind: 'lower' }, { day_index: 2, kind: 'upper' }, { day_index: 4, kind: 'lower' }]), { 1: 'lower1', 2: 'upper', 4: 'lower2' });
 assert.equal(H.dayKind(week(2).filter(r => r.day_index === 1)), 'lower'); assert.equal(H.dayKind(week(2).filter(r => r.day_index === 3)), 'upper');
-console.log('HYBRID RULES PASSED (allocation, min sets, RIR floors, light week, guide mode, conditioning phases, clearance and recovery gates)');
+// Hybrid Soccer as a goal in the engine (logic.js)
+{ const L = await import('../logic.js');
+  assert.equal(L.goalOf('hybrid'), 'hybrid');
+  for (let w = 1; w <= 4; w++) { assert.equal(L.targetRir(w, 5, 'hybrid', 'compound', 'Quads').rir, 3, `legs 3 RIR wk ${w}`); assert.equal(L.targetRir(w, 5, 'hybrid', 'isolation', 'Abs').rir, 3);
+    assert.ok(L.targetRir(w, 5, 'hybrid', 'compound', 'Chest').rir >= 2, `upper ≥2 wk ${w}`); }
+  assert.equal(L.targetRir(4, 5, 'hypertrophy', 'compound', 'Quads').rir, L.targetRir(4, 5, 'hypertrophy', 'compound').rir, 'other goals ignore the muscle');
+  assert.ok(L.targetRir(5, 5, 'hybrid', 'compound', 'Quads').deload, 'light week stays light');
+  assert.ok(L.weeklyTarget('Quads', 'grow', 'whole', 'hybrid') < L.weeklyTarget('Quads', 'grow', 'whole', 'hypertrophy') * 0.6 + 1, 'legs ≈55%');
+  assert.equal(L.weeklyTarget('Chest', 'grow', 'whole', 'hybrid'), Math.max(2, Math.round(L.weeklyTarget('Chest', 'grow', 'whole', 'hypertrophy') * 0.8)), 'upper ≈80%');
+  assert.deepEqual(L.goalSetDelta('hybrid', 2).delta, 0); assert.equal(L.goalSetDelta('hybrid', -1).delta, -1); assert.equal(L.goalSetDelta('athletic', 2).delta, 2);
+  assert.equal(L.effortRir(2, 5, 'hybrid', 'compound', 'standard', 'Hamstrings').rir, 3); }
+console.log('HYBRID RULES PASSED (allocation, min sets, RIR floors, light week, guide mode, conditioning phases, clearance and recovery gates, hybrid goal in the engine)');

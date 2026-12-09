@@ -16,9 +16,11 @@ const A = '11111111-1111-1111-1111-111111111111';
 await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@example.com');
   insert into public.mesocycles (id, user_id, name, weeks, days_per_week, focus, status) values ('aaaaaaaa-0000-0000-0000-000000000001', '${A}', 'Paused one', 4, 3, 'whole', 'paused');`);
 let h = await has(); must(h.col === 1 && h.tbl === 1 && h.fn === 2 && await rls(), 'migrated');
+await q(`update public.mesocycles set goal = 'hybrid' where id = 'aaaaaaaa-0000-0000-0000-000000000001'`);   // a Hybrid Soccer meso
 await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261209000000_hybrid_fork.sql', import.meta.url), 'utf8'));
 h = await has(); must(h.col === 0 && h.tbl === 0 && h.fn === 0 && await rls(), 'rolled back: gone, RLS on');
 must((await q(`select status from public.mesocycles where id = 'aaaaaaaa-0000-0000-0000-000000000001'`))[0].status === 'completed', 'paused meso moved to completed (old check allows it)');
+must((await q(`select goal from public.mesocycles where id = 'aaaaaaaa-0000-0000-0000-000000000001'`))[0].goal === 'hypertrophy', 'hybrid goal back to hypertrophy (old check allows it)');
 await db.exec(`set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${A}","role":"authenticated"}', false);`);
 await q(`select public.dashboard_stats('UTC')`); await q(`select * from public.lift_sessions()`);   // still run without the columns
 await db.exec(`reset role;`);

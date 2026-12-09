@@ -497,6 +497,14 @@ export async function runChecks(db) {
       assert.equal((await as(db, A, `select count(*)::int n from public.mesocycles where forked_from = $1`, [src]))[0].n, 1, '(6) one fork');
       // (10) a hybrid can't be forked again (no stacked reductions)
       await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: hyb, key: uuid(), plan: [] }]), /already a hybrid/, '(10) no fork of a fork');
+      // Hybrid Soccer is a goal (mode): the fork gets goal 'hybrid', the original keeps its own; a hand-built hybrid meso is allowed and can't be forked either
+      assert.equal((await as(db, A, `select goal from public.mesocycles where id = $1`, [hyb]))[0].goal, 'hybrid', 'fork runs in Hybrid Soccer mode');
+      assert.notEqual((await as(db, A, `select goal from public.mesocycles where id = $1`, [src]))[0].goal, 'hybrid', 'original keeps its goal');
+      const hand = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week, goal, status) values ('Hand-built hybrid', 4, 3, 'hybrid', 'planned') returning id`))[0].id;
+      await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: hand, key: uuid(), plan: [] }]), /already a hybrid/, 'a hand-built hybrid meso is not forked again');
+      await assert.rejects(as(db, A, `update public.mesocycles set goal = 'soccer' where id = $1`, [hand]), /goal_check/, 'unknown goals still refused');
+      await as(db, A, `delete from public.mesocycles where id = $1`, [hand]);
+      await as(db, A, `insert into public.templates (name, focus, goal, priorities, weeks, days_per_week, plan) values ('Hybrid tpl', 'whole', 'hybrid', '{}', 4, 3, '[]')`);
       // (7) branch edits are isolated
       const h21 = await dayOf(hyb, 2, 1), [h21a] = await wesOf(h21.id);
       await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 100, 11, now())`, [h21a.id]);

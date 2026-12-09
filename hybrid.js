@@ -1,10 +1,11 @@
 // Woodhouse Lifts — Hybrid Soccer rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
-// Used ONLY for a meso with variant = 'hybrid_soccer'. The bodybuilding engine (logic.js) is unchanged and every other
-// meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
+// Used ONLY for a meso whose goal is 'hybrid' (Hybrid Soccer mode — picked when building a meso, or set by a fork).
+// The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
 import { LOWER, deloadSets } from './logic.js?v=84';
 
 export const VARIANT = 'hybrid_soccer';
-export const isHybrid = meso => meso?.variant === VARIANT;
+// Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
+export const isHybrid = meso => meso?.goal === 'hybrid' || meso?.variant === VARIANT;
 
 // Lower body (and core) start at ~55 % of the source week's planned sets, upper body at ~80 %.
 export const LOWER_SET = new Set([...LOWER, 'Abs']);
@@ -50,10 +51,12 @@ const effective = (rows, sets) => {   // primary sets + 0.5 × secondary (the ap
  * The hybrid plan for a source meso's FUTURE weeks.
  * rows: every lift of every unstarted day from startWeek on: { id, week, day_index, position, muscle, secondary, load_type, target_sets, target_rir }
  * Cardio rows are left alone (conditioning is planned separately). Returns { plan:[{source_we,target_sets,target_rir}], weeks:{…summary} }.
- * mode 'percent' (default): ~55 % lower / ~80 % upper of that week's planned sets. 'guide': the same, then held inside the
- * guidance range. Either way every lift keeps ≥ 1 set per session and nothing goes up.
+ * mode 'retain' (default, owner 2026-12-09: "maintain as much muscle mass as possible"): per muscle, the larger of the two
+ * below — legs/core land in their guide range, upper body keeps ~80 %. 'percent': ~55 % lower / ~80 % upper of that
+ * week's planned sets. 'guide': the same, then held inside the guidance range. Every lift keeps ≥ 1 set per session and
+ * nothing goes up.
  */
-export function hybridPlan(rows, { startWeek, weeks, mode = 'percent' } = {}) {
+export function hybridPlan(rows, { startWeek, weeks, mode = 'retain' } = {}) {
   const lifts = rows.filter(r => r.load_type !== 'cardio' && r.muscle !== 'Cardio');
   const byWeek = {}; for (const r of lifts) (byWeek[r.week] = byWeek[r.week] || []).push(r);
   const plan = [], summary = {}, planned = {};
@@ -70,8 +73,8 @@ export function hybridPlan(rows, { startWeek, weeks, mode = 'percent' } = {}) {
       for (const m of muscles) {
         const idx = wk.map((r, i) => r.muscle === m ? i : -1).filter(i => i >= 0);
         const src = idx.reduce((a, i) => a + (wk[i].target_sets || 0), 0);
-        let target = Math.round(src * PCT[kindOf(m)]);
-        if (mode === 'guide' && GUIDE[m]) target = Math.min(Math.max(target, GUIDE[m][0]), GUIDE[m][1]);
+        const pct = Math.round(src * PCT[kindOf(m)]), guided = GUIDE[m] ? Math.min(Math.max(pct, GUIDE[m][0]), GUIDE[m][1]) : pct;
+        const target = mode === 'guide' ? guided : mode === 'retain' ? Math.max(pct, guided) : pct;
         const got = allocate(idx.map(i => wk[i]), target);
         idx.forEach((i, k) => { sets[i] = got[k]; });
       }

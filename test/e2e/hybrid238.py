@@ -7,6 +7,9 @@
 #  - hybrid meso page: lineage, no second fork button, impact clearance needs a confirm
 #  - hybrid workout: conditioning card, logging, next-day symptoms, "worse" pauses impact
 #  - a normal meso's workout has no conditioning card
+#  - Hybrid Soccer is a goal (mode): pick it when building a meso by hand → saved as goal 'hybrid', legs/core 3 RIR,
+#    upper ≥2; that meso gets the conditioning card and the mode card, with no fork lineage
+#  - feedback drivers: the same rating that adds sets in a hypertrophy meso holds them in Hybrid Soccer mode, and says why
 #  - no page errors
 import os, asyncio, subprocess, sys, json, re
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.abspath(os.path.join(HERE,'..','..'))
@@ -17,6 +20,9 @@ MOCK=open(HERE+'/mock-supabase.js').read(); B=f'http://localhost:{PORT}/'
 R=[]
 def ok(n,c,x=''): R.append(('PASS' if c else 'FAIL',n,x))
 HYB={'variant':'hybrid_soccer','forked_from':'m0','fork_cutoff':'2026-12-09T18:00:00Z','hybrid':{'start_week':1,'phase_offset':0,'impact_cleared':False,'volume_mode':'percent'}}
+LEG={'Quads','Hamstrings','Glutes','Calves','Abs'}
+MUSCLE=dict(re.findall(r"ex\('(\w+)','[^']*','(\w+)'", MOCK))
+FB=open(HERE+'/feedback216.py').read().split('FIX = """')[1].split('"""')[0]
 ORIG=[{'id':'m0','name':'Whole Body Meso A','weeks':5,'days_per_week':4,'status':'paused','focus':'whole','priorities':{}}]
 async def ctxp(br, init='', errs=None):
     ctx=await br.new_context(viewport={'width':390,'height':844},is_mobile=True)
@@ -46,8 +52,8 @@ async def main():
         before=await sh.locator('.hyb-table').inner_text()
         await sh.locator('[data-mode="guide"]').click(); await pg.wait_for_timeout(300)
         ok('guide-mode toggle redraws', await pg.locator('#sheet:not([hidden]) [data-mode="guide"].on').count()==1)
-        await pg.locator('#sheet:not([hidden]) [data-mode="percent"]').click(); await pg.wait_for_timeout(300)
-        ok('back to percent: same table as before', await pg.locator('#sheet:not([hidden]) .hyb-table').inner_text()==before)
+        await pg.locator('#sheet:not([hidden]) [data-mode="retain"]').click(); await pg.wait_for_timeout(300)
+        ok('back to "Keep the most muscle": same table as before', await pg.locator('#sheet:not([hidden]) .hyb-table').inner_text()==before)
         await pg.locator('#sheet:not([hidden]) #fkGo').click(); await pg.wait_for_timeout(1200)
         d=await rpcs(pg,'fork_mesocycle'); c=d[-1]['p'] if len(d)==2 else {}
         ok('create: second fork call, not a dry run', len(d)==2 and not c.get('dry_run'), d[-1:] )
@@ -57,6 +63,7 @@ async def main():
         ok('create: a plan for the unstarted lifts', len(plan)>0, len(plan))
         ok('create: every lift keeps ≥1 set', all(r['target_sets']>=1 for r in plan), plan[:3])
         ok('create: RIR never below 2', all(r['target_rir']>=2 for r in plan), plan[:3])
+        ok('create: "Keep the most muscle" is the default', (c.get('hybrid') or {}).get('volume_mode')=='retain', c.get('hybrid'))
         ok('create: hybrid settings start at phase 1, impact off', (c.get('hybrid') or {}).get('phase_offset')==0 and (c.get('hybrid') or {}).get('impact_cleared') is False, c.get('hybrid'))
         ok('create: goes to the new meso', pg.url.endswith('#/meso/m9'), pg.url)
         await ctx.close()
@@ -140,6 +147,54 @@ async def main():
         ctx,pg=await ctxp(br, '', errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500)
         ok('normal meso workout: no conditioning card', await pg.locator('#hybridCond').count()==0)
         await ctx.close()
+        # 10. build a meso by hand in Hybrid Soccer mode
+        ctx,pg=await ctxp(br, '', errs); await pg.goto(B+'#/new'); await pg.wait_for_timeout(1000)
+        hb=pg.locator('[data-goal="hybrid"]')
+        ok('builder: Hybrid Soccer is one of the modes', await hb.count()==1 and await pg.locator('[data-goal]').count()==4)
+        await hb.click(); await pg.wait_for_timeout(200)
+        t=await pg.inner_text('main')
+        ok('builder: the mode explains itself', 'Keep your muscle' in t and await pg.locator('a[href="#/learn/hybrid"]').count()==1, t[:300])
+        await pg.fill('#name','Soccer block'); await pg.click('#next'); await pg.wait_for_timeout(800)
+        if await pg.locator('#propNo').count(): await pg.click('#propNo'); await pg.wait_for_timeout(300)
+        if await pg.locator('#fillLeft').count(): await pg.click('#fillLeft'); await pg.wait_for_timeout(300)
+        await pg.evaluate("[...document.querySelectorAll('[data-se]')].forEach(s=>{ if(!s.value && s.options.length>1){ s.value=s.options[1].value; s.dispatchEvent(new Event('change')); } })")
+        await pg.evaluate("[...document.querySelectorAll('[data-rm]')].reverse().forEach(b=>{ const s=document.querySelector(`[data-se=\"${b.dataset.rm}\"]`); if(s && !s.value) b.click(); })")
+        await pg.click('#create'); await pg.wait_for_timeout(900)
+        c=(await pg.evaluate("(window.__creates||[]).pop()") or {}).get('p',{})
+        ok('created with goal hybrid', c.get('goal')=='hybrid', c.get('goal'))
+        ex=[(d['week'],x) for d in c.get('days',[]) if d['week']<c.get('weeks',5) for x in d['exercises'] if MUSCLE.get(x['exercise_id'])!='Cardio']
+        legs=[x['target_rir'] for w,x in ex if MUSCLE.get(x['exercise_id']) in LEG]; up=[x['target_rir'] for w,x in ex if MUSCLE.get(x['exercise_id']) and MUSCLE.get(x['exercise_id']) not in LEG]
+        ok('hand-built: legs/core 3 reps short every hard week', legs and all(r==3 for r in legs), legs[:8])
+        ok('hand-built: upper body never below 2', up and all(r>=2 for r in up), up[:8])
+        await ctx.close()
+        # 11. a hand-built hybrid meso (goal only, no fork): mode card + conditioning, no lineage sentence
+        ctx,pg=await ctxp(br, "window.__MESO_PATCH = { goal: 'hybrid' };", errs); await pg.goto(B+'#/meso/m1'); await pg.wait_for_timeout(1500)
+        t=await pg.locator('body').inner_text()
+        ok('hand-built hybrid: mode card, no "shared history" line, no fork button', 'Hybrid Soccer mode' in t and 'shared history' not in t and await pg.locator('#forkHyb').count()==0, t[:300])
+        await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
+        ok('hand-built hybrid: conditioning card on the workout', await pg.locator('#hybridCond [data-cond]').count()==1)
+        ok('hand-built hybrid: the mode tip on the workout', 'Hybrid Soccer.' in await pg.locator('body').inner_text())
+        await ctx.close()
+        # 12. feedback drivers: same recovery answer, hypertrophy vs Hybrid Soccer
+        async def adj(goal):
+            # a Chest stall two sessions running with good recovery and an easy workload → the engine asks for +1 set
+            fx=FB.replace("workload: 1, joint_pain: 0, pump: 2, performance: 0","workload: 0, joint_pain: 0, pump: 1, performance: 0").replace("return rpcOk || wrote ? [] : [__row];","return rpcOk || wrote ? [] : [{ ...__row, id: 'mf0', soreness: 0, adjusted: true, workout_days: { ...__row.workout_days, completed_at: '2026-11-03T18:00:00Z' } }, __row];")
+            fx+="window.__WE_PATCH = w => !w.workout_days ? w : ['w1', 'w2'].includes(w.id) ? { ...w, target_sets: 2 } : { ...w, target_sets: 1, workout_day_id: 'd21', workout_days: { ...w.workout_days, id: 'd21', week: 2 } };"
+            ctx,pg=await ctxp(br, fx+(f"window.__MESO_PATCH = {{ goal: '{goal}' }};" if goal else ''), errs)
+            await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1300)
+            if not await pg.get_by_text('Before you start').count(): await ctx.close(); return None, ''
+            await pg.locator('[data-k="soreness"][data-m="Chest"][data-v="0"], [data-k="soreness"][data-m="Chest"]').first.click()
+            await pg.click('#go'); await pg.wait_for_timeout(1500)
+            r=await pg.evaluate("(window.__rpcs||[]).filter(r => r.fn === 'apply_feedback_adjustment').map(r => r.args.p_changes)")
+            toast=await pg.evaluate("[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).join(' | ')")
+            wes=await pg.evaluate("Object.fromEntries([...document.querySelectorAll('.card[data-we]')].map(c => [c.dataset.we, 0]))")
+            await ctx.close(); return (r[0] if r else None), toast
+        base,_=await adj(None); hyb,toast=await adj('hybrid')
+        cur={'w1':2,'w2':2,'w3':1,'w4':1,'w5':1}
+        grew=lambda ch: [c for c in (ch or []) if c.get('target_sets') is not None and c['target_sets']>cur.get(c['id'].split('_')[0], 99)]
+        ok('hypertrophy: this rating adds sets (the test means something)', bool(grew(base)), base)
+        ok('Hybrid Soccer: the same rating adds none', hyb is not None and not grew(hyb), hyb)
+        ok('Hybrid Soccer: the coach note says why', 'Hybrid Soccer: sets don’t go up automatically' in toast, toast[:240])
         ok('no page errors', not errs, errs[:3])
         await br.close()
     srv.terminate()
