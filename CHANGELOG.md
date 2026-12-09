@@ -12,6 +12,12 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## CI — 2026-12-09 · Every test runs to completion; a cancelled run can't count as a pass (independent audit 2026-12-08, F02)
+
+No app change (no version bump).
+- **Why:** the tests for 1.21.20 on `main` (d136905, run 47908530643) were *cancelled*, not passed: "The job has exceeded the maximum execution time of 20m0s" — about 5 min of setup, then ~14 min of browser tests one after another, and the suite keeps growing. Pages deployed anyway, so that release never had a completed green run.
+- **Now** (`.github/workflows/tests.yml`): engine/database/drill/privacy/names checks in one job (20 min limit); the 65+ browser test files in **4 parallel shards** (25 min limit each, each test's time printed, logs kept 14 days); and a final **"all tests passed"** job that is red unless every job succeeded *and* the shards together ran every `test/e2e/*.py` exactly once. Nothing was removed or allowed to fail. A newer push to the same PR cancels the older PR run; runs on `main` are never cancelled that way.
+- **Release gate:** PLAYBOOK §4 step 7a. Proposed (needs the owner's OK, it's a repository setting): require "all tests passed" on `main`, and deploy Pages only after it.
 ## 1.22.1 — 2026-12-09 · Hybrid Soccer → Hybrid Athlete; muscle joint pain follows corrections both ways (independent audit 2026-12-08, F01 + F03)
 
 **For people using the app**

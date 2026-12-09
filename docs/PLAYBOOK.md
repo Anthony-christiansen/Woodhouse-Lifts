@@ -48,13 +48,17 @@ How every change gets to the live app, how we check it, and how we undo it. Foll
    - `node test/db.test.mjs` (fresh database from all migrations; needs `npm i @electric-sql/pglite` in `test/`)
    - `node test/restore.drill.mjs` (rollback drill, §6.3)
    - `node test/privacy.check.mjs` (no real emails or ids in the public repo, §1.8)
-   - `for f in test/e2e/*.py; do python3 "$f" | tail -1; done` (real Chromium against a mocked Supabase)
+   - `for f in test/e2e/*.py; do python3 "$f" | tail -1; done` (real Chromium against a mocked Supabase; CI runs them in 4 parallel shards, ~6 min each)
 4. Version bumped: `APP_VERSION` in `app.js`, **`latest` in `version.json` to the same number** (since 1.21.12 open apps read it and offer a reload; raise `min` only when older versions must not keep saving — the test `audit222` fails if `latest` ≠ `APP_VERSION`), `?v=` on **every** import in every file: `sed -i 's/?v=OLD/?v=NEW/g' index.html *.js screens/*.js`. Everything uses one number. **This matters more since 1.20.3:** the screens import `../app.js?v=N`, so if one file carries a different number the browser loads a *second copy* of app.js and the app breaks in odd ways. After the bump, `grep -rho '?v=[0-9]*' index.html *.js screens/*.js | sort -u` must print exactly one value.
 4a. **What's new:** add an entry for the new version to `whatsnew.js` (newest first, plain words for the person lifting — what they'll see, no file or test names). CI fails without it (`test/whatsnew.check.mjs`). Pure behind-the-scenes releases still get one short line.
 5. Static name check: `sh test/names.check.sh` passes (CI runs it too).
 5. Docs: `CHANGELOG.md` entry **with a "Rollback" line** (§7), `docs/training-logic.md` for rule changes, `docs/HANDOFF.md` version/status.
 6. PR description: why, what changed, before/after screenshots for visible changes, regression checklist, rollback plan.
 7. Tier B/C: rollback rehearsed (`git revert` on a scratch branch builds and passes e2e; data steps proven in PGlite).
+
+**Release gate (v1.22.2, independent audit 2026-12-08 F02)**
+7a. Merge only when the PR's **"all tests passed"** check is green **for the exact commit being merged** (merge with `-f sha=<that commit>` so a newer, untested push can't slip in). That check is red whenever any job failed, was skipped, **cancelled or timed out**, or the browser shards didn't run every `test/e2e/*.py` file — a cancelled run is never a pass, and a green run on an earlier commit doesn't count. After the merge, the same workflow runs on `main`; record its result (run URL, SHA, minutes) in the release log (§10). If the run on `main` isn't green, treat it like a failed smoke test (§6).
+7b. Recommended repository settings (owner to approve; not applied by a PR): branch protection on `main` requiring the **"all tests passed"** check, and GitHub Pages deploying from a workflow that runs only after that check succeeds on `main` (today Pages deploys from the branch directly, in parallel with the tests).
 
 **Merging and deploying**
 8. Mark the rollback point *before* merging: push a release branch at the current live commit, `git push origin origin/main:refs/heads/release/vA.B.C` (A.B.C = the version live now), or confirm it exists. *(Release branches instead of git tags: the build environment's proxy refuses tag pushes. A branch marks a commit just as well.)*
