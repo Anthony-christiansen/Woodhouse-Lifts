@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.2', title: 'Safer Replace', items: [
+    '<b>Replace an exercise</b> now asks before removing the sets you already logged, waits until that exercise’s sets have synced, won’t start without signal, and puts your sets back if the switch fails part-way.',
+  ] },
   { v: '1.22.1', title: 'Hybrid Athlete, and fixing a rating fixes the muscle', items: [
     '<b>Hybrid Soccer is now Hybrid Athlete.</b> Same mode, better name: lifting to build and keep muscle alongside any sport or athletic training.',
     '<b>Joint pain follows your corrections.</b> The muscle’s joint pain is the worst of today’s exercises — now also when you lower one. Fix a mistaken “A lot” to “None” and the muscle drops with it (before, it could only go up). Skipping a rated exercise takes it out too. A joint pain you entered for the muscle yourself is kept.',

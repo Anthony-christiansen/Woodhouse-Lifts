@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.2 — 2026-12-09 · Safer Replace (independent audit 2026-12-08, F04)
+
+**For people using the app**
+- **Replace** with logged sets asks first, naming how many sets (and the rating) it removes. It waits until that exercise's sets have synced, doesn't start without signal, and if the switch fails after the sets were removed, puts the same sets back. If only the later weeks fail, today stays replaced and you're told the later weeks still have the old exercise.
+
+**Underneath**
+- `screens/workout.js` Replace: flush this exercise's queued sets first (refuse if any remain — they used to be deleted from the phone's queue *before* the switch, so a failure could lose them); `confirm()` naming the count; `navigator.onLine` check; `delete … select('*')` keeps the removed sets/rating and a failed or row-less `update … select('id')` upserts them back with `based_on = id` (the delete guard's "the deleted row itself" case); the phone's queue for that exercise is cleared only after the switch succeeds; later-weeks read/update failures are reported, not thrown.
+- Tests: browser `replace242` (18 checks; 12 failed on 1.22.1 first — incl. an unsynced set wiped from the phone), DB "F04" block (deleted rows come back with the same ids and values through the delete guard).
+- Proposed, not done (needs an approved migration): one `replace_workout_exercise(p)` database function doing it all in a single transaction.
+- No database change.
+
+**Rollback:** revert the merge (back to 1.22.1).
+
 ## CI — 2026-12-09 · Every test runs to completion; a cancelled run can't count as a pass (independent audit 2026-12-08, F02)
 
 No app change (no version bump).

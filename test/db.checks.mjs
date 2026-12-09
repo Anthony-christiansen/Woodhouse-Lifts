@@ -578,5 +578,22 @@ export async function runChecks(db) {
     await as(db, A, 'delete from public.mesocycles where id = $1', [m]);
     console.log('F03 MUSCLE JOINT-PAIN UPDATE: one column changed, everything else byte-identical, no half rows, owner only');
   }
+  // ---- v1.22.2 (audit 2026-12-08 F04): a Replace that fails after removing the sets puts the same rows back
+  {
+    const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week) values ('F04', 2, 1) returning id`))[0].id;
+    const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label) values ($1, 1, 1, 'D') returning id`, [m]))[0].id;
+    const w = (await as(db, A, `insert into public.workout_exercises (workout_day_id, exercise_id, position, target_sets, target_rir) values ($1, $2, 1, 2, 2) returning id`, [d, ex.press.id]))[0].id;
+    await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 70, 11, now()), ($1, 2, 70, 10, now())`, [w]);
+    await as(db, A, `update public.sets set based_on = gen_random_uuid() where workout_exercise_id = $1 and set_index = 1`, [w]).catch(() => {});
+    const gone = await as(db, A, `delete from public.sets where workout_exercise_id = $1 returning *`, [w]);   // what the app keeps in memory
+    assert.equal(gone.length, 2, 'F04: delete … returning gives the rows back');
+    // put back exactly as the app does: same ids and values, based_on = id ("the deleted row itself")
+    for (const r of gone) await as(db, A, `insert into public.sets select * from jsonb_populate_record(null::public.sets, $1::jsonb) on conflict (id) do nothing`, [JSON.stringify({ ...r, based_on: r.id })]);
+    const back = await as(db, A, `select id, set_index, weight, reps from public.sets where workout_exercise_id = $1 order by set_index`, [w]);
+    assert.deepEqual(back.map(r => r.id).sort(), gone.map(r => r.id).sort(), 'F04: the same set ids are back (the delete guard allows it)');
+    assert.deepEqual(back.map(r => [r.set_index, +r.weight, r.reps]), [[1, 70, 11], [2, 70, 10]], 'F04: same values');
+    await as(db, A, 'delete from public.mesocycles where id = $1', [m]);
+    console.log('F04 REPLACE PUT-BACK: deleted sets come back with the same ids and values through the delete guard');
+  }
   console.log('ALL DB TESTS PASSED');
 }

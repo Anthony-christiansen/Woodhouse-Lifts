@@ -21,6 +21,7 @@ async def main():
         cands=await pg.locator('#sheet [data-rp]').count(); ok('same-muscle options', cands>=1, cands)
         if cands:
             await pg.locator('#sheet [data-rp]').first.click(); await pg.wait_for_timeout(100)
+            pg.once('dialog', lambda d: asyncio.ensure_future(d.accept()))   # v1.22.2: Replace with logged sets asks first (audit F04)
             await pg.click('#sheet [data-scope="future"]'); await pg.wait_for_timeout(700)
             w=[x for x in await pg.evaluate('window.__writes||[]') if x[0]=='workout_exercises']
             ok('replace writes exercise_id', any('exercise_id' in json.dumps(x) for x in w), w[-3:])
