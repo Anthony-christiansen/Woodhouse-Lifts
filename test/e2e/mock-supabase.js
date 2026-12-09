@@ -28,6 +28,7 @@ const fixtures = {
   'rpc:lift_recent': [...mk('e5', 'Hack Squat', [300, 310, 311, 309, 310.5]), ...mk('e1', 'Incline Dumbbell Press', [100, 110, 105, 106])],
   exercise_prefs: [], app_feedback: [],
   'rpc:create_mesocycle': 'm1',
+  'rpc:switch_mesocycle': { id: 'm1' }, conditioning_logs: [],
   'rpc:start_light_week': { week: 3, revision: 1, superseded: 8, old_weeks: 5 },
   'rpc:light_week_preview': { revision: 0, weeks: 5, light_week: 3, status: 'active', can_undo: false, ok: true, reason: null, done: 7, skipped: 1, started_unfinished: 0, not_done: 0, light_sessions: 4, removed_sessions: 8 },
   'rpc:undo_light_week': { weeks: 5, revision: 2 },
@@ -43,7 +44,7 @@ const fixtures = {
     plan: [{ label: 'Workout 1', slots: [{ muscle: 'Quads', exerciseId: 'e5', sets: 2 }, { muscle: 'Cardio', exerciseId: 'c1', sets: 1 }] }, { label: 'Workout 2', slots: [{ muscle: 'Chest', exerciseId: 'e1', sets: 2 }] }] }],
 };
 function builder(table) {
-  let sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
+  let inDays = null, sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
   const b = new Proxy({}, { get(_, k) {
     if (k === 'then') return (res, rej) => {
       let data = fixtures[table] || [];
@@ -60,6 +61,10 @@ function builder(table) {
       if (table === 'workout_days' && notSup) data = window.__LATE_ROWS || [];   // test hook: sets on hidden days
       if (table === 'mesocycles' && window.__MESO_PATCH) data = data.map(m => ({ ...m, ...window.__MESO_PATCH }));   // test hook
       if (table === 'workout_days' && window.__MESO_PATCH) data = data.map(d => d.mesocycles ? { ...d, mesocycles: { ...d.mesocycles, ...window.__MESO_PATCH } } : d);
+      if (table === 'workout_exercises' && inDays && window.__WE_BY_DAY) data = inDays.flatMap(id => wes.map(w => ({ ...w, id: w.id + '_' + id, workout_day_id: id, sets: [] })));   // test hook: each day's own rows (the hybrid preview reads every unstarted day)
+      if (table === 'conditioning_logs' && window.__COND_LOGS) data = window.__COND_LOGS;   // test hook: earlier conditioning logs
+      if (table === 'mesocycles') { const f = eqs.find(([c]) => c === 'forked_from'); if (f) data = data.filter(m => m.forked_from === f[1]); }   // the hybrid version of a meso (none unless a test adds one)
+      if (table === 'mesocycles' && window.__MESO_EXTRA) data = data.concat(window.__MESO_EXTRA).filter(m => !eqs.some(([c, v]) => (c === 'forked_from' || c === 'id') && m[c] !== v));   // test hook: more mesos (e.g. the original of a hybrid)
       if (table === 'mesocycles' && statusIn) data = data.filter(m => statusIn.includes(m.status));
       if (table === 'workout_days' && maybe && window.__FILTER_DAYS) data = data.filter(d => eqs.every(([c, v]) => !(c in d) || d[c] === v));   // test hook: maybeSingle day lookups honour .eq()
       if (table === 'mesocycles' && lim) data = data.slice(0, lim);
@@ -97,12 +102,12 @@ function builder(table) {
     if (k === 'limit') return n => { lim = n; return b; };
     if (k === 'not') return (col) => { if (col === 'superseded_at') notSup = true; return b; };
     if (k === 'maybeSingle') return () => { maybe = true; return b; };
-    if (k === 'in') return (col, vals) => { if (col === 'id') inIds = vals; if (col === 'status') statusIn = vals; return b; };
+    if (k === 'in') return (col, vals) => { if (col === 'id') inIds = vals; if (col === 'status') statusIn = vals; if (col === 'workout_day_id') inDays = vals; return b; };
     return () => b;
   } });
   return b;
 }
 export function createClient() {
-  return { from: builder, rpc: (fn, args) => { window.__lastRpc = { fn, args }; (window.__rpcs = window.__rpcs || []).push({ fn, args }); if (fn === 'create_mesocycle') (window.__creates = window.__creates || []).push(args); if (fn === 'light_week_preview' && window.__PREVIEW_SEQ?.length) return Promise.resolve({ data: window.__PREVIEW_SEQ.shift(), error: null }); const err = window.__RPC_ERR?.[fn]; if (err) return Promise.resolve({ data: null, error: err }); return builder('rpc:' + fn); }, auth: { getSession: async () => ({ data: { session: { user: { id: window.__UID || 'u1', email: 'alex@example.com' } } } }),   // test hook: __UID = who is signed in
+  return { from: builder, rpc: (fn, args) => { window.__lastRpc = { fn, args }; (window.__rpcs = window.__rpcs || []).push({ fn, args }); if (fn === 'create_mesocycle') (window.__creates = window.__creates || []).push(args); if (fn === 'fork_mesocycle') return Promise.resolve(window.__RPC_ERR?.fork_mesocycle ? { data: null, error: window.__RPC_ERR.fork_mesocycle } : { data: args.p.dry_run ? (window.__FORK_DRY || { dry_run: true, cutoff: '2026-12-09T18:00:00Z', days: 20, exercises: 80, logged_sets: 31, partial_sets: 0, exercise_ratings: 12, muscle_ratings: 9, plan_rows: 0 }) : { id: 'm9', existing: false }, error: null });   /* test hook: __FORK_DRY = the dry-run answer (give it an id = a fork already exists) */ if (fn === 'light_week_preview' && window.__PREVIEW_SEQ?.length) return Promise.resolve({ data: window.__PREVIEW_SEQ.shift(), error: null }); const err = window.__RPC_ERR?.[fn]; if (err) return Promise.resolve({ data: null, error: err }); return builder('rpc:' + fn); }, auth: { getSession: async () => ({ data: { session: { user: { id: window.__UID || 'u1', email: 'alex@example.com' } } } }),   // test hook: __UID = who is signed in
     onAuthStateChange(cb) { window.__authEmit = (evt, uid = 'u1') => cb(evt, uid ? { user: { id: uid, email: 'alex@example.com' } } : null); }, signOut: async () => {} } };
 }

@@ -421,6 +421,133 @@ export async function runChecks(db) {
       console.log('SKIP EXERCISE: own rows only, sets kept, undo, later weeks untouched');
     }
 
+    {
+      // v1.22.0: hybrid fork (owner brief 2026-12-09). Acceptance checks 1–10 at the database level.
+      const W = [1, 2, 3];
+      const pl = { client_key: uuid(), name: 'Bodybuilding', weeks: 3, days_per_week: 2, focus: 'whole', priorities: {}, started_on: '2026-11-20',
+        days: W.flatMap(w => [1, 2].map(di => ({ week: w, day_index: di, label: 'Day ' + di,
+          exercises: [{ exercise_id: ex.press.id, target_sets: 4, target_rir: 3 - w + 1 }, { exercise_id: ex.pull.id, target_sets: 3, target_rir: 3 - w + 1 }] }))) };
+      const [{ create_mesocycle: src }] = await as(db, A, 'select public.create_mesocycle($1)', [pl]);
+      await as(db, A, `update public.mesocycles set status = 'active' where id = $1`, [src]);
+      const dayOf = async (m, w, di) => (await as(db, A, 'select * from public.workout_days where mesocycle_id = $1 and week = $2 and day_index = $3', [m, w, di]))[0];
+      const wesOf = async dayId => as(db, A, 'select * from public.workout_exercises where workout_day_id = $1 order by position', [dayId]);
+      const d11 = await dayOf(src, 1, 1), d12 = await dayOf(src, 1, 2);
+      const [w11a, w11b] = await wesOf(d11.id), [w12a] = await wesOf(d12.id);
+      const past = new Date(Date.now() - 864e5).toISOString();
+      await as(db, A, `update public.workout_days set started_at = $2, completed_at = $2 where id = $1`, [d11.id, past]);
+      for (const [we, i, w, r] of [[w11a.id, 1, 100, 10], [w11a.id, 2, 100, 9], [w11b.id, 1, 0, 8]])
+        await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, $2, $3, $4, $5)`, [we, i, w, r, past]);
+      await as(db, A, `insert into public.exercise_feedback (workout_exercise_id, workload, joint_pain) values ($1, 2, 0)`, [w11a.id]);
+      await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, pump, workload, joint_pain, soreness) values ($1, 'Chest', 3, 2, 0, 1)`, [d11.id]);
+      // day 2 in progress: one logged set + one entered-but-unfinished row
+      await as(db, A, `update public.workout_days set started_at = now() - interval '30 minutes' where id = $1`, [d12.id]);
+      await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 105, 8, now() - interval '20 minutes')`, [w12a.id]);
+      await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps) values ($1, 2, 105, null)`, [w12a.id]);
+      const snap = async m => JSON.stringify(await as(db, A, `select d.week, d.day_index, d.started_at, d.completed_at, we.exercise_id, we.position, we.target_sets, we.target_rir,
+          (select json_agg(json_build_object('i', s.set_index, 'w', s.weight, 'r', s.reps, 'c', s.completed_at) order by s.set_index) from public.sets s where s.workout_exercise_id = we.id) sets
+        from public.workout_days d join public.workout_exercises we on we.workout_day_id = d.id where d.mesocycle_id = $1 order by d.week, d.day_index, we.position`, [m]));
+      const srcBefore = await snap(src);
+      const stats = async () => { const [{ dashboard_stats: d }] = await as(db, A, `select public.dashboard_stats('UTC')`); const n = (await as(db, A, 'select count(*)::int n from public.lift_sessions()'))[0].n; return { sets: d.sets, workouts: d.workouts, sessions: n }; };
+      const statsBefore = await stats();
+      // the plan: week 2–3 (unstarted) lifts only — lower sets, RIR 3
+      const future = await as(db, A, `select we.id, we.target_sets from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and d.week >= 2`, [src]);
+      const plan = future.map(f => ({ source_we: f.id, target_sets: Math.max(1, Math.round(f.target_sets * 0.6)), target_rir: 3 }));
+      const fork = (uid, extra = {}) => as(db, uid, 'select public.fork_mesocycle($1) r', [{ source: src, key: extra.key ?? uuid(), plan, hybrid: { start_week: 2 }, ...extra }]).then(x => x[0].r);
+      // dry run: counts, nothing written
+      const dry = await fork(A, { dry_run: true });
+      assert.deepEqual({ d: dry.days, e: dry.exercises, s: dry.sets, l: dry.logged_sets, p: dry.partial_sets, er: dry.exercise_ratings, mr: dry.muscle_ratings, pl: dry.plan_rows },
+        { d: 6, e: 12, s: 5, l: 4, p: 1, er: 1, mr: 1, pl: 8 }, 'dry-run counts ' + JSON.stringify(dry));
+      assert.equal((await as(db, A, `select count(*)::int n from public.mesocycles where forked_from = $1`, [src]))[0].n, 0, 'dry run wrote nothing');
+      // bad plans are refused and write nothing: a started day, more sets, 0 sets, RIR below 2, someone else's row
+      const bad = async (p2, re, msg) => { await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: src, key: uuid(), plan: p2 }]), re, msg);
+        assert.equal((await as(db, A, `select count(*)::int n from public.mesocycles where forked_from = $1`, [src]))[0].n, 0, msg + ': nothing written'); };
+      await bad([{ source_we: w12a.id, target_sets: 2, target_rir: 3 }], /unstarted/, 'started day refused');
+      await bad([{ source_we: future[0].id, target_sets: 9, target_rir: 3 }], /unstarted/, 'more sets refused');
+      await bad([{ source_we: future[0].id, target_sets: 0, target_rir: 3 }], /unstarted/, 'zero sets refused');
+      await bad([{ source_we: future[0].id, target_sets: 2, target_rir: 1 }], /unstarted/, 'RIR below 2 refused');
+      await bad([{ source_we: uuid(), target_sets: 2, target_rir: 3 }], /unstarted/, 'unknown row refused');
+      // another account can't fork it, or even see it
+      await assert.rejects(as(db, B, 'select public.fork_mesocycle($1)', [{ source: src, key: uuid(), plan: [] }]), /not found/, 'B cannot fork A');
+      // the fork
+      const key = uuid();
+      const f = await fork(A, { key });
+      assert.equal(f.existing, false); const hyb = f.id;
+      const H = (await as(db, A, 'select * from public.mesocycles where id = $1', [hyb]))[0], S = (await as(db, A, 'select * from public.mesocycles where id = $1', [src]))[0];
+      assert.deepEqual([H.name, H.variant, H.status, H.forked_from, H.weeks, H.days_per_week], ['Bodybuilding — Hybrid Soccer', 'hybrid_soccer', 'active', src, 3, 2], 'hybrid meso');
+      assert.equal(S.status, 'paused', '(1) original paused, not completed');
+      assert.equal(await snap(src), srcBefore, '(1) original rows unchanged');
+      // (2) same days, exercise ids, order
+      const shape = async m => JSON.stringify(await as(db, A, `select d.week, d.day_index, d.label, we.exercise_id, we.position from public.workout_days d join public.workout_exercises we on we.workout_day_id = d.id where d.mesocycle_id = $1 order by 1, 2, 5`, [m]));
+      assert.equal(await shape(hyb), await shape(src), '(2) same split, exercises and order');
+      // (3) logged values, partial rows, ratings, recovery, completion flags preserved
+      const hs = JSON.parse(await snap(hyb)), ss = JSON.parse(srcBefore);
+      for (let i = 0; i < ss.length; i++) if (ss[i].week === 1) assert.deepEqual(hs[i], ss[i], '(3)/(4) week 1 copied exactly (incl. in-progress day + unfinished row)');
+      assert.equal((await as(db, A, `select count(*)::int n from public.sets s join public.workout_exercises we on we.id = s.workout_exercise_id join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and s.copied_from is null`, [hyb]))[0].n, 0, 'every copied set records its source');
+      assert.deepEqual(Object.values((await as(db, A, `select f.pump, f.workload, f.soreness from public.muscle_feedback f join public.workout_days d on d.id = f.workout_day_id where d.mesocycle_id = $1`, [hyb]))[0]), [3, 2, 1], '(3) recovery + ratings copied');
+      // (4) only unstarted future prescriptions changed, as planned
+      for (let i = 0; i < ss.length; i++) if (ss[i].week >= 2) {
+        const want = plan.find(p2 => p2.target_sets === Math.max(1, Math.round(ss[i].target_sets * 0.6)));
+        assert.equal(hs[i].target_rir, 3, '(4) future RIR from the plan'); assert.ok(hs[i].target_sets < ss[i].target_sets && hs[i].target_sets >= 1, '(4)/(9) fewer sets, min 1'); assert.ok(want);
+      }
+      // (5) no double counting
+      assert.deepEqual(await stats(), statsBefore, '(5) dashboard sets/workouts and lift sessions unchanged by the fork');
+      // (6) repeat requests don't duplicate: same key, or a new key for the same source
+      assert.deepEqual((await fork(A, { key })), { id: hyb, existing: true }, '(6) same key → same fork');
+      assert.equal((await fork(A)).id, hyb, '(6) second fork of the same source → the same fork');
+      assert.equal((await as(db, A, `select count(*)::int n from public.mesocycles where forked_from = $1`, [src]))[0].n, 1, '(6) one fork');
+      // (10) a hybrid can't be forked again (no stacked reductions)
+      await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: hyb, key: uuid(), plan: [] }]), /already a hybrid/, '(10) no fork of a fork');
+      // Hybrid Soccer is a goal (mode): the fork gets goal 'hybrid', the original keeps its own; a hand-built hybrid meso is allowed and can't be forked either
+      assert.equal((await as(db, A, `select goal from public.mesocycles where id = $1`, [hyb]))[0].goal, 'hybrid', 'fork runs in Hybrid Soccer mode');
+      assert.notEqual((await as(db, A, `select goal from public.mesocycles where id = $1`, [src]))[0].goal, 'hybrid', 'original keeps its goal');
+      const hand = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week, goal, status) values ('Hand-built hybrid', 4, 3, 'hybrid', 'planned') returning id`))[0].id;
+      await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: hand, key: uuid(), plan: [] }]), /already a hybrid/, 'a hand-built hybrid meso is not forked again');
+      await assert.rejects(as(db, A, `update public.mesocycles set goal = 'soccer' where id = $1`, [hand]), /goal_check/, 'unknown goals still refused');
+      await as(db, A, `delete from public.mesocycles where id = $1`, [hand]);
+      await as(db, A, `insert into public.templates (name, focus, goal, priorities, weeks, days_per_week, plan) values ('Hybrid tpl', 'whole', 'hybrid', '{}', 4, 3, '[]')`);
+      // (7) branch edits are isolated
+      const h21 = await dayOf(hyb, 2, 1), [h21a] = await wesOf(h21.id);
+      await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 100, 11, now())`, [h21a.id]);
+      assert.equal(await snap(src), srcBefore, '(7) logging in the hybrid leaves the original alone');
+      const hybBefore = await snap(hyb);
+      const s21 = await dayOf(src, 2, 1), [s21a] = await wesOf(s21.id);
+      await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 110, 8, now())`, [s21a.id]);
+      assert.equal(await snap(hyb), hybBefore, '(7) logging in the original leaves the hybrid alone');
+      const st2 = await stats();
+      assert.equal(st2.sets, statsBefore.sets + 2, '(5) new sets in each branch count once each');
+      await as(db, A, 'delete from public.sets where workout_exercise_id = any($1)', [[h21a.id, s21a.id]]);
+      // (8) the other account sees nothing and can't switch it
+      assert.equal((await as(db, B, `select count(*)::int n from public.mesocycles where id = any($1)`, [[src, hyb]]))[0].n, 0, '(8) B sees neither');
+      await assert.rejects(as(db, B, 'select public.switch_mesocycle($1)', [src]), /not found/, '(8) B cannot switch A');
+      // (12) switching keeps position
+      await as(db, A, 'select public.switch_mesocycle($1)', [src]);
+      assert.deepEqual((await as(db, A, `select id, status from public.mesocycles where id = any($1) order by status`, [[src, hyb]])).map(x => x.status), ['active', 'paused'], '(12) switched back');
+      assert.equal(await snap(src), srcBefore, '(12) original exactly where it was');
+      await as(db, A, 'select public.switch_mesocycle($1)', [hyb]);
+      assert.equal((await as(db, A, `select status from public.mesocycles where id = $1`, [src]))[0].status, 'paused');
+      assert.notEqual((await dayOf(hyb, 1, 2)).started_at, null, '(12) hybrid keeps its in-progress day');
+      await assert.rejects(as(db, A, `update public.mesocycles set status = 'sleeping' where id = $1`, [src]), /check/i, 'status still checked');
+      // cutoff: a set finished after the cutoff isn't copied
+      {
+        const [{ create_mesocycle: c }] = await as(db, A, 'select public.create_mesocycle($1)', [{ ...pl, client_key: uuid(), name: 'Cutoff meso' }]);
+        const cd = await dayOf(c, 1, 1), [cw] = await wesOf(cd.id);
+        await as(db, A, `insert into public.sets (workout_exercise_id, set_index, weight, reps, completed_at) values ($1, 1, 90, 10, now() - interval '3 hours'), ($1, 2, 90, 9, now())`, [cw.id]);
+        const r = (await as(db, A, 'select public.fork_mesocycle($1) r', [{ source: c, key: uuid(), cutoff: new Date(Date.now() - 3600e3).toISOString(), plan: [] }]))[0].r;
+        assert.equal(r.logged_sets, 1, 'only the set before the cutoff is copied');
+        await assert.rejects(as(db, A, 'select public.fork_mesocycle($1)', [{ source: c, key: uuid(), cutoff: new Date(Date.now() + 864e5).toISOString(), plan: [] }]), /future|already/, 'no future cutoff');
+        await as(db, A, 'delete from public.mesocycles where id in ($1, $2)', [c, r.id]);
+      }
+      // conditioning logs: own rows, one per day and kind, checked values
+      await as(db, A, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind, minutes, session_rpe) values ($1, $2, 'aerobic', 25, 3)`, [hyb, h21.id]);
+      await assert.rejects(as(db, A, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind, minutes) values ($1, $2, 'aerobic', 20)`, [hyb, h21.id]), /duplicate|unique/i, 'one per day and kind');
+      await assert.rejects(as(db, A, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind, session_rpe) values ($1, $2, 'accel', 11)`, [hyb, h21.id]), /check/i, 'RPE 0–10');
+      await assert.rejects(as(db, A, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind) values ($1, $2, 'sprint_max')`, [hyb, h21.id]), /check/i, 'known kinds only');
+      assert.equal((await as(db, B, 'select count(*)::int n from public.conditioning_logs'))[0].n, 0, "B can't see A's conditioning");
+      await assert.rejects(as(db, B, `insert into public.conditioning_logs (mesocycle_id, workout_day_id, kind, minutes) values ($1, $2, 'aerobic', 10)`, [hyb, h21.id]), /violat|foreign|policy/i, "B can't log into A's day");
+      await as(db, A, 'delete from public.mesocycles where id in ($1, $2)', [hyb, src]);
+      console.log('HYBRID FORK: dry run, original intact + paused, same split/exercises/order, history + partial day + ratings copied, only unstarted days changed, no double counting, idempotent, no fork of a fork, branches isolated, owner only, switch keeps position, cutoff, conditioning logs');
+    }
+
   }
   console.log('ALL DB TESTS PASSED');
 }

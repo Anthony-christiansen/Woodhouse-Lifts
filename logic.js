@@ -165,7 +165,8 @@ export function lastMesoFor(mesos = []) {
 
 export function weeklyTarget(muscle, priority, focus, goal) {
   const table = TARGETS[normPriority(priority, focus)] || TARGETS.skip;
-  const base = table[sizeOf(muscle)], v = GOALS[goalOf(goal)].volume;
+  const G = GOALS[goalOf(goal)], base = table[sizeOf(muscle)];
+  const v = G.lowerVolume != null && LEG_CORE.includes(muscle) ? G.lowerVolume : G.volume;   // hybrid: legs/core get less
   return v === 1 || !base ? base : Math.max(2, Math.round(base * v)); // hypertrophy: unchanged
 }
 
@@ -510,14 +511,28 @@ export const GOALS = {
     reps: { compound: [3, 6], isolation: [6, 12] }, rirFloor: { compound: 1, isolation: 1 } },
   athletic: { name: 'Athleticism (experimental)', short: 'Athletic*', experimental: true, blurb: 'Power & speed. Explosive main lifts 3–5 reps far from failure, accessories 8–12, least volume. Experimental: the app can’t measure speed or jump height, so it can’t tell whether power is improving — lift each rep as fast as you can with good form, and pair it with your sport’s own training.', volume: 0.6,
     reps: { compound: [3, 5], isolation: [8, 12] }, rirFixed: { compound: 3 }, rirFloor: { isolation: 2 } },
+  // v1.22.0 — Hybrid Soccer: lifting kept for muscle while soccer conditioning (aerobic → walk-jog → accelerations → jumps,
+  // after clearance) is added. Legs/core ~55 % of the hypertrophy sets, upper body ~80 %; each exercise keeps its own
+  // rep range (loads stay heavy, which is what keeps muscle); legs/core stay 3 reps short every hard week, upper body ≥2;
+  // feedback can hold or trim sets but never adds them. Doc §1.11.
+  hybrid: { name: 'Hybrid Soccer', short: 'Hybrid', blurb: 'Keep your muscle while you train for soccer. Fewer leg sets (≈55%), most upper-body sets (≈80%), legs 3 reps short and upper body 2, sets never rise automatically, and a conditioning block on every workout (impact work only after you confirm clearance).', volume: 0.8, lowerVolume: 0.55,
+    rirLeg: 3, rirFloor: { compound: 2, isolation: 2 }, noSetIncrease: true, conditioning: true },
 };
 export const goalOf = g => (GOALS[g] ? g : 'hypertrophy');
+// Legs and core: what Hybrid Soccer treats as "lower body" (they share the load with running and jumping).
+export const LEG_CORE = ['Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs'];
+/** The set change feedback asked for, as the meso's goal allows it. Hybrid Soccer: hold or trim, never add. */
+export function goalSetDelta(goal, delta) {
+  const G = GOALS[goalOf(goal)];
+  return G.noSetIncrease && delta > 0 ? { delta: 0, capped: true, why: `${G.name}: sets don’t go up automatically — held` } : { delta, capped: false, why: null };
+}
 
 /** Target RIR for one exercise in one week. kind = 'compound' | 'isolation'. Hypertrophy → rirForWeek(). */
-export function targetRir(week, weeks, goal, kind) {
+export function targetRir(week, weeks, goal, kind, muscle = null) {
   const base = rirForWeek(week, weeks), G = GOALS[goalOf(goal)];
-  if (base.deload) return base;
+  if (base.deload) return G.rirFloor && G.noSetIncrease ? { rir: Math.max(base.rir, 2), deload: true } : base;
   const k = kind === 'compound' ? 'compound' : 'isolation';
+  if (G.rirLeg != null && muscle && LEG_CORE.includes(muscle)) return { rir: G.rirLeg, deload: false };
   if (G.rirFixed?.[k] != null) return { rir: G.rirFixed[k], deload: false };
   return { rir: Math.max(base.rir, G.rirFloor?.[k] ?? 0), deload: false };
 }
@@ -540,8 +555,8 @@ export const EXPERIENCE = {
   experienced: { name: 'Experienced', short: 'Experienced', effort: 'standard', blurb: 'Years of hard training and good at judging reps left. The full RP-style ramp.' },
 };
 export const experienceOf = x => (EXPERIENCE[x] ? x : null);
-export function effortRir(week, weeks, goal, kind, mode = 'standard') {
-  const r = targetRir(week, weeks, goal, kind);
+export function effortRir(week, weeks, goal, kind, mode = 'standard', muscle = null) {
+  const r = targetRir(week, weeks, goal, kind, muscle);
   if (r.deload) return r;
   const f = EFFORT_MODES[effortOf(mode)].floor[kind === 'compound' ? 'compound' : 'isolation'];
   return { rir: Math.max(f, r.rir), deload: false };

@@ -102,6 +102,7 @@ git push origin HEAD:refs/heads/release/vX.Y.Z-rolled-back
 - **Migrations are additive** (§1.6), so an app rollback never needs a database rollback.
 - Every migration PR includes `supabase/rollbacks/<migration>.down.sql` that undoes it (drop the new table/column/function, restore the previous function body). It's tested in PGlite: apply → down → the full DB suite still passes.
 - Before applying any migration: `select backup.take_snapshot();`
+- **Order matters when the app reads a new column.** Usually the app ships first and the migration follows. 1.22.0 is the exception: its history queries filter on `copied_from`, which doesn't exist until `20261209000000_hybrid_fork` is applied, so **apply that migration first, then merge** (the migration is additive and harmless to 1.21.20). Its rollback (`supabase/ops/rollback_20261209000000_hybrid_fork.sql`) needs the app rolled back to 1.21.20 *first*, and it turns paused mesos into completed ones and drops `conditioning_logs` (snapshot first).
 - A `down` script that drops a table loses that table's rows written since the release. Snapshot those rows first (they're in the pre-release snapshot plus anything newer, so take another snapshot right before running `down`).
 
 ### 6.4 Data restore from a snapshot

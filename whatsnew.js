@@ -3,6 +3,12 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.0', title: 'Hybrid Soccer mode', items: [
+    '<b>New mode: Hybrid Soccer.</b> When you build a meso, pick it next to Hypertrophy, Strength and Athletic. It keeps your muscle while you get match-fit: fewer leg sets, most upper-body sets, legs 3 reps short, and your ratings can trim sets but never add them — the note after a rating tells you when that happened.',
+    '<b>Make a Hybrid Soccer version…</b> on a meso copies it — same days, same exercises in the same order, and everything you’ve already logged — then switches it to Hybrid Soccer mode for the weeks you haven’t started, keeping as many sets as it can for muscle. Your original meso is paused, untouched, and one tap brings it back.',
+    '<b>Switch any time:</b> a paused meso shows “Switch to this program”. Each workout you did counts once in your stats and records, whichever version you’re on.',
+    '<b>Conditioning on hybrid days:</b> easy cardio to start, then short accelerations and jumps only after you turn on “Cleared for impact”. Log minutes, effort and how you felt the next day — feeling worse pauses impact work.',
+  ] },
   { v: '1.21.20', title: 'Fewer repeat questions, steadier screen', items: [
     '<b>Rating a muscle:</b> joint pain isn’t asked twice anymore — the muscle uses the worst joint pain from its exercises today. Workload is still asked (all the sets together can feel harder than any one exercise), but it starts on your hardest exercise, so most days it’s already right.',
     '<b>No more jumping:</b> logging the first set of the next exercise keeps your screen where it is instead of sliding past it.',

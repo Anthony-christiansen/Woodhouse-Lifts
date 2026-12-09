@@ -1,14 +1,14 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=83';
-import * as LEARN from '../learn.js?v=83';
-import * as MD from '../md.js?v=83';
-import { ic } from '../icons.js?v=83';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=83';
-import { toast } from '../ui.js?v=83';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=83';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=83';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=83';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=83';
+import * as L from '../logic.js?v=84';
+import * as LEARN from '../learn.js?v=84';
+import * as MD from '../md.js?v=84';
+import { ic } from '../icons.js?v=84';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=84';
+import { toast } from '../ui.js?v=84';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=84';
+import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=84';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=84';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=84';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -69,7 +69,7 @@ export function renderLearn(sub) {
 export async function renderHistory() {
   setHeader('History', '#/explore', 'explore');
   const days = check(await sb.from('workout_days').select('id, week, day_index, label, completed_at, mesocycles(name), workout_exercises(id, sets(id, completed_at))')
-    .not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(100));
+    .not('completed_at', 'is', null).is('copied_from', null).order('completed_at', { ascending: false }).limit(100));   // v1.22.0: a fork's copies are the same workouts
   const cardio = check(await sb.from('cardio_sessions').select('*').order('performed_on', { ascending: false }).limit(100));
   const items = [...days.filter(d => d.completed_at).map(d => ({ t: d.completed_at, kind: 'lift', d })), ...cardio.map(c => ({ t: c.performed_on + 'T12:00:00', kind: 'cardio', c }))]
     .sort((a, b) => b.t.localeCompare(a.t));

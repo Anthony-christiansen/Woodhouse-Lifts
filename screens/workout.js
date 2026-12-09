@@ -1,11 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=83';
-import { ic } from '../icons.js?v=83';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=83';
-import { toast, openSheet, closeSheet } from '../ui.js?v=83';
-import { profile, setBuilder } from '../state.js?v=83';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=83';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=83';
+import * as L from '../logic.js?v=84';
+import { ic } from '../icons.js?v=84';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=84';
+import { toast, openSheet, closeSheet } from '../ui.js?v=84';
+import { conditioningCard } from '../screens/hybrid.js?v=84';
+import { isHybrid } from '../hybrid.js?v=84';
+import { profile, setBuilder } from '../state.js?v=84';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=84';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=84';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -57,7 +59,9 @@ export async function applyAdjustment(fb, R, meso) {
     const prevWeeklyTotal = bothWeeks.filter(w => w.workout_days.week === src.week).reduce((a, w) => a + (w.target_sets || 0), 0);
     const sess = weekWes.filter(w => w.workout_day_id === target.id).sort((a, b) => a.position - b.position);
     const weeklyTotal = weekWes.reduce((a, w) => a + w.target_sets, 0);
-    const changes = L.distributeDelta(sess, adj.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
+    // v1.22.0: the meso's goal (mode) has the last word on the change — Hybrid Soccer holds or trims, never adds.
+    const gd = L.goalSetDelta(isHybrid(meso) ? 'hybrid' : meso.goal, adj.delta);
+    const changes = L.distributeDelta(sess, gd.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
     const srcWes = check(await sb.from('workout_exercises').select('target_rir, exercises!inner(muscle_group)').eq('workout_day_id', src.id).eq('exercises.muscle_group', fb.muscle_group));
     const srcRir = srcWes[0]?.target_rir;
     // Everything below goes to the database as ONE call that runs at most once per feedback entry
@@ -82,7 +86,7 @@ export async function applyAdjustment(fb, R, meso) {
     // Explain the decision like a coach (review #2): what changed, and why.
     const applied_delta = changes.reduce((a, c) => a + c.target_sets - (sess.find(w => w.id === c.id)?.target_sets || 0), 0);
     const after = weeklyTotal + applied_delta;
-    const why = adj.delta > 0 && applied_delta < adj.delta ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but it's at the weekly limit for this muscle — ${applied_delta > 0 ? `+${applied_delta} only` : 'held'}` : adj.why;
+    const why = gd.capped ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but ${gd.why}` : adj.delta > 0 && applied_delta < adj.delta ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but it's at the weekly limit for this muscle — ${applied_delta > 0 ? `+${applied_delta} only` : 'held'}` : adj.why;
     if (applied) toast(`${fb.muscle_group}: ${applied_delta ? `${weeklyTotal} → ${after}` : `kept at ${weeklyTotal}`} weekly sets — ${why}${adj.holdRir ? '; RIR held' : ''}.`, false, 5000);
     return;
   }
@@ -354,6 +358,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           <button class="ghost sm" id="warmOk">Got it</button></div>`; })()}
     ${deload ? `<div class="card info small"><b>Light (deload) week.</b> ${deloadDay === 'later' ? 'Repeat day: half of last week’s weight, same reps, 70% of the sets.' : 'First day for these muscles this week: 80% of last week’s weight, half the reps, 70% of the sets. Later days that repeat these muscles: half the weight, same reps.'}</div>` : ''}
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
+    ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
+    ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
+    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Soccer.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Conditioning is below.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {
@@ -818,6 +825,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     };
   });
 
+  if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview }).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
   $('#warmOk') && ($('#warmOk').onclick = () => { try { localStorage.setItem('wl_warmup_seen', '1'); } catch {} $('#warmNote').outerHTML = `<div class="muted small warm-line">${ic('flame')} Warm up first — tap ${ic('info')} on each muscle’s first exercise for ramp-up sets. Warm-ups aren’t logged.</div>`; });
   const trendSheet = we => { const x = insights[we.exercise_id]; if (!x) return;
     openSheet(`<h3>${esc(we.exercises.name)}</h3><div class="row my6">${statusPill(x.status)}<span class="muted small">by meso week · reps × load</span></div>
@@ -953,9 +961,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           const kind = pick.kind, goalName = meso.goal;
           // Follow the meso's effort style (v1.16.0): read it back from today's targets — any lift above this week's
           // normal target shows a floor (main lifts ≥1, or Conservative).
-          const above = k => wes.filter(z => (z.exercises.kind === 'compound') === (k === 'compound') && z.target_rir != null && z.target_rir > L.targetRir(day.week, meso.weeks, goalName, k).rir).map(z => z.target_rir);
+          const above = k => wes.filter(z => (z.exercises.kind === 'compound') === (k === 'compound') && z.target_rir != null && z.target_rir > L.targetRir(day.week, meso.weeks, goalName, k, z.exercises.muscle_group).rir).map(z => z.target_rir);
           const mode = above('isolation').length || above('compound').some(r => r >= 2) ? 'conservative' : above('compound').length ? 'main1' : 'standard';
-          const rirAt = w => L.effortRir(w, meso.weeks, goalName, kind, mode);
+          const rirAt = w => L.effortRir(w, meso.weeks, goalName, kind, mode, pick.muscle_group);
           const row = (dId, w, pos) => { const r = rirAt(w); return { workout_day_id: dId, exercise_id: pick.id, position: pos, target_sets: r.deload ? L.deloadSets(sets) : sets, target_rir: r.rir }; };
           const pos = Math.max(0, ...wes.map(w => w.position || 0)) + 1;
           try {

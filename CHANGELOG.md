@@ -12,6 +12,25 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.0 — 2026-12-09 · Hybrid Soccer mode, and a Hybrid Soccer version of a meso (owner request)
+
+**For people using the app**
+- **Hybrid Soccer is a mode** you pick when building a meso (next to Hypertrophy, Strength and Athletic). It drives the feedback and progression: legs/core start at ≈55% of the usual sets and upper body ≈80%, legs/core stay 3 reps short and upper body at least 2, weights progress as usual, and when your ratings would add a set the note says "Hybrid Soccer: sets don't go up automatically — held".
+- **Make a Hybrid Soccer version…** on a meso page. The copy runs in Hybrid Soccer mode. A preview shows exactly what happens before anything is written: what's copied (workouts, logged sets, ratings, the workout in progress), that the days, exercises and their order stay the same, and a per-muscle table of weekly sets now vs hybrid vs the starting guide ranges. "Create" makes the copy and makes it your current program.
+- **Only the unstarted weeks change** in the copy: legs about 55% of the sets, upper body about 80%, every exercise keeps at least one set and never more than before, lower body 3 reps short, upper body 3 then 2, and sets never go up automatically. Default "Keep the most muscle" (per muscle, whichever of ≈55/80% or the guide ranges keeps more sets); "≈55% legs · 80% upper" and "Fit the guide ranges" are the alternatives.
+- **Your original meso is kept** (paused) with everything in it. **Switch to this program** on either one moves between them; each keeps its own place. A workout done before the copy counts once in Home stats, records and history.
+- **Conditioning card** on hybrid workouts: easy aerobic on upper days, a soccer warm-up on leg days, and walk-jog, accelerations and jumps that build in phases — only after you tick "cleared for impact" on the hybrid meso. Log minutes, distance, reps, % effort, jump contacts and effort (RPE); say how you felt the next day ("worse" pauses impact work), and mark poor sleep (no sprints or jumps that day). Stop rules and emergency signs are on the card.
+
+**Underneath**
+- Migration `20261209000000_hybrid_fork`: `mesocycles` gets `forked_from`, `fork_cutoff`, `fork_key`, `variant`, `hybrid` and the `paused` status; `copied_from` on `workout_days`, `workout_exercises`, `sets`, `exercise_feedback`, `muscle_feedback`; new table `conditioning_logs` (RLS own rows, included in snapshots, the restore script, the backup loader and the drill). `fork_mesocycle(p)` (one transaction, owner check, source row locked, idempotent by `fork_key`, one live hybrid per source, refuses a fork of a fork, validates the plan: unstarted, non-cardio, 1 ≤ sets ≤ original, RIR ≥ 2; `dry_run` for the preview) and `switch_mesocycle(p_to)`. `lift_sessions` and `dashboard_stats` skip copied rows; so do the Home, library and cardio-total queries.
+- Goal `hybrid` (`logic.js` `GOALS.hybrid`): `weeklyTarget` (legs/core ×0.55, upper ×0.8), `targetRir`/`effortRir` take the muscle (legs/core 3, upper floor 2), `goalSetDelta` (no automatic increases), used by the feedback adjustment, the builder and Add exercise. The goal checks on `mesocycles` and `templates` allow `hybrid`; the fork sets it; a hybrid meso (forked or hand-built) can't be forked again. Rollback turns `hybrid` mesos/templates back into hypertrophy.
+- `hybrid.js`: pure rules (allocation, RIR, light week, guide mode, conditioning phases and gates). In a hybrid meso, feedback can hold or cut sets but not add (`applyAdjustment`). Normal mesos and the bodybuilding engine are unchanged.
+- Tests: DB "HYBRID FORK" block (dry run, refusals with nothing written, owner only, original intact + paused, same shape, week 1 copied exactly, ratings copied, only unstarted days changed, no double counting, idempotent, no fork of a fork, branch isolation, switch, cutoff, conditioning constraints and RLS); `rollback.fork.check` (with data; snapshots still work after rollback); `hybrid.test.mjs` (now in CI); browser test `hybrid238` (54 checks: fork, switch, conditioning, building a meso by hand in Hybrid Soccer mode, and the same rating adding a set in hypertrophy but holding in Hybrid Soccer); `whatsnew233` now works across a minor version.
+- `version.json` `min` → 1.22.0: an older app open on a phone would count copied workouts twice in its stats once a hybrid exists, so it shows "Update needed".
+- **Deploy order:** apply the migration **before** merging (the new queries read `copied_from`).
+
+**Rollback:** revert the merge (back to 1.21.20) first, then run `supabase/ops/rollback_20261209000000_hybrid_fork.sql` after a snapshot (paused mesos become completed; conditioning logs are dropped).
+
 ## 1.21.20 — 2026-12-07 · Fewer repeat rating questions; no screen jump; Replace search above the keyboard; weights follow set 1 (owner reports)
 
 **For people using the app**

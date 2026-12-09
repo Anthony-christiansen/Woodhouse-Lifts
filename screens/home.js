@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=83';
-import { ic } from '../icons.js?v=83';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=83';
-import { toast, openSheet, closeSheet } from '../ui.js?v=83';
-import { profile } from '../state.js?v=83';
-import { sb, saveState } from '../net.js?v=83';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=83';
+import * as L from '../logic.js?v=84';
+import { ic } from '../icons.js?v=84';
+import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=84';
+import { toast, openSheet, closeSheet } from '../ui.js?v=84';
+import { profile } from '../state.js?v=84';
+import { sb, saveState } from '../net.js?v=84';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=84';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -296,7 +296,7 @@ export async function renderStats(kind, arg) {
     const iso = isIso(arg) ? arg : isoDay(weekStart()); const [a, b] = range(iso);
     setHeader('Working sets', '#/', 'home');
     const rows = await fetchAll(() => sb.from('sets').select('id, weight, reps, rir, set_type, completed_at, workout_exercises!inner(id, exercise_id, exercises!inner(name, muscle_group, load_type), workout_days(id, week, label, day_index, mesocycles(name)))')
-      .not('completed_at', 'is', null).is('duration_min', null).gte('completed_at', a.toISOString()).lt('completed_at', b.toISOString()).order('id'));
+      .not('completed_at', 'is', null).is('duration_min', null).is('copied_from', null).gte('completed_at', a.toISOString()).lt('completed_at', b.toISOString()).order('id'));
     const hard = rows.filter(x => x.workout_exercises.exercises.load_type !== 'cardio' && x.set_type !== 'warmup');
     const byM = {}; for (const x of hard) { const m = x.workout_exercises.exercises.muscle_group; const e = x.workout_exercises.exercises.name;
       (byM[m] = byM[m] || { n: 0, ex: {} }).n++; const q = byM[m].ex[e] = byM[m].ex[e] || { n: 0, id: x.workout_exercises.exercise_id, top: null };
@@ -349,9 +349,9 @@ export async function renderStats(kind, arg) {
     setHeader('All-time totals', '#/', 'home');
     const [mesos, days, sets] = await Promise.all([
       sb.from('mesocycles').select('id, name, status, weeks, created_at').order('created_at', { ascending: false }).then(check),
-      fetchAll(() => sb.from('workout_days').select('id, mesocycle_id, completed_at, skipped_at').not('completed_at', 'is', null).order('id')),
+      fetchAll(() => sb.from('workout_days').select('id, mesocycle_id, completed_at, skipped_at').not('completed_at', 'is', null).is('copied_from', null).order('id')),
       fetchAll(() => sb.from('sets').select('id, set_type, workout_exercises!inner(exercises!inner(load_type), workout_days!inner(mesocycle_id))')
-        .not('completed_at', 'is', null).is('duration_min', null).order('id')),
+        .not('completed_at', 'is', null).is('duration_min', null).is('copied_from', null).order('id')),   // v1.22.0: copies count once
     ]);
     const per = {}; for (const m of mesos) per[m.id] = { m, w: 0, s: 0 };
     for (const d of days) if (!d.skipped_at && per[d.mesocycle_id]) per[d.mesocycle_id].w++;
