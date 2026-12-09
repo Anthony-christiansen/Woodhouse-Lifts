@@ -45,7 +45,7 @@ export const GOALS = [
     rest: 'Full rest, 2–3+ min; quality over fatigue', freq: '2–3× per week, before tiring work',
     why: 'Power improves most with moderate loads lifted explosively, Olympic-style lifts and plyometrics. Strength, plyometric and combined training all improve jump, sprint and change-of-direction; heavy strength work is the base under it.',
     src: ['acsm26', 'oliver24', 'zheng25'] },
-  { id: 'hybrid', name: 'Hybrid Soccer (keep muscle + get match-fit)', ico: 'heart',
+  { id: 'hybrid', name: 'Hybrid Athlete (muscle + sport fitness)', ico: 'heart',
     weekly: 'Legs/core ≈55% of your usual sets (≈4–6), upper body ≈80%', session: 'Every exercise keeps at least 1 set; nothing rises automatically',
     reps: 'Each exercise’s own rep range — keep the loads heavy', effort: 'Legs/core 3 reps short; upper body 2–3',
     rest: 'As usual; sprints and jumps get full walk-back rest', freq: 'Same split as your lifting, plus a short conditioning block each workout',

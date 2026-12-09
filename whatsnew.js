@@ -3,9 +3,13 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
-  { v: '1.22.0', title: 'Hybrid Soccer mode', items: [
-    '<b>New mode: Hybrid Soccer.</b> When you build a meso, pick it next to Hypertrophy, Strength and Athletic. It keeps your muscle while you get match-fit: fewer leg sets, most upper-body sets, legs 3 reps short, and your ratings can trim sets but never add them — the note after a rating tells you when that happened.',
-    '<b>Make a Hybrid Soccer version…</b> on a meso copies it — same days, same exercises in the same order, and everything you’ve already logged — then switches it to Hybrid Soccer mode for the weeks you haven’t started, keeping as many sets as it can for muscle. Your original meso is paused, untouched, and one tap brings it back.',
+  { v: '1.22.1', title: 'Hybrid Athlete, and fixing a rating fixes the muscle', items: [
+    '<b>Hybrid Soccer is now Hybrid Athlete.</b> Same mode, better name: lifting to build and keep muscle alongside any sport or athletic training.',
+    '<b>Joint pain follows your corrections.</b> The muscle’s joint pain is the worst of today’s exercises — now also when you lower one. Fix a mistaken “A lot” to “None” and the muscle drops with it (before, it could only go up). Skipping a rated exercise takes it out too. A joint pain you entered for the muscle yourself is kept.',
+  ] },
+  { v: '1.22.0', title: 'Hybrid Athlete mode', items: [
+    '<b>New mode: Hybrid Athlete.</b> When you build a meso, pick it next to Hypertrophy, Strength and Athletic. For lifting alongside any sport — it keeps building muscle while you get game-fit: fewer leg sets, most upper-body sets, legs 3 reps short, and your ratings can trim sets but never add them — the note after a rating tells you when that happened.',
+    '<b>Make a Hybrid Athlete version…</b> on a meso copies it — same days, same exercises in the same order, and everything you’ve already logged — then switches it to Hybrid Athlete mode for the weeks you haven’t started, keeping as many sets as it can for muscle. Your original meso is paused, untouched, and one tap brings it back.',
     '<b>Switch any time:</b> a paused meso shows “Switch to this program”. Each workout you did counts once in your stats and records, whichever version you’re on.',
     '<b>Conditioning on hybrid days:</b> easy cardio to start, then short accelerations and jumps only after you turn on “Cleared for impact”. Log minutes, effort and how you felt the next day — feeling worse pauses impact work.',
   ] },

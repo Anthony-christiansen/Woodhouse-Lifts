@@ -1,11 +1,11 @@
-// Woodhouse Lifts — Hybrid Soccer screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
+// Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=84';
-import { ic } from '../icons.js?v=84';
-import { esc } from '../format.js?v=84';
-import { toast, openSheet, closeSheet } from '../ui.js?v=84';
-import { sb, durableWrite, isNetErr } from '../net.js?v=84';
-import { check, go } from '../app.js?v=84';
+import * as H from '../hybrid.js?v=85';
+import { ic } from '../icons.js?v=85';
+import { esc } from '../format.js?v=85';
+import { toast, openSheet, closeSheet } from '../ui.js?v=85';
+import { sb, durableWrite, isNetErr } from '../net.js?v=85';
+import { check, go } from '../app.js?v=85';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -23,7 +23,7 @@ async function futureRows(meso, days) {
   return { rows, startWeek, open };
 }
 
-// "Make a Hybrid Soccer version…" — preview first (nothing is written), then one server call that copies and forks.
+// "Make a Hybrid Athlete version…" — preview first (nothing is written), then one server call that copies and forks.
 export async function forkSheet(meso, days) {
   const { rows, startWeek } = await futureRows(meso, days);
   if (!rows.length) return toast('There are no unstarted workouts left in this meso to make a hybrid version of', true);
@@ -36,15 +36,15 @@ export async function forkSheet(meso, days) {
     const { plan, weeks } = H.hybridPlan(rows, { startWeek, weeks: meso.weeks, mode });
     const w1 = weeks[startWeek], wk = w1?.muscles || [];
     const lifts = wk.filter(m => m.muscle !== 'Cardio');
-    return { plan, html: `<h3>Hybrid Soccer version of ${esc(meso.name)}</h3>
+    return { plan, html: `<h3>Hybrid Athlete version of ${esc(meso.name)}</h3>
       <p class="small">A copy you can switch to and back from. <b>${esc(meso.name)}</b> is kept exactly as it is (paused while you use the hybrid).</p>
       <div class="lw-sum"><div><span class="muted tiny">Copied up to</span><b>${esc(fmtWhen(d.cutoff))}</b></div><div><span class="muted tiny">Hybrid changes start</span><b>Week ${startWeek}</b></div></div>
       <ul class="small lw-list">
         <li><b>Copied as they are:</b> ${d.days} workouts, ${d.logged_sets} logged sets${d.partial_sets ? ` + ${d.partial_sets} entered but not finished` : ''}, ${d.exercise_ratings + d.muscle_ratings} ratings — including the workout in progress. They count once in your history.</li>
         <li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>
         <li><b>Changed:</b> only the ${plan.length} unstarted lift prescriptions from week ${startWeek} — fewer sets (every lift keeps at least one), lower body 3 reps short, upper body 3 then 2 reps short, and sets never go up automatically.</li>
-        <li><b>Hybrid Soccer mode</b> drives it from here on, like choosing Strength or Athletic: your ratings can hold or trim sets but never add them, and weights progress as usual.</li>
-        <li><b>Conditioning</b> starts at phase 1: 25 min easy aerobic on upper days (75 min a week), a soccer warm-up on leg days. Walk-jog, sprints and jumps stay off until you confirm clearance.</li>
+        <li><b>Hybrid Athlete mode</b> drives it from here on, like choosing Strength or Athletic: your ratings can hold or trim sets but never add them, and weights progress as usual.</li>
+        <li><b>Conditioning</b> starts at phase 1: 25 min easy aerobic on upper days (75 min a week), a sport warm-up on leg days. Walk-jog, sprints and jumps stay off until you confirm clearance.</li>
       </ul>
       <div class="seg c3 mb6" role="radiogroup" aria-label="Volume">
         ${[['retain', 'Keep the most muscle'], ['percent', '≈55% legs · 80% upper'], ['guide', 'Fit the guide ranges']].map(([k, t]) => `<button type="button" data-mode="${k}" class="${mode === k ? 'on' : ''}" role="radio" aria-checked="${mode === k}">${t}</button>`).join('')}</div>
@@ -63,7 +63,7 @@ export async function forkSheet(meso, days) {
       panel.querySelector('#fkNo').onclick = closeSheet;
       panel.querySelector('#fkGo').onclick = async e => {
         e.target.disabled = true; e.target.textContent = 'Creating…';
-        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan,
+        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`,
           hybrid: { start_week: startWeek, phase_offset: 0, impact_cleared: false, volume_mode: mode } } });
         if (r.error) { e.target.disabled = false; e.target.textContent = 'Create the hybrid version';
           return toast(isNetErr(r.error) ? 'No signal — nothing was created. Try again when you’re back online.' : r.error.message, true); }
@@ -90,8 +90,8 @@ export async function mesoBits(meso) {
   if (meso.status === 'paused') html += `<div class="card info small"><b>Paused</b> — kept exactly where you left it. <button class="primary block mt6" id="swTo">Switch to this program</button></div>`;
   if (H.isHybrid(meso)) {
     const h = meso.hybrid || {};
-    html += `<div class="card small"><b>${ic('heart')} Hybrid Soccer</b>${other ? ` · from <a href="#/meso/${other.id}">${esc(other.name)}</a>` : ''}
-      <div class="muted tiny mt6">${meso.forked_from ? `Workouts before ${meso.fork_cutoff ? esc(fmtWhen(meso.fork_cutoff)) : 'the fork'} are shared history with the original and count once. ` : ''}Hybrid Soccer mode${meso.forked_from ? ` from week ${h.start_week ?? 1}` : ''}: fewer leg sets, legs 3 reps short, upper body 2–3, your ratings can trim sets but never add them, and a conditioning block on every day. <a href="#/learn/hybrid">More ›</a></div>
+    html += `<div class="card small"><b>${ic('heart')} Hybrid Athlete</b>${other ? ` · from <a href="#/meso/${other.id}">${esc(other.name)}</a>` : ''}
+      <div class="muted tiny mt6">${meso.forked_from ? `Workouts before ${meso.fork_cutoff ? esc(fmtWhen(meso.fork_cutoff)) : 'the fork'} are shared history with the original and count once. ` : ''}Hybrid Athlete mode${meso.forked_from ? ` from week ${h.start_week ?? 1}` : ''}: fewer leg sets, legs 3 reps short, upper body 2–3, your ratings can trim sets but never add them, and a conditioning block on every day. <a href="#/learn/hybrid">More ›</a></div>
       <label class="switch small mt8"><input type="checkbox" id="hybClear" ${h.impact_cleared ? 'checked' : ''}> <span>My clinician / sports PT has cleared me for impact work (jogging, sprints, jumps)</span></label>
       <div class="muted tiny">${esc(H.CLEARANCE)}</div></div>`;
   } else if (other) html += `<div class="muted small mb6">${ic('heart')} Hybrid version: <a href="#/meso/${other.id}">${esc(other.name)}</a> (${esc(other.status)})</div>`;

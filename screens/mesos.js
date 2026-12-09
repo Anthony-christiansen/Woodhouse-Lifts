@@ -1,14 +1,14 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=84';
-import { ic } from '../icons.js?v=84';
-import { esc, today, dayName } from '../format.js?v=84';
-import { toast, openSheet, closeSheet } from '../ui.js?v=84';
-import { profile, builder, setBuilder } from '../state.js?v=84';
-import { sb } from '../net.js?v=84';
-import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=84';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=84';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=84';
-import { isHybrid } from '../hybrid.js?v=84';
+import * as L from '../logic.js?v=85';
+import { ic } from '../icons.js?v=85';
+import { esc, today, dayName } from '../format.js?v=85';
+import { toast, openSheet, closeSheet } from '../ui.js?v=85';
+import { profile, builder, setBuilder } from '../state.js?v=85';
+import { sb } from '../net.js?v=85';
+import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=85';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=85';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=85';
+import { isHybrid } from '../hybrid.js?v=85';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -309,7 +309,7 @@ export async function renderBuilder() {
       S.plan.forEach((d, i) => days.push({ week: w, day_index: i + 1, label: d.label,
         exercises: d.slots.map(s => { const ex = libById.get(s.exerciseId), kind = ex?.kind;
           // v1.16.0 (audit T4): the chosen effort style sets the floor (Standard / Main lifts ≥1 / Conservative).
-          // v1.22.0: the muscle too — Hybrid Soccer keeps legs/core 3 reps short.
+          // v1.22.0: the muscle too — Hybrid Athlete keeps legs/core 3 reps short.
           const { rir, deload } = L.effortRir(w, S.weeks, S.goal, kind, S.effort, ex?.muscle_group);
           return { exercise_id: s.exerciseId, target_sets: deload ? L.deloadSets(s.sets) : Number(s.sets), target_rir: rir }; }) }));
     }
@@ -368,7 +368,7 @@ export async function renderMeso(id) {
     <div class="grid2"><button data-go="#/volume/${id}">${ic('bars')} Volume</button><button data-go="#/history">${ic('history')} History</button>
       <button id="again">${ic('refresh')} Run it again</button><button id="tpl">${ic('star')} Save as template</button></div>
     ${!isHybrid(meso) && !hyb.other && ['active', 'paused', 'planned'].includes(meso.status) && days.some(d => !d.started_at && !d.completed_at && !d.skipped_at)
-      ? `<button class="block mt6" id="forkHyb">${ic('heart')} Make a Hybrid Soccer version…</button>` : ''}
+      ? `<button class="block mt6" id="forkHyb">${ic('heart')} Make a Hybrid Athlete version…</button>` : ''}
     <div class="spacer"></div>
     ${meso.status !== 'completed' ? '<button class="block" id="complete">Mark complete</button>' : ''}
     <div class="danger-zone"><button class="link-danger" id="del">Delete this mesocycle…</button></div>`;

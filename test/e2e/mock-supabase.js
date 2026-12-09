@@ -82,7 +82,7 @@ function builder(table) {
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "app_version" of relation "sets" does not exist' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOCOL && payload.based_on !== undefined)   // test hook: database without sets.based_on yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "based_on" of relation "sets" does not exist' } }).then(res, rej);
-      if (payload) { (window.__writes = window.__writes || []).push([table, payload]);
+      if (payload) { (window.__writes = window.__writes || []).push([table, payload, eqs]);   // eqs: an update's row filter (empty for inserts/upserts)
         const ms = window.__DELAY ? window.__DELAY(table, payload) : 0;   // test hook: slow / out-of-order responses
         // test hook: __MISSING(table, eqs) → an UPDATE that matches no row (deleted, or hidden by RLS) returns [] — like PostgREST
         const missing = window.__MISSING && window.__MISSING(table, eqs, payload);

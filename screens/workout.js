@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=84';
-import { ic } from '../icons.js?v=84';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=84';
-import { toast, openSheet, closeSheet } from '../ui.js?v=84';
-import { conditioningCard } from '../screens/hybrid.js?v=84';
-import { isHybrid } from '../hybrid.js?v=84';
-import { profile, setBuilder } from '../state.js?v=84';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=84';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=84';
+import * as L from '../logic.js?v=85';
+import { ic } from '../icons.js?v=85';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=85';
+import { toast, openSheet, closeSheet } from '../ui.js?v=85';
+import { conditioningCard } from '../screens/hybrid.js?v=85';
+import { isHybrid } from '../hybrid.js?v=85';
+import { profile, setBuilder } from '../state.js?v=85';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=85';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=85';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -59,7 +59,7 @@ export async function applyAdjustment(fb, R, meso) {
     const prevWeeklyTotal = bothWeeks.filter(w => w.workout_days.week === src.week).reduce((a, w) => a + (w.target_sets || 0), 0);
     const sess = weekWes.filter(w => w.workout_day_id === target.id).sort((a, b) => a.position - b.position);
     const weeklyTotal = weekWes.reduce((a, w) => a + w.target_sets, 0);
-    // v1.22.0: the meso's goal (mode) has the last word on the change — Hybrid Soccer holds or trims, never adds.
+    // v1.22.0: the meso's goal (mode) has the last word on the change — Hybrid Athlete holds or trims, never adds.
     const gd = L.goalSetDelta(isHybrid(meso) ? 'hybrid' : meso.goal, adj.delta);
     const changes = L.distributeDelta(sess, gd.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
     const srcWes = check(await sb.from('workout_exercises').select('target_rir, exercises!inner(muscle_group)').eq('workout_day_id', src.id).eq('exercises.muscle_group', fb.muscle_group));
@@ -360,7 +360,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
     ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
-    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Soccer.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Conditioning is below.</div>' : ''}
+    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Conditioning is below.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {
@@ -499,6 +499,25 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const worst = (xs, k) => xs.length ? Math.max(...xs.map(x => x[k] ?? 0)) : null;
   const deriveJoint = m => m !== 'Cardio' && exFbOn;
   const askKeys = m => rateKeys(m).filter(k => !(deriveJoint(m) && k === 'joint_pain'));
+  // v1.22.1 (audit 2026-12-08 F01/F03): the muscle's joint pain is the CURRENT worst of today's rated, non-skipped exercises —
+  // what the screen says it is — so it follows a re-rating or a skip in BOTH directions (correcting a mistaken "A lot" to
+  // "None" lowers it). Compatibility rule: a value that was NOT derived — the stored muscle value was higher than the worst
+  // exercise answer before this change (entered directly: the old question, or before any exercise was rated) — is kept
+  // as a floor and only ever raised, never erased by an exercise rating. Only that one column changes: a targeted UPDATE
+  // of this day's row for this muscle, never an upsert of a partial row, so pump, workload, soreness, performance and
+  // "adjusted" stay exactly as they are. Offline, it waits in the same ordered queue as the rating it follows; a row that
+  // no longer exists is kept aside (Sync problems), not recreated.
+  async function syncDerivedJoint(m, prevWorst) {
+    if (!deriveJoint(m) || !isRated(m)) return;
+    const now = worst(exAnswers(m), 'joint_pain'), stored = feedback[m].joint_pain ?? null;
+    const derived = stored == null || (prevWorst != null && stored <= prevWorst);
+    const j = derived ? now : now == null ? stored : Math.max(stored, now);
+    if (j == null || j === stored) return;
+    const r = await durableWrite({ kind: 'update', table: 'muscle_feedback', values: { joint_pain: j }, eq: { workout_day_id: dayId, muscle_group: m } });
+    if (r === 'failed') return;
+    feedback[m] = { ...feedback[m], joint_pain: j, _queued: r === 'queued' };
+    const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]);
+  }
   const jointLine = (m, v) => `<div class="fb-row derived" data-derived="joint_pain"><label>${RATINGS.joint_pain.label}</label><div class="small"><b class="dj">${v == null ? '—' : esc(RATINGS.joint_pain.opts[v])}</b> <span class="muted tiny">the worst of today's ${esc(m)} exercises</span></div></div>`;
   // Per-exercise rating (v1.10): workload + joint pain for THIS exercise, asked after its last set.
   // One sheet per finished exercise (v1.11). When it was the last exercise for its muscle, the muscle-as-a-whole
@@ -553,6 +572,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         const r1 = await durableWrite({ kind: 'upsert', table: 'exercise_feedback', values: exVals, onConflict: 'workout_exercise_id' });
         ratingSaving.delete(we.id);
         if (r1 === 'failed') return refreshRateStatus();
+        const prevWorst = worst(exAnswers(m), 'joint_pain');   // before this answer replaces the old one (F01 compatibility rule)
         const row = { ...(exFb[we.id] || {}), ...exVals, _queued: r1 === 'queued' };
         exFb[we.id] = row;
         if (withMuscle) {
@@ -562,15 +582,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           feedback[m] = { ...(feedback[m] || {}), ...payload, _queued: r2 === 'queued' };
           if ((r1 === 'queued' || r2 === 'queued') && !storageAtRisk) toast('No signal — rating saved on your phone, it will sync automatically');
           const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]);
-        } else if (deriveJoint(m) && isRated(m)) {
-          // v1.21.20: an exercise re-rated after its muscle was rated — the muscle's joint pain rises to the worst exercise.
-          // Only up, never down: a joint pain already recorded for the muscle (also one entered the old way) never disappears.
-          const j = worst(exAnswers(m), 'joint_pain');
-          if (j != null && j > (feedback[m].joint_pain ?? 0)) {
-            const r3 = await durableWrite({ kind: 'upsert', table: 'muscle_feedback', values: { workout_day_id: dayId, muscle_group: m, joint_pain: j }, onConflict: 'workout_day_id,muscle_group' });
-            if (r3 !== 'failed') { feedback[m] = { ...feedback[m], joint_pain: j, _queued: r3 === 'queued' }; const ms = app.querySelector(`[data-rate="${CSS.escape(m)}"]`); if (ms) ms.innerHTML = rateLine(m, feedback[m]); }
-          }
-        }
+        } else if (deriveJoint(m) && isRated(m)) await syncDerivedJoint(m, prevWorst);   // re-rated after the muscle: follow it (up or down)
         closeSheet();
         refreshRateStatus(); enforceRatings();
       };
@@ -1039,6 +1051,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   rateReady = true; refreshRateStatus();
   async function setSkip(we, on) {
     const at = on ? new Date().toISOString() : null;
+    const prevWorst = isCardio(we) ? null : worst(exAnswers(we.exercises.muscle_group), 'joint_pain');
     const res = await durableWrite({ kind: 'update', table: 'workout_exercises', values: { skipped_at: at }, eq: { id: we.id } });
     if (res === 'failed') return;
     we.skipped_at = at;
@@ -1047,6 +1060,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const line = app.querySelector(`[data-skipline="${we.id}"]`); if (line) { line.hidden = !on; line.querySelector('span').innerHTML = skipText(we, card); }
     const b = app.querySelector(`[data-skip="${we.id}"]`); if (b) b.hidden = on;
     refreshRateStatus(); refreshNext();
+    if (!isCardio(we)) await syncDerivedJoint(we.exercises.muscle_group, prevWorst);   // v1.22.1 (F01): a skipped exercise no longer counts
     toast(on ? `Skipped ${we.exercises.name} for today${res === 'queued' ? ' — saved on your phone, it syncs automatically' : ''}` : `${we.exercises.name} is back`);
     if (on) enforceRatings();
   }
