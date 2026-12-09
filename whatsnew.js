@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.3', title: 'Right starting weights after a Hybrid copy', items: [
+    '<b>Week 1 of a Hybrid Athlete copy</b> now starts each lift from the same day of your previous meso, like any new meso. It used to start from the original meso’s first week — the same workouts it copied — so a later day could start from an earlier day’s numbers.',
+  ] },
   { v: '1.22.2', title: 'Safer Replace', items: [
     '<b>Replace an exercise</b> now asks before removing the sets you already logged, waits until that exercise’s sets have synced, won’t start without signal, and puts your sets back if the switch fails part-way.',
   ] },

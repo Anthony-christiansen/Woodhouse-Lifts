@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=86';
-import { ic } from '../icons.js?v=86';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=86';
-import { toast, openSheet, closeSheet } from '../ui.js?v=86';
-import { conditioningCard } from '../screens/hybrid.js?v=86';
-import { isHybrid } from '../hybrid.js?v=86';
-import { profile, setBuilder } from '../state.js?v=86';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=86';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=86';
+import * as L from '../logic.js?v=87';
+import { ic } from '../icons.js?v=87';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=87';
+import { toast, openSheet, closeSheet } from '../ui.js?v=87';
+import { conditioningCard } from '../screens/hybrid.js?v=87';
+import { isHybrid } from '../hybrid.js?v=87';
+import { profile, setBuilder } from '../state.js?v=87';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=87';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=87';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -206,12 +206,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     // An exercise that wasn't in it gets no auto weight: older history (e.g. a 2025 rehab block) can't be translated,
     // so it's shown for reference only.
     // "Run it again from week N" pins the source meso and week instead.
-    const last = meso.carry_meso_id ? null : check(await sb.from('workout_days').select('mesocycle_id, completed_at').neq('mesocycle_id', meso.id)
-      .not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(1).maybeSingle());
+    // v1.22.3 (owner report 2026-12-09, "had to manually update biceps"): a forked meso and its original are ONE program —
+    // the original's finished days are the very workouts the fork copied. So neither counts as the other's "previous meso":
+    // week 1 of a Hybrid Athlete copy carries from the meso before the fork (like the original's own week 1 did), never from
+    // the original's week 1 — which had made today's Day 5 start from Day 3's numbers of two days earlier.
+    const family = new Set([meso.id, meso.forked_from].filter(Boolean));
+    const forks = check(await sb.from('mesocycles').select('id').eq('forked_from', meso.id));
+    forks.forEach(f => family.add(f.id));
+    const lastRows = meso.carry_meso_id ? [] : check(await sb.from('workout_days').select('mesocycle_id, completed_at')
+      .not('mesocycle_id', 'in', `(${[...family].join(',')})`).not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(5));
+    const last = lastRows.find(r => !family.has(r.mesocycle_id)) || null;
     const prevMesoId = meso.carry_meso_id || last?.mesocycle_id || null;
     for (const h of hist) {
       h.sets = (h.sets || []).filter(z => z.completed_at);   // unfinished sets never set next week's numbers
       const d = h.workout_days; if (!h.sets.length || L.rirForWeek(d.week, d.mesocycles?.weeks || 99).deload) continue;
+      if (family.has(d.mesocycle_id)) continue;   // the same program (fork / original): not an earlier meso
       if (meso.carry_week && d.mesocycle_id === meso.carry_meso_id && d.week !== meso.carry_week) continue;
       if (d.mesocycle_id === prevMesoId) addTrail(h.exercise_id, d.week, h.sets, d.day_index);
       const into = d.mesocycle_id === prevMesoId ? prev : staleCarry;

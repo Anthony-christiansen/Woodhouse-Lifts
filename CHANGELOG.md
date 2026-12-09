@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.3 — 2026-12-09 · Week 1 of a Hybrid copy starts from the right session (owner report: "had to manually update biceps")
+
+**For people using the app**
+- Week 1 of a Hybrid Athlete copy now carries each lift from the **same day of the meso before the fork**, like any new meso. Before, the "previous meso" was taken to be the original (its days finished most recently — they're the same workouts the copy has), so Day 5's curls started from Day 3's numbers two days earlier (35×7) instead of last meso's Day 5. Switching back to the original doesn't carry from its copy either.
+
+**Underneath**
+- `screens/workout.js` week-1 carry: a meso, its `forked_from` original and any forks of it are one "family"; the family's days are never the previous meso (`.not('mesocycle_id','in', family)`, plus a client-side check). Weeks 2+ were not affected (they use the same meso's same day last week).
+- Owner's data, checked read-only: Day 5 curls were logged by hand (Lying Dumbbell Curl 35×6 ×3; Machine Preacher Curl 40×8 ×3); the app had started them from Day 3 (35×6 / 35×7). From the correct source (AC VII week 4 Day 5, 35×8 / 35×9 at 0 RIR) week 1 at 3 RIR suggests about 30×7 / 35×6 — still below 40×8: week 1 is meant to sit 3 reps short, so a 40×8 means those sets were closer to failure (or the lift has grown). Next Day 5 builds from the 40×8 you logged.
+- Tests: browser `forkcarry243` (6 checks; 3 fail on 1.22.2), `carry232`/`fresh231`/`weight236` unchanged in meaning (their old-meso fixtures now use a separate meso id, as in real data).
+- No database change.
+
+**Rollback:** revert the merge (back to 1.22.2).
+
 ## 1.22.2 — 2026-12-09 · Safer Replace (independent audit 2026-12-08, F04)
 
 **For people using the app**

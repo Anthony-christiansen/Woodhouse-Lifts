@@ -183,6 +183,8 @@ Walk-jog, accelerations and jumps all wait for clearance (below); until then tho
 
 **Evidence vs product rules.** Concurrent training doesn't blunt whole-muscle hypertrophy and running interferes a little more than cycling (§1.9); plyometrics improve jump, sprint and change of direction (§1.10). The exact percentages, guide ranges, phase lengths and gates above are **product rules from the owner's implementation brief**, chosen to be conservative, not research-derived thresholds.
 
+**Week 1 after a fork (v1.22.3).** The copy and its original are one program, so neither is the other's "previous meso": week 1 of the copy carries each lift from the same day of the meso *before* the fork (§5.6), not from the original's week 1 (which is the same workouts). Weeks 2+ use the copy's own previous week, as usual.
+
 **Switching.** Forking pauses the original (`status = 'paused'`) and makes the hybrid the current meso. "Switch to this program" on either one pauses the other; nothing is copied or lost, and each keeps its own position.
 
 **Not in this version.** The app has no sleep or HRV data (poor sleep is a manual toggle; HRV is context only). Cardio rows already in the original (e.g. a sprint row) are copied unchanged — the conditioning card is the guide, so skip a sprint row in phases 1–2. A "strength dropping 20–30% → offer to cut more" check isn't built yet; ordinary performance and recovery feedback still holds or cuts sets.
