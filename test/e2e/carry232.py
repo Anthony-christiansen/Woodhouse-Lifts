@@ -16,7 +16,7 @@ def init(day_a):
     return """try { localStorage.setItem('wl_warmup_seen','1') } catch {};
 window.__DAYS_PATCH = d => d.id === 'd21' ? { ...d, week: 1 } : d;
 const S = (at, xs) => xs.map(([w, r], i) => ({ set_index: i + 1, weight: w, reps: r, rir: 0, completed_at: at }));
-const D = (id, di, at) => ({ id, week: 4, day_index: di, completed_at: at, mesocycle_id: 'm1', mesocycles: { weeks: 5, name: 'Old Meso' } });
+const D = (id, di, at) => ({ id, week: 4, day_index: di, completed_at: at, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Old Meso' } });
 window.__CARRY = [
   { id: 'oA', exercise_id: 'e1', target_rir: 0, workout_day_id: 'oldA', sets: S('2026-11-21T01:00:00Z', [[75,10],[75,9],[75,5]]), workout_days: D('oldA', %d, '2026-11-21T01:00:00Z') },
   { id: 'oB', exercise_id: 'e1', target_rir: 0, workout_day_id: 'oldB', sets: S('2026-11-24T21:00:00Z', [[60,14],[60,12],[60,10],[60,8]]), workout_days: D('oldB', 3, '2026-11-24T21:00:00Z') }];""" % day_a

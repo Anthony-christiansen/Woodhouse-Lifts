@@ -19,7 +19,7 @@ window.__DAYS_PATCH = d => d.id === 'd21' ? { ...d, week: 1 } : d;
 const at = '2026-11-01T18:00:00Z';
 window.__CARRY = [{ id: 'o1', exercise_id: 'e1', target_rir: 1, workout_day_id: 'old1',
   sets: [{ set_index: 1, weight: 80, reps: 11, rir: null, completed_at: at }, { set_index: 2, weight: 80, reps: 10, rir: null, completed_at: at }, { set_index: 3, weight: 80, reps: 10, rir: null, completed_at: at }],
-  workout_days: { id: 'old1', week: 4, day_index: 1, completed_at: at, mesocycle_id: 'm1', mesocycles: { weeks: 5, name: 'Old Meso' } } }];"""
+  workout_days: { id: 'old1', week: 4, day_index: 1, completed_at: at, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Old Meso' } } }];"""
 async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox']); errs=[]

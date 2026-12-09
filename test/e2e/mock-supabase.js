@@ -44,7 +44,7 @@ const fixtures = {
     plan: [{ label: 'Workout 1', slots: [{ muscle: 'Quads', exerciseId: 'e5', sets: 2 }, { muscle: 'Cardio', exerciseId: 'c1', sets: 1 }] }, { label: 'Workout 2', slots: [{ muscle: 'Chest', exerciseId: 'e1', sets: 2 }] }] }],
 };
 function builder(table) {
-  let inDays = null, sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
+  let notIn = null, inDays = null, sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
   const b = new Proxy({}, { get(_, k) {
     if (k === 'then') return (res, rej) => {
       let data = fixtures[table] || [];
@@ -54,7 +54,7 @@ function builder(table) {
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
       if (table === 'workout_days' && window.__DONE_THROUGH) data = data.map(d => d.week <= window.__DONE_THROUGH ? { ...d, started_at: '2026-11-10', completed_at: '2026-11-10T18:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
-      if (table === 'workout_exercises' && window.__CARRY && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY;   // test hook: week 1's carry-over from the last meso
+      if (table === 'workout_exercises' && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY || data.map(w => w.workout_days ? { ...w, workout_days: { ...w.workout_days, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Previous Meso' } } } : w);   // test hook: week 1's carry-over from the last meso
       if (table === 'exercises' && window.__LIB_EXTRA) data = data.concat(window.__LIB_EXTRA);   // test hook: a bigger library (long Replace/Add lists)
       if (table === 'workout_exercises' && window.__WE_PATCH) data = data.map(window.__WE_PATCH);   // test hook: change workout_exercises rows (e.g. skipped_at)
       if (table === 'workout_days' && window.__SUP_AFTER) data = data.map(d => d.week > window.__SUP_AFTER ? { ...d, superseded_at: '2026-11-24T00:00:00Z' } : d);   // test hook
@@ -62,6 +62,8 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESO_PATCH) data = data.map(m => ({ ...m, ...window.__MESO_PATCH }));   // test hook
       if (table === 'workout_days' && window.__MESO_PATCH) data = data.map(d => d.mesocycles ? { ...d, mesocycles: { ...d.mesocycles, ...window.__MESO_PATCH } } : d);
       if (table === 'workout_exercises' && inDays && window.__WE_BY_DAY) data = inDays.flatMap(id => wes.map(w => ({ ...w, id: w.id + '_' + id, workout_day_id: id, sets: [] })));   // test hook: each day's own rows (the hybrid preview reads every unstarted day)
+      if (table === 'workout_days' && notIn && !window.__LAST_DAYS) data = [{ mesocycle_id: 'mPrev', completed_at: '2026-11-24T21:00:00Z' }];   // default: the last meso before this one is 'mPrev'
+      if (table === 'workout_days' && notIn && window.__LAST_DAYS) data = window.__LAST_DAYS.filter(d => !notIn.includes(d.mesocycle_id));   // test hook: the most recent finished days of other mesos (week-1 carry)
       if (table === 'conditioning_logs' && window.__COND_LOGS) data = window.__COND_LOGS;   // test hook: earlier conditioning logs
       if (table === 'mesocycles') { const f = eqs.find(([c]) => c === 'forked_from'); if (f) data = data.filter(m => m.forked_from === f[1]); }   // the hybrid version of a meso (none unless a test adds one)
       if (table === 'mesocycles' && window.__MESO_EXTRA) data = data.concat(window.__MESO_EXTRA).filter(m => !eqs.some(([c, v]) => (c === 'forked_from' || c === 'id') && m[c] !== v));   // test hook: more mesos (e.g. the original of a hybrid)
@@ -100,7 +102,7 @@ function builder(table) {
     if (k === 'select') return (cols) => { sel = cols || ''; return b; };
     if (k === 'eq') return (col, v) => { eqs.push([col, v]); return b; };
     if (k === 'limit') return n => { lim = n; return b; };
-    if (k === 'not') return (col) => { if (col === 'superseded_at') notSup = true; return b; };
+    if (k === 'not') return (col, op, val) => { if (col === 'superseded_at') notSup = true; if (col === 'mesocycle_id' && op === 'in') notIn = String(val).replace(/[()]/g, '').split(','); return b; };
     if (k === 'maybeSingle') return () => { maybe = true; return b; };
     if (k === 'in') return (col, vals) => { if (col === 'id') inIds = vals; if (col === 'status') statusIn = vals; if (col === 'workout_day_id') inDays = vals; return b; };
     return () => b;
