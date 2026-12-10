@@ -12,14 +12,27 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
-## 1.22.3 — 2026-12-09 · Week 1 of a Hybrid copy starts from the right session (owner report: "had to manually update biceps")
+## 1.22.4 — 2026-12-09 · Light-week weights go down on light bars (bug report)
 
 **For people using the app**
-- Week 1 of a Hybrid Athlete copy now carries each lift from the **same day of the meso before the fork**, like any new meso. Before, the "previous meso" was taken to be the original (its days finished most recently — they're the same workouts the copy has), so Day 5's curls started from Day 3's numbers two days earlier (35×7) instead of last meso's Day 5. Switching back to the original doesn't carry from its copy either.
+- On a lift marked Barbell that you do under 45 lb (an EZ bar, a fixed bar, or plates-only logging), the app no longer forces suggestions up to 45 lb. Example: an EZ-bar preacher curl at 20 × 6 got a light-week suggestion of 45 lb; it's now 15 × 3 (80% of the weight, half the reps). Lifts done on a 45 lb bar still never go under the empty bar.
+
+**Underneath**
+- `logic.js` `barFloor(ex, unit, lastWeight)`: the 45 lb / 20 kg floor applies only when the last weight was at or above it; used by the light-week plan, normal suggestions, the "one step" guard and warm-ups.
+- Affects any lift marked Barbell done under 45 lb / 20 kg (EZ / fixed bars, plates-only logging).
+- Tests: `logic.test` "V1.22.4 BAR FLOOR" (EZ 20 → 15 in a light week; a hard week isn't forced to 45; a 45 lb-bar lift still floors at 45).
+- No database change.
+
+**Rollback:** revert the merge (back to 1.22.3).
+
+## 1.22.3 — 2026-12-09 · Week 1 of a Hybrid copy starts from the right session (bug report)
+
+**For people using the app**
+- Week 1 of a Hybrid Athlete copy now carries each lift from the **same day of the meso before the fork**, like any new meso. Before, the "previous meso" was taken to be the original (its days finished most recently — they're the same workouts the copy has), so a later day's lifts started from an earlier day's numbers that same week instead of last meso's same day. Switching back to the original doesn't carry from its copy either.
 
 **Underneath**
 - `screens/workout.js` week-1 carry: a meso, its `forked_from` original and any forks of it are one "family"; the family's days are never the previous meso (`.not('mesocycle_id','in', family)`, plus a client-side check). Weeks 2+ were not affected (they use the same meso's same day last week).
-- Owner's data, checked read-only: Day 5 curls were logged by hand (Lying Dumbbell Curl 35×6 ×3; Machine Preacher Curl 40×8 ×3); the app had started them from Day 3 (35×6 / 35×7). From the correct source (AC VII week 4 Day 5, 35×8 / 35×9 at 0 RIR) week 1 at 3 RIR suggests about 30×7 / 35×6 — still below 40×8: week 1 is meant to sit 3 reps short, so a 40×8 means those sets were closer to failure (or the lift has grown). Next Day 5 builds from the 40×8 you logged.
+- Reported case: a lift's week-1 starting numbers on a later day came from an earlier day of the same week; details are in the private Drive log.
 - Tests: browser `forkcarry243` (6 checks; 3 fail on 1.22.2), `carry232`/`fresh231`/`weight236` unchanged in meaning (their old-meso fixtures now use a separate meso id, as in real data).
 - No database change.
 

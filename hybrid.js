@@ -1,7 +1,7 @@
 // Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
 // Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=87';
+import { LOWER, deloadSets } from './logic.js?v=88';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.

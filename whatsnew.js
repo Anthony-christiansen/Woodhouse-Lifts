@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.4', title: 'Light-week weights on light bars', items: [
+    '<b>Fixed:</b> on an EZ bar or other light bar under 45 lb, a light week could suggest 45 lb (more than your working weight) because the app assumed an Olympic bar. Now it goes down from what you lifted — e.g. 20 lb → 15 lb.',
+  ] },
   { v: '1.22.3', title: 'Right starting weights after a Hybrid copy', items: [
     '<b>Week 1 of a Hybrid Athlete copy</b> now starts each lift from the same day of your previous meso, like any new meso. It used to start from the original meso’s first week — the same workouts it copied — so a later day could start from an earlier day’s numbers.',
   ] },
