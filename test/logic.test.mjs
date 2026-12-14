@@ -1247,5 +1247,19 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.ok(s3.weight - 100 <= 5, 'three weeks of RIR change still ≤ one step: ' + s3.weight);
   const s3kg = L.suggestSet({ prev: { weight: 45.36, reps: 10, rir: 3 }, ex, targetRir: 0, prevTargetRir: 3, unit: 'kg', mode: { mode: 'load', step: 2.5 } });
   assert.ok(s3kg.weight - 45.36 <= 2.5 * 2.2046 + 1e-6, 'kg: still ≤ one step: ' + s3kg.weight);
-  console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, unsorted, duplicate lift, missing sets, swapped lift, cap)');
+  // v1.22.4 (bug report: a light-week EZ-bar preacher curl suggested 45 lb after 20 × 6)
+{
+  const ez = { name: 'EZ Bar Preacher Curl', load_type: 'weighted', kind: 'isolation', rep_min: 6, rep_max: 20, equipment: 'Barbell', muscle_group: 'Biceps' };
+  const set = w => ({ set_index: 1, weight: w, reps: 6, completed_at: 'x' }), mode = { mode: 'reps', step: 2.5 };
+  const dl = L.suggestSet({ prev: set(20), ex: ez, targetRir: 4, prevTargetRir: 0, deload: true, unit: 'lb', mode });
+  assert.ok(dl.weight <= 20 && dl.weight === 15, `light week from 20 lb goes DOWN (got ${dl.weight})`);
+  const hard = L.suggestSet({ prev: set(20), ex: ez, targetRir: 1, prevTargetRir: 2, deload: false, unit: 'lb', mode });
+  assert.ok(hard.weight < 45, `a hard week from 20 lb is not forced to the Olympic bar (got ${hard.weight})`);
+  const bb = { ...ez, name: 'Bench Press', kind: 'compound', rep_min: 5, rep_max: 10, muscle_group: 'Chest' };
+  const dl2 = L.suggestSet({ prev: { ...set(50), reps: 8 }, ex: bb, targetRir: 4, prevTargetRir: 0, deload: true, unit: 'lb', mode: { mode: 'load', step: 5 } });
+  assert.equal(dl2.weight, 45, 'a lift done on the 45 lb bar still never goes under the empty bar');
+  assert.equal(L.barFloor(ez, 'lb', 20), 0); assert.equal(L.barFloor(ez, 'lb', 95), 45); assert.equal(L.barFloor(ez, 'lb'), 45); assert.equal(L.barFloor(ez, 'kg', 15), 0);
+  console.log('V1.22.4 BAR FLOOR PASSED (EZ bar under 45 lb: light week goes down 20 → 15; Olympic-bar lifts still floor at 45)');
+}
+console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, unsorted, duplicate lift, missing sets, swapped lift, cap)');
 }

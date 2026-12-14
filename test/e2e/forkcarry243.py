@@ -1,4 +1,4 @@
-# v1.22.3 (owner report 2026-12-09, "I had to manually update biceps"): week 1 of a Hybrid Athlete copy took a lift's
+# v1.22.3 (bug report 2026-12-09): week 1 of a Hybrid Athlete copy took a lift's
 # starting numbers from the ORIGINAL meso's week 1 — the very workouts the fork copied — so Day 5 started from Day 3's
 # curls of two days earlier (35×7) instead of the last meso's Day 5. The fork and its original are one program:
 #  - a forked meso's week 1 carries from the meso BEFORE the fork, same day (here 35×9 at 0 RIR → re-set for 3 RIR)
@@ -21,9 +21,9 @@ const D = (id, meso, wk, di, at, name) => ({ id, week: wk, day_index: di, comple
 // the original (m0) — its week 1 Day 3, two days ago: 35×7 35×7 35×6 at 3 RIR (the fork copied this same workout)
 // the meso before (m7) — week 4 Day 5: 35×9 ×3 at 0 RIR; week 4 Day 3: 35×10 35×10 35×9 at 0 RIR
 window.__CARRY = [
-  { id: 'o3', exercise_id: 'e1', target_rir: 3, sets: S('2026-12-07T18:50:00Z', [[35,7],[35,7],[35,6]]), workout_days: D('od3', 'm0', 1, 3, '2026-12-07T18:52:00Z', 'AC VIII') },
-  { id: 'p5', exercise_id: 'e1', target_rir: 0, sets: S('2026-11-24T21:00:00Z', [[35,9],[35,9],[35,9]]), workout_days: D('pd5', 'm7', 4, 5, '2026-11-24T21:00:00Z', 'AC VII') },
-  { id: 'p3', exercise_id: 'e1', target_rir: 0, sets: S('2026-11-21T21:00:00Z', [[35,10],[35,10],[35,9]]), workout_days: D('pd3', 'm7', 4, 3, '2026-11-21T21:00:00Z', 'AC VII') }];
+  { id: 'o3', exercise_id: 'e1', target_rir: 3, sets: S('2026-12-07T18:50:00Z', [[35,7],[35,7],[35,6]]), workout_days: D('od3', 'm0', 1, 3, '2026-12-07T18:52:00Z', 'Meso B') },
+  { id: 'p5', exercise_id: 'e1', target_rir: 0, sets: S('2026-11-24T21:00:00Z', [[35,9],[35,9],[35,9]]), workout_days: D('pd5', 'm7', 4, 5, '2026-11-24T21:00:00Z', 'Meso A') },
+  { id: 'p3', exercise_id: 'e1', target_rir: 0, sets: S('2026-11-21T21:00:00Z', [[35,10],[35,10],[35,9]]), workout_days: D('pd3', 'm7', 4, 3, '2026-11-21T21:00:00Z', 'Meso A') }];
 window.__LAST_DAYS = [{ mesocycle_id: 'm0', completed_at: '2026-12-08T19:45:00Z' }, { mesocycle_id: 'm7', completed_at: '2026-11-24T21:00:00Z' }];
 """
 async def run(br, extra):
@@ -41,17 +41,17 @@ async def run(br, extra):
 async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox'])
-        hyb="window.__MESO_PATCH = { goal: 'hybrid', variant: 'hybrid_soccer', forked_from: 'm0', hybrid: { start_week: 2 } }; window.__MESO_EXTRA = [{ id: 'm0', name: 'AC VIII', weeks: 5, days_per_week: 5, status: 'paused', focus: 'whole', priorities: {} }];"
+        hyb="window.__MESO_PATCH = { goal: 'hybrid', variant: 'hybrid_soccer', forked_from: 'm0', hybrid: { start_week: 2 } }; window.__MESO_EXTRA = [{ id: 'm0', name: 'Meso B', weeks: 5, days_per_week: 5, status: 'paused', focus: 'whole', priorities: {} }];"
         t,w,r,errs=await run(br, hyb)
-        ok('hybrid copy, week 1 Day 5: carries from the meso before the fork, same day (AC VII wk 4 Day 5: 35×9)', 'last meso wk 4: 35×9' in t, t[-200:])
+        ok('hybrid copy, week 1 Day 5: carries from the meso before the fork, same day (Meso A wk 4 Day 5: 35×9)', 'last meso wk 4: 35×9' in t, t[-200:])
         ok('…not from the original\'s Day 3 two days earlier (35×7)', '35×7' not in t, t[:300])
         ok('…set 1 re-set from 35×9 at 0 RIR for 3 RIR inside the 8–15 range (32.5 × 8), not 35 × 7', (w, r)==('32.5','8'), (w, r))
         ok('no page errors', not errs, errs[:2])
         # the original, switched back to: its fork isn't "the last meso" either
-        orig="window.__LAST_DAYS = [{ mesocycle_id: 'm9', completed_at: '2026-12-09T22:00:00Z' }, { mesocycle_id: 'm7', completed_at: '2026-11-24T21:00:00Z' }]; window.__MESO_EXTRA = [{ id: 'm9', name: 'AC VIII — Hybrid Athlete', forked_from: 'm1', status: 'active', weeks: 5 }];"
+        orig="window.__LAST_DAYS = [{ mesocycle_id: 'm9', completed_at: '2026-12-09T22:00:00Z' }, { mesocycle_id: 'm7', completed_at: '2026-11-24T21:00:00Z' }]; window.__MESO_EXTRA = [{ id: 'm9', name: 'Meso B — Hybrid Athlete', forked_from: 'm1', status: 'active', weeks: 5 }];"
         orig+="window.__CARRY = window.__CARRY.map(x => x.id === 'o3' ? { ...x, workout_days: { ...x.workout_days, mesocycle_id: 'm9' } } : x);"
         t,w,r,errs=await run(br, orig)
-        ok('original, week 1 Day 5: carries from AC VII Day 5, not from its own hybrid copy', 'last meso wk 4: 35×9' in t and '35×7' not in t, t[-200:])
+        ok('original, week 1 Day 5: carries from Meso A Day 5, not from its own hybrid copy', 'last meso wk 4: 35×9' in t and '35×7' not in t, t[-200:])
         ok('no page errors (original)', not errs, errs[:2])
         await br.close()
     srv.terminate()

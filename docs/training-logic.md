@@ -94,7 +94,7 @@ The result is scored as **Up** (more than +1%), **Same** (within ±1%) or **Down
 - The whole day follows one rule, so a muscle trained on many days (abs) doesn't change one exercise on an otherwise new day. Days count in Workout order; skipped days don't count; cardio isn't counted.
 - Example, the owner's 5-day split (legs / chest & tris / back & bis / legs / upper): Workouts 1–3 are first days (80% weight, half the reps), Workouts 4–5 are repeat days (half the weight, same reps). Last week 100 × 10: Workout 1 → 80 × 5; Workout 4 → 50 × 10.
 - The weight shown is the most to lift; the range line shows it with a band about 5% under it.
-- Barbell lifts never go under the empty bar; assisted lifts keep the same assistance; bodyweight lifts change reps only; never 0 reps.
+- Barbell lifts never go under the empty bar — when you lift on it (v1.22.4: if your last weight was under 45 lb / 20 kg, it's a lighter bar or plates-only logging and there's no 45 floor); assisted lifts keep the same assistance; bodyweight lifts change reps only; never 0 reps.
 - **What the research says, and why this is a choice:** no study has tested deload loads for hypertrophy. The deload trials (Coleman 2024 [17]; Pancar 2026 [18]) found no loss of muscle size whether the week was taken off entirely or cut to 2 sets once a week. Taper and maintenance research favours cutting volume while keeping the load (Bosquet 2007 meta-analysis: volume −41–60%, intensity and frequency unchanged, doi:10.1249/mss.0b013e31806010e0; Spiering 2021, doi:10.1519/JSC.0000000000003964; Bickel 2011, doi:10.1249/MSS.0b013e318207c15d). Surveys show lifters and coaches commonly reduce the load as well (Rogerson 2024, doi:10.1186/s40798-024-00691-y; De Marco 2024 [19]). The 80% / 50% split by day is the owner's preference within that range, not a research-derived number.
 - History: before 1.21.3 the deload held last week's weight and took the RIR change (0 → 4) off the reps, which could leave 1–2 reps. 1.21.3 used 85% / about half with reps kept in the range; 1.21.4 replaced it with this rule.
 
@@ -519,7 +519,7 @@ If you type a weight other than the suggestion, the app re-targets the reps so t
 
 **Guardrails against bad weights.**
 - **Typo check.** If the weight you type is **≥ 1.5×** or **≤ 0.5×** the same set last time, the box turns amber and a note asks if it's a typo. Example: 70 lb last time, 700 typed → flagged. 70 → 90 is not flagged (1.29×). The app **never blocks** the weight: big real changes happen (new variation, coming back from time off, an injury).
-- **Empty-bar floor.** Suggestions for barbell lifts never go below 45 lb (20 kg).
+- **Empty-bar floor.** Suggestions for barbell lifts never go below 45 lb (20 kg) — unless your last weight on that lift was already under it (EZ / fixed bars, plates-only logging; v1.22.4), when suggestions follow your own numbers down.
 - There is no fixed upper limit: strength varies too much between people for one number to be safe.
 
 Light and heavy loads build similar muscle when sets end near failure (Schoenfeld 2017, ACSM 2026), so any weight in the window is a valid choice. The window just keeps the effort comparable week to week. Deload weeks skip re-targeting.

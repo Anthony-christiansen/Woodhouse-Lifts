@@ -583,7 +583,7 @@ export function warmupPlan({ ex, workWeight, firstForMuscle = true, unit = 'lb' 
             { weight: null, reps: 4, note: lt === 'assisted' ? 'Close to working assistance' : 'A little harder' }];
   }
   const inc = Math.max(increment(ex, unit), unit === 'kg' ? 2.5 : 5);   // warm-ups: round to easy plate jumps
-  const bar = ex?.equipment === 'Barbell' ? (unit === 'kg' ? 20 : 45) : 0;
+  const bar = barFloor(ex, unit, workWeight);   // v1.22.4: no Olympic-bar floor when the working weight is under it
   const round = w => Math.max(bar, Math.round(w / inc) * inc);
   const steps = ex?.kind === 'compound' ? [[0.5, 8], [0.7, 4], [0.85, 2]] : [[0.5, 10], [0.75, 4]];
   const out = []; let last = -1;
@@ -1020,25 +1020,31 @@ function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExpo
       if (sp === 'slow') return { weight: w0, reps: Number(prev.reps) + drop, note: `Same weight, +${drop} rep — ${speed.why}` };
       let add = step * drop;
       if (sp === 'fast') add = step * (drop + 1);   // suggestSet's cap keeps every auto raise ≤ 5 lb (10 lb on a faster week)
-      const nw = Math.max(barFloor(ex, unit), w0 + add);
+      const nw = Math.max(barFloor(ex, unit, w0), w0 + add);
       // v1.11.1: on light loads one step can be far more than the effort the RIR drop allows (45 → 50 lb is +11%).
       // Keep the reps only when the effort model says they still fit; otherwise target the reps that do.
       // A "faster" week's extra step is backed by the easy rating (more in reserve than logged), so it's judged at the normal step.
-      const fit = repsAtLoad({ prev, ex, weight: Math.max(barFloor(ex, unit), w0 + step * drop), targetRir, prevTargetRir });
+      const fit = repsAtLoad({ prev, ex, weight: Math.max(barFloor(ex, unit, w0), w0 + step * drop), targetRir, prevTargetRir });
       // Rounding noise (6.4 vs 7) keeps the reps; only a clearly-too-big step (more than ¾ of a rep) lowers them.
       const reps = fit && fit.raw < Number(prev.reps) - 0.75 ? Math.max(1, fit.lo) : Number(prev.reps);
       const fast = sp === 'fast' && add > step * drop ? ` — faster: ${speed.why}` : '';
       return { weight: nw, reps, note: reps < Number(prev.reps) ? `+${add} ${u}, ${reps} reps at the heavier weight${fast}` : `+${add} ${u}, same reps${fast}` };
     }
   }
-  if (deload) { const d = deloadPlan({ prev, ex, unit, exposure: deloadExposure }); return d && d.weight != null ? { ...d, weight: Math.max(barFloor(ex, unit), d.weight) } : d; }
+  if (deload) { const d = deloadPlan({ prev, ex, unit, exposure: deloadExposure }); return d && d.weight != null ? { ...d, weight: Math.max(barFloor(ex, unit, prev?.weight), d.weight) } : d; }
   const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps: sp === 'fast' ? 1 : sp === 'slow' ? -1 : 0 });
   if (r && sp !== 'normal' && !deload && r.note == null && speed?.why) r.note = sp === 'fast' ? `+1 extra rep — ${speed.why}` : `Smaller jump — ${speed.why}`;
   if (r && sp === 'hold' && !deload && speed?.why) r.note = `Holding — ${speed.why}`;
-  return r && r.weight != null ? { ...r, weight: Math.max(barFloor(ex, unit), r.weight) } : r;
+  return r && r.weight != null ? { ...r, weight: Math.max(barFloor(ex, unit, prev?.weight), r.weight) } : r;
 }
-// Guardrail: barbell suggestions never go below the empty bar.
-export const barFloor = (ex, unit) => (ex?.equipment === 'Barbell' && ex?.load_type === 'weighted' ? (unit === 'kg' ? 20 : 45) : 0);
+// Guardrail: barbell suggestions never go below the empty bar (45 lb / 20 kg Olympic bar).
+// v1.22.4 (owner report 2026-12-09: a light-week EZ-bar preacher curl suggested 45 lb after 20 × 6): only when you
+// actually lift at or above that bar. A last weight under it means a lighter bar (EZ / fixed bars) or plates-only
+// logging — then your own numbers are the floor's business, not an Olympic bar's, and nothing is forced up to 45.
+export const barFloor = (ex, unit, lastWeight = null) => {
+  const bar = ex?.equipment === 'Barbell' && ex?.load_type === 'weighted' ? (unit === 'kg' ? 20 : 45) : 0;
+  return lastWeight != null && Number(lastWeight) > 0 && Number(lastWeight) < bar ? 0 : bar;
+};
 /**
  * Guardrail: likely typo when a typed weight is 1.5× or more, or half or less, of the same set last time
  * (e.g. 2250 for 225). Returns null when it looks fine.
@@ -1188,7 +1194,7 @@ export function deloadPlan({ prev, ex, unit = 'lb', exposure = 'first' }) {
   if (w0 == null) return { ...out, weight: ex?.load_type === 'weighted' ? null : 0 };
   if (ex?.load_type === 'assisted' || ex?.load_type === 'cardio' || !(w0 > 0)) return { ...out, weight: w0 };
   const inc = increment(ex, unit), r2 = x => Math.round(x * 100) / 100;
-  const bottom = ex?.load_type === 'weighted' ? Math.min(w0, Math.max(inc, barFloor(ex, unit))) : 0;
+  const bottom = ex?.load_type === 'weighted' ? Math.min(w0, Math.max(inc, barFloor(ex, unit, w0))) : 0;
   const down = x => r2(Math.min(w0, Math.max(bottom, Math.floor(x / inc + 1e-9) * inc)));
   const high = down(w0 * k.pct);
   let low = down(high * 0.95); if (low >= high && high - inc >= bottom) low = r2(high - inc);
