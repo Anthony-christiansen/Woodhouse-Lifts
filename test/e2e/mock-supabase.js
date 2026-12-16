@@ -64,6 +64,7 @@ function builder(table) {
       if (table === 'workout_exercises' && inDays && window.__WE_BY_DAY) data = inDays.flatMap(id => wes.map(w => ({ ...w, id: w.id + '_' + id, workout_day_id: id, sets: [] })));   // test hook: each day's own rows (the hybrid preview reads every unstarted day)
       if (table === 'workout_days' && notIn && !window.__LAST_DAYS) data = [{ mesocycle_id: 'mPrev', completed_at: '2026-11-24T21:00:00Z' }];   // default: the last meso before this one is 'mPrev'
       if (table === 'workout_days' && notIn && window.__LAST_DAYS) data = window.__LAST_DAYS.filter(d => !notIn.includes(d.mesocycle_id));   // test hook: the most recent finished days of other mesos (week-1 carry)
+      if (table === 'workout_days' && window.__RANGE_DAYS && sel === 'id, mesocycle_id, completed_at') data = window.__RANGE_DAYS;   // test hook: finished days per meso (date lines)
       if (table === 'conditioning_logs' && window.__COND_LOGS) data = window.__COND_LOGS;   // test hook: earlier conditioning logs
       if (table === 'mesocycles') { const f = eqs.find(([c]) => c === 'forked_from'); if (f) data = data.filter(m => m.forked_from === f[1]); }   // the hybrid version of a meso (none unless a test adds one)
       if (table === 'mesocycles' && window.__MESO_EXTRA) data = data.concat(window.__MESO_EXTRA).filter(m => !eqs.some(([c, v]) => (c === 'forked_from' || c === 'id') && m[c] !== v));   // test hook: more mesos (e.g. the original of a hybrid)

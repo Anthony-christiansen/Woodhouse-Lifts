@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=88';
-import { ic } from '../icons.js?v=88';
-import { esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=88';
-import { toast, openSheet, closeSheet } from '../ui.js?v=88';
-import { profile } from '../state.js?v=88';
-import { sb, saveState } from '../net.js?v=88';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=88';
+import * as L from '../logic.js?v=89';
+import { ic } from '../icons.js?v=89';
+import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=89';
+import { toast, openSheet, closeSheet } from '../ui.js?v=89';
+import { profile } from '../state.js?v=89';
+import { sb, saveState } from '../net.js?v=89';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=89';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -348,19 +348,20 @@ export async function renderStats(kind, arg) {
   if (kind === 'totals') {
     setHeader('All-time totals', '#/', 'home');
     const [mesos, days, sets] = await Promise.all([
-      sb.from('mesocycles').select('id, name, status, weeks, created_at').order('created_at', { ascending: false }).then(check),
+      sb.from('mesocycles').select('id, name, status, weeks, created_at, started_on').order('created_at', { ascending: false }).then(check),
       fetchAll(() => sb.from('workout_days').select('id, mesocycle_id, completed_at, skipped_at').not('completed_at', 'is', null).is('copied_from', null).order('id')),
       fetchAll(() => sb.from('sets').select('id, set_type, workout_exercises!inner(exercises!inner(load_type), workout_days!inner(mesocycle_id))')
         .not('completed_at', 'is', null).is('duration_min', null).is('copied_from', null).order('id')),   // v1.22.0: copies count once
     ]);
     const per = {}; for (const m of mesos) per[m.id] = { m, w: 0, s: 0 };
-    for (const d of days) if (!d.skipped_at && per[d.mesocycle_id]) per[d.mesocycle_id].w++;
+    for (const d of days) if (!d.skipped_at && per[d.mesocycle_id]) { const p = per[d.mesocycle_id]; p.w++;
+      if (!p.first || d.completed_at < p.first) p.first = d.completed_at; if (!p.last || d.completed_at > p.last) p.last = d.completed_at; }
     for (const x of sets) { if (x.set_type === 'warmup' || x.workout_exercises.exercises.load_type === 'cardio') continue; const k = x.workout_exercises.workout_days?.mesocycle_id; if (per[k]) per[k].s++; }
     const list = Object.values(per).filter(x => x.w || x.s);
     app.innerHTML = `<div class="grid2"><div class="card stat"><span class="muted small">Workouts finished</span><span class="big">${list.reduce((t, x) => t + x.w, 0)}</span></div>
         <div class="card stat"><span class="muted small">Hard sets logged</span><span class="big">${list.reduce((t, x) => t + x.s, 0)}</span></div></div>
       <div class="card"><b>By mesocycle</b><div class="muted tiny">newest first · tap to open</div>
-        ${list.map(x => `<button class="mover lift-row" data-go="#/meso/${x.m.id}"><span>${esc(x.m.name)} <span class="muted tiny">${x.m.weeks} wks</span></span><span class="muted small">${x.w} workouts · ${x.s} sets</span><span class="chev">›</span></button>`).join('')}</div>
+        ${list.map(x => `<button class="mover lift-row" data-go="#/meso/${x.m.id}"><span>${esc(x.m.name)} <span class="muted tiny">${x.m.weeks} wks</span><span class="tiny meso-dates block-line">${esc(mesoDates(x.m, x))}</span></span><span class="muted small">${x.w} workouts · ${x.s} sets</span><span class="chev">›</span></button>`).join('')}</div>
       <button class="ghost block" data-go="#/history">Workout history ›</button>`;
     return wire();
   }
