@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.6', title: '“Slept poorly” no longer logs anything', items: [
+    '<b>Fixed:</b> ticking “Slept poorly” on a Hybrid Athlete workout marked the first conditioning item as logged, and if you’d already logged it, cleared what you entered. Now it only turns off sprints and jumps for the day. “Log” also needs something entered.',
+  ] },
   { v: '1.22.5', title: 'Dates on your mesocycles', items: [
     '<b>Tell same-name mesos apart:</b> every meso now shows when you started it and last trained it (or when it was created, if it hasn’t started) — on the Mesocycles list, the meso page, All-time totals and when building a new meso.',
   ] },

@@ -122,7 +122,7 @@ async def main():
             ok('RPE over 10 is refused before saving', len(await writes(pg,'conditioning_logs'))==1)
         await ctx.close()
         # 7. next-day symptoms
-        logs=[{'id':'c1','mesocycle_id':'m1','workout_day_id':'d11','kind':'walk_jog','next_day':None,'performed_on':'2026-12-07','created_at':'2026-12-07T18:00:00Z'}]
+        logs=[{'id':'c1','mesocycle_id':'m1','workout_day_id':'d11','kind':'walk_jog','minutes':15,'next_day':None,'performed_on':'2026-12-07','created_at':'2026-12-07T18:00:00Z'}]
         ctx,pg=await ctxp(br, init+f"window.__COND_LOGS = {json.dumps(logs)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
         ok('asks how you felt the day after', await pg.locator('#ndAsk').count()==1)
         await pg.locator('#ndAsk [data-nd="2"]').click(); await pg.wait_for_timeout(800)
@@ -132,7 +132,7 @@ async def main():
         # 8. cleared, later phase, but worse recently → impact paused
         from datetime import date, timedelta
         hy={**HYB,'hybrid':{**HYB['hybrid'],'impact_cleared':True,'phase_offset':6}}
-        logs=[{'id':'c1','mesocycle_id':'m1','workout_day_id':'d11','kind':'accel','next_day':2,'performed_on':(date.today()-timedelta(days=1)).isoformat(),'created_at':'2026-12-08T18:00:00Z'}]
+        logs=[{'id':'c1','mesocycle_id':'m1','workout_day_id':'d11','kind':'accel','reps':5,'next_day':2,'performed_on':(date.today()-timedelta(days=1)).isoformat(),'created_at':'2026-12-08T18:00:00Z'}]
         ctx,pg=await ctxp(br, f"window.__MESO_PATCH = {json.dumps(hy)}; window.__MESO_EXTRA = {json.dumps(ORIG)}; window.__COND_LOGS = {json.dumps(logs)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
         t=await pg.locator('#hybridCond').inner_text()
         ok('worse after impact: "Impact paused"', 'Impact paused' in t, t[:300])
