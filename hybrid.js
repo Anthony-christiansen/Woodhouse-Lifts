@@ -1,7 +1,7 @@
 // Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
 // Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=89';
+import { LOWER, deloadSets } from './logic.js?v=90';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
@@ -103,6 +103,10 @@ export function dayKind(wes) {
   return lo > up ? 'lower' : 'upper';
 }
 const AEROBIC = [null, 25, 25, 30, 30, 40, 40, 45, 45, 45, 45, 45, 45];
+// v1.22.6 (audit 2026-12-15 WL-01): a conditioning row counts as DONE only when it records activity. "Slept poorly" is a
+// readiness answer kept on the day's first row; on its own it must never mark an activity as logged.
+export const ACTIVITY_FIELDS = ['minutes', 'distance_m', 'reps', 'contacts', 'session_rpe', 'intensity_pct'];
+export const hasActivity = l => !!l && ACTIVITY_FIELDS.some(f => l[f] != null);
 const ACCEL = { 3: '4–6 × 15 m at 60–70% effort', 4: '4–6 × 15 m at 60–70% effort', 5: '5–6 × 20 m at 70–80% effort, slow down gradually',
   6: '5–6 × 20 m at 70–80% effort, slow down gradually', 7: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes',
   8: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes' };

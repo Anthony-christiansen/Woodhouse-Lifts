@@ -12,6 +12,21 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.6 — 2026-12-15 · "Slept poorly" is a readiness answer, not a logged activity (audit 2026-12-15 WL-01)
+
+**For people using the app**
+- Ticking **Slept poorly** on a Hybrid Athlete workout no longer marks the first conditioning item "logged", and no longer clears what you'd logged on it (it re-saved the row with empty fields). It only turns sprints and jumps off for the day; unticking turns them back on.
+- **Log** with nothing entered is refused instead of saving an empty "logged" item.
+
+**Underneath**
+- `hybrid.js` `hasActivity(row)`: done = minutes, distance, reps, contacts, RPE or % effort recorded. Used for the "logged" badge and for which earlier sessions count as impact sessions (the next-day question, the impact pause).
+- `screens/hybrid.js` sleep toggle: no row yet → upsert of `poor_sleep` only; a row exists → targeted `update` of `poor_sleep` (+ `updated_at`) by id; queued offline like other writes. The card's own re-renders no longer throw when offline.
+- Production check (read-only): no conditioning rows exist yet, so nothing to clean up.
+- Tests: browser `sleep246` (13; 6 fail on 1.22.5, including the erased minutes).
+- No database change.
+
+**Rollback:** revert the merge (back to 1.22.5).
+
 ## 1.22.5 — 2026-12-15 · Dates on mesocycles (audit 2026-12-15 WL-09, a user's request)
 
 **For people using the app**

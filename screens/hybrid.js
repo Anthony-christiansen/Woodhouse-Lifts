@@ -1,11 +1,11 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=89';
-import { ic } from '../icons.js?v=89';
-import { esc } from '../format.js?v=89';
-import { toast, openSheet, closeSheet } from '../ui.js?v=89';
-import { sb, durableWrite, isNetErr } from '../net.js?v=89';
-import { check, go } from '../app.js?v=89';
+import * as H from '../hybrid.js?v=90';
+import { ic } from '../icons.js?v=90';
+import { esc } from '../format.js?v=90';
+import { toast, openSheet, closeSheet } from '../ui.js?v=90';
+import { sb, durableWrite, isNetErr } from '../net.js?v=90';
+import { check, go } from '../app.js?v=90';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -126,7 +126,8 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
   const logs = check(await sb.from('conditioning_logs').select('*').eq('mesocycle_id', meso.id));
   const mine = Object.fromEntries(logs.filter(l => l.workout_day_id === day.id).map(l => [l.kind, l]));
   // next-day check: the most recent earlier impact session (walk-jog / accel / jumps) without an answer
-  const impact = logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  // v1.22.6 (WL-01): only sessions that recorded activity count (a "slept poorly" answer alone is not an impact session)
+  const impact = logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id && H.hasActivity(l)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   const ask = impact.find(l => l.next_day == null), worse = impact.some(l => l.next_day === 2 && l.performed_on >= new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10));
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
@@ -137,7 +138,7 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
     ${ask && !preview ? `<div class="card info small mt6" id="ndAsk"><b>How did you feel the day after your last ${ask.kind === 'plyo' ? 'jumps' : ask.kind === 'accel' ? 'accelerations' : 'walk-jog'}?</b>
       <div class="seg mt6">${['Fine', 'A bit sore or stiff', 'Worse (back, leg symptoms)'].map((t, i) => `<button type="button" data-nd="${i}">${t}</button>`).join('')}</div></div>` : ''}
     ${worse ? `<div class="card warn small mt6"><b>Impact paused.</b> Your symptoms were worse after recent impact work, so today is low-impact only. ${esc(H.STOP_RULES)}</div>` : ''}
-    ${items.map(it => { const l = mine[it.kind] || {}, done = !!l.id;
+    ${items.map(it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
       return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
         ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : 'type="number" inputmode="decimal" min="0"'} data-hf="${f}" placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(l[f] ?? (f === 'minutes' && it.minutes && !done ? '' : ''))}">`).join('')}
           <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; }).join('')}
@@ -150,18 +151,31 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
   const save = async (kind, extra = {}) => {
     const box = el.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
     box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : Number(v); });
+    if (!extra.next_day && !H.hasActivity(values)) return toast('Enter what you did (minutes, reps, contacts or RPE) to log it', true);   // v1.22.6 (WL-01): no empty "logged" rows
     if (values.session_rpe != null && (values.session_rpe < 0 || values.session_rpe > 10)) return toast('RPE is 0–10', true);
     if (values.minutes != null && (values.minutes <= 0 || values.minutes > 300)) return toast('Minutes: 1–300', true);
     const res = await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values, onConflict: 'workout_day_id,kind' });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
-    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); conditioningCard(el, { meso, day, wes, preview });
+    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
   };
   el.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave));
-  el.querySelector('#hybSleep')?.addEventListener('change', e => { const k = items[0]?.kind; if (k) save(k, { poor_sleep: e.target.checked }); });
+  // v1.22.6 (WL-01): "Slept poorly" is a readiness answer. It's stored on the day's first conditioning row as poor_sleep
+  // only — no activity values, no "logged" badge, no impact session, no totals — and changes only that one column if the
+  // row already holds an activity. Unticking it just clears the flag.
+  el.querySelector('#hybSleep')?.addEventListener('change', async e => {
+    const k = items[0]?.kind; if (!k) return;
+    const on = e.target.checked, row = mine[k];
+    const res = row?.id
+      ? await durableWrite({ kind: 'update', table: 'conditioning_logs', values: { poor_sleep: on, updated_at: new Date().toISOString() }, eq: { id: row.id } })
+      : on ? await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: k, poor_sleep: true, updated_at: new Date().toISOString() }, onConflict: 'workout_day_id,kind' })
+      : 'ok';
+    if (res === 'failed') { e.target.checked = !on; return; }
+    toast(on ? 'Noted — no sprints or jumps today' : 'Okay — normal plan today'); conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
+  });
   el.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => {
     const res = await durableWrite({ kind: 'update', table: 'conditioning_logs', values: { next_day: +b.dataset.nd, updated_at: new Date().toISOString() }, eq: { id: ask.id } });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
     if (+b.dataset.nd === 2) toast('Impact paused — low-impact only for now. ' + H.STOP_RULES, false, 9000);
-    conditioningCard(el, { meso, day, wes, preview });
+    conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
   });
 }

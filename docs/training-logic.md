@@ -177,7 +177,7 @@ Walk-jog, accelerations and jumps all wait for clearance (below); until then tho
 **Safety gates (always on):**
 - **Clearance.** Walk-jog, accelerations and jumps stay off until the owner ticks "cleared for impact" on the hybrid meso (with a confirm). The app never grants clearance; it only follows what it's told.
 - **Worse the next day** (back, leg symptoms) after an impact session → impact is paused for 3 days: walking only, with the stop rules shown.
-- **Poor sleep** (manual toggle, 2+ nights) → no accelerations or jumps that day.
+- **Poor sleep** (manual toggle, 2+ nights) → no accelerations or jumps that day. It's a readiness answer: it never counts as a logged activity or an impact session (v1.22.6); an item is "logged" only when it records minutes, distance, reps, contacts, RPE or % effort.
 - **Light week** → aerobic ×0.7, no running intensity, jumps 1×10 / 1×5.
 - **Stop rules** shown on the card: back pain, pain or tingling down a leg, new weakness, a changed walk, or symptoms worse the next day → stop impact work and get checked. New numbness in the groin/saddle area or new bladder or bowel problems → emergency care.
 
