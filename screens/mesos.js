@@ -1,23 +1,28 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=88';
-import { ic } from '../icons.js?v=88';
-import { esc, today, dayName } from '../format.js?v=88';
-import { toast, openSheet, closeSheet } from '../ui.js?v=88';
-import { profile, builder, setBuilder } from '../state.js?v=88';
-import { sb } from '../net.js?v=88';
-import { $, $$, app, check, effortShort, go, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=88';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=88';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=88';
-import { isHybrid } from '../hybrid.js?v=88';
+import * as L from '../logic.js?v=89';
+import { ic } from '../icons.js?v=89';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=89';
+import { toast, openSheet, closeSheet } from '../ui.js?v=89';
+import { profile, builder, setBuilder } from '../state.js?v=89';
+import { sb } from '../net.js?v=89';
+import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=89';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=89';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=89';
+import { isHybrid } from '../hybrid.js?v=89';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
   setHeader('Mesocycles', null, 'mesos');
-  const mesos = check(await sb.from('mesocycles').select('*').order('created_at', { ascending: false }));
-  const by = s => mesos.filter(m => s.includes(m.status));
-  const item = m => `<button class="list-btn" data-meso="${m.id}"><div class="grow"><b>${esc(m.name)}</b>
-      <div class="muted small">${m.source === 'rp_import' ? 'RP import · ' : ''}${esc(L.TEMPLATES[m.focus]?.name || '')} · ${m.weeks} wks · ${m.days_per_week} days/wk</div></div>
-      <span class="pill ${m.status === 'active' ? 'on' : ''}">${esc(m.status)}</span></button>`;
+  const [mesos, ranges] = await Promise.all([check(await sb.from('mesocycles').select('*').order('created_at', { ascending: false })), mesoRanges()]);
+  // v1.22.5 (audit 2026-12-15 WL-09, a user's request): same-name mesos are told apart by their dates — when training
+  // started and was last done (actual workouts), or when it was created if it hasn't started. Inside each status group the
+  // newest start comes first; ties (imported mesos share created_at) go by latest training.
+  const by = s => mesos.filter(m => s.includes(m.status)).sort(mesoOrder(ranges));
+  const item = m => { const dates = mesoDates(m, ranges[m.id]);
+    return `<button class="list-btn" data-meso="${m.id}" aria-label="${esc(`${m.name}, ${m.status}, ${dates}`)}"><div class="grow"><b>${esc(m.name)}</b>
+      <div class="small meso-dates">${esc(dates)}</div>
+      <div class="muted small">${m.source === 'rp_import' ? 'RP import · ' : ''}${esc(L.TEMPLATES[m.focus]?.name || '')} · ${m.weeks} wks · ${m.days_per_week} days/wk${isHybrid(m) ? ' · Hybrid Athlete' : ''}</div></div>
+      <span class="pill ${m.status === 'active' ? 'on' : ''}">${esc(m.status)}</span></button>`; };
   app.innerHTML = `<div class="muted small mb10">A mesocycle is a training block of 4–8 weeks: effort builds week by week, then a light week lets you recover.</div>
     <div class="grid2"><button class="primary" data-go="#/new">+ New mesocycle</button><button data-go="#/templates">From a template</button></div>
     ${by(['active', 'planned']).length ? '<h2>Current</h2>' + by(['active', 'planned']).map(item).join('') : ''}
@@ -93,7 +98,8 @@ export async function renderBuilder() {
             <li>Fitted to ${S.minutes} min a workout on the next screen; it tells you if anything had to change.</li></ul>
           ${S.lastMeso ? `<div class="seg c2 mini" role="radiogroup" aria-label="Suggestion based on">
             <button type="button" role="radio" aria-checked="${!S.fresh}" data-fresh="0" class="${!S.fresh ? 'on' : ''}">Carry on from last meso</button>
-            <button type="button" role="radio" aria-checked="${!!S.fresh}" data-fresh="1" class="${S.fresh ? 'on' : ''}">Start fresh (Balanced)</button></div>` : ''}
+            <button type="button" role="radio" aria-checked="${!!S.fresh}" data-fresh="1" class="${S.fresh ? 'on' : ''}">Start fresh (Balanced)</button></div>
+          <div class="muted tiny">Last meso: <b>${esc(S.lastMeso.name)}</b>${S.lastMesoDates ? ` · ${esc(S.lastMesoDates)}` : ''}</div>` : ''}
         </div>` : S.start === 'template' ? `
         <div class="muted small">${cat.length} templates fit ${S.days} days a week. Each sets the split and which muscles get the most work.</div>
         <div class="chips" style="margin:8px 0" role="radiogroup" aria-label="Focus">${[['', 'All'], ...Object.entries(L.FOCI).map(([k, f]) => [k, f.name])].map(([k, n]) =>
@@ -328,10 +334,15 @@ export async function renderBuilder() {
   // v1.12.0 — the suggestion carries on from your current (or most recent) meso, so read it once per new builder.
   if (S.lastMeso === undefined) {
     // v1.12.2: the running meso first (asked for directly — imported mesos share one created_at, so a "newest 10" list could miss it).
-    const cols = 'id, name, focus, priorities, weeks, days_per_week, goal, status, created_at';
+    const cols = 'id, name, focus, priorities, weeks, days_per_week, goal, status, created_at, started_on';
     const cur = (await sb.from('mesocycles').select(cols).in('status', ['active', 'planned']).order('created_at', { ascending: false })).data;
     const recent = Array.isArray(cur) && cur.length ? [] : (await sb.from('mesocycles').select(cols).neq('status', 'abandoned').order('created_at', { ascending: false }).limit(10)).data;
     S.lastMeso = L.lastMesoFor([...(Array.isArray(cur) ? cur : []), ...(Array.isArray(recent) ? recent : [])]);
+    if (S.lastMeso) {   // v1.22.5 (WL-09): say WHICH meso "Carry on" means — by name and dates
+      const q = asc => sb.from('workout_days').select('completed_at').eq('mesocycle_id', S.lastMeso.id).not('completed_at', 'is', null).is('skipped_at', null).order('completed_at', { ascending: asc }).limit(1);
+      const [f, l] = await Promise.all([q(true), q(false)]);
+      S.lastMesoDates = mesoDates(S.lastMeso, { first: f.data?.[0]?.completed_at, last: l.data?.[0]?.completed_at });
+    }
     if (S.lastMeso && S.start === 'suggested' && !S.daysTouched) {
       if ([2, 3, 4, 5, 6].includes(S.lastMeso.days_per_week)) S.days = S.lastMeso.days_per_week;
       S.goal = L.goalOf(S.lastMeso.goal);
@@ -348,7 +359,10 @@ export async function renderMeso(id) {
   const [days, warnings, late, hyb] = await Promise.all([mesoDays(id), slipFor(meso), lateSets(meso), mesoBits(meso)]);
   const next = openDays(days)[0];
   const weeks = [...new Set(days.map(d => d.week))];
+  const doneDays = days.filter(d => d.completed_at && !d.skipped_at).map(d => d.completed_at).sort();
+  const datesLine = mesoDates(meso, { first: doneDays[0], last: doneDays[doneDays.length - 1] });   // v1.22.5 (WL-09)
   app.innerHTML = `
+    <div class="small meso-dates mb6">${esc(datesLine)}</div>
     <div class="card"><div class="row"><div class="grow muted small">${meso.source === 'rp_import' ? 'Imported from RP · ' : ''}${L.GOALS[L.goalOf(meso.goal)].name} · ${esc(L.TEMPLATES[meso.focus]?.name || '')} · ${meso.weeks} weeks · ${meso.days_per_week} days/week</div>
       <span class="pill ${meso.status === 'active' ? 'on' : ''}">${esc(meso.status)}</span></div></div>
     ${hyb.html}

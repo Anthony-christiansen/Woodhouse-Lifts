@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.5 — 2026-12-15 · Dates on mesocycles (audit 2026-12-15 WL-09, a user's request)
+
+**For people using the app**
+- Every meso shows a date line so two with the same name can't be confused: **"Started Dec 3, 2026 · Last trained Dec 12"** (your first and last actual workouts), or **"Created Dec 14, 2026 · Not started"** (+ "Planned start …" for a planned meso), or "No dates recorded". No end date is guessed from the planned weeks.
+- Shown on the Mesocycles list (inside each group, newest start first; ties by latest training), the meso page, All-time totals → By mesocycle, and the builder's "Carry on from last meso" (now names which meso).
+
+**Underneath**
+- `format.js`: `localDay` (date-only values are local calendar days — no one-day slip west of UTC; timestamps are the local day they happened), `fmtDay`, `mesoDates`, `mesoOrder` (total order: start, latest training, created_at, id).
+- `app.js` `mesoRanges()`: first/last finished, non-skipped workout per meso in **one** paged two-column query (not one per meso). The meso page and totals reuse rows they already load.
+- Tests: `test/dates.test.mjs` (in CI; runs in America/Denver: date-only and evening-UTC cases, same names + same created_at, planned/not started/no dates, year change, ordering), browser `mesodates245` (14: duplicate names, order, planned, no end dates, groups kept, screen-reader labels, 320 px phone, meso page, totals, builder).
+- No database change.
+
+**Rollback:** revert the merge (back to 1.22.4).
+
 ## 1.22.4 — 2026-12-09 · Light-week weights go down on light bars (bug report)
 
 **For people using the app**
