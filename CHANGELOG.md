@@ -12,6 +12,15 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## Database — 2026-12-17 · Cardio & athletic activity model (audit 2026-12-15 PR C: WL-04, WL-07)
+
+No app change yet (no version bump). Foundation for the cardio/athletic rework; plan in `docs/activity-model.md`.
+- Migration `20261217000000_activity_sessions` (**not applied; needs the owner's approval**; additive and harmless to 1.22.x): `activity_sessions` (one activity per row, several per workout; explicit `status`; planned vs actual; lineage `copied_from`; idempotent `client_key`; legacy provenance), `activity_segments` (ordered warm-up / work / rest / cool-down or per-set rows with the metrics that fit the activity), `save_activity_session(p)` (one transaction, replay-safe), `fork_mesocycle` copies sessions + segments once, snapshots/restore/loader/drill include both tables.
+- `activity.js` (pure): catalog of ~45 activities in 8 groups with per-activity fields and measures, unit conversions, intervals with per-round overrides, totals, internal load, like-for-like comparison, treadmill ↔ assault-bike swap that keeps time and effort.
+- Tests: DB "ACTIVITY SESSIONS" block (two activities per workout, segments, replay, explicit completion, limits, two-account isolation, fork once, snapshots), `rollback.activity.check.mjs` (with data), `activity.test.mjs`, restore drill (15 tables) — all in CI.
+
+**Rollback:** `supabase/ops/rollback_20261217000000_activity_sessions.sql` (snapshot first; drops the two tables).
+
 ## 1.22.6 — 2026-12-15 · "Slept poorly" is a readiness answer, not a logged activity (audit 2026-12-15 WL-01)
 
 **For people using the app**

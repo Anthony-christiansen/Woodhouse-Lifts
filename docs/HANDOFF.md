@@ -89,6 +89,7 @@ Row Level Security is on for every table ("own rows" policies keyed on `user_id`
 | `exercise_feedback` | (v1.10) Per workout exercise: workload, joint_pain. One row per exercise per session. |
 | `muscle_feedback` | Per day per muscle: pump, workload, joint_pain, performance, `soreness` (rated at the *next* session for that muscle), breathing (cardio), `adjusted` flag. |
 | `cardio_sessions` | Stand-alone cardio. |
+| `activity_sessions`, `activity_segments` | (v1.23.0 migration) Canonical cardio/athletic record: one activity per session row (several per workout), ordered segments with activity-specific metrics, explicit status, `copied_from` for forks, idempotent `client_key`. Saved via `save_activity_session(p)`. Plan: `docs/activity-model.md`. |
 | `conditioning_logs` | (v1.22.0) Hybrid Athlete conditioning per workout day and kind (warmup / aerobic / walk_jog / accel / plyo): minutes, distance, reps, % effort, jump contacts, session RPE, next-day symptoms (0 fine · 1 sore · 2 worse), poor sleep. |
 | `backup.snapshot` | Weekly snapshots (`backup.take_snapshot`). |
 
