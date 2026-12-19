@@ -108,7 +108,7 @@ async def main():
         ok('hybrid workout: conditioning card', await card.count()==1)
         t=await card.inner_text() if await card.count() else ''
         ok('phase shown', re.search(r'phase \d', t) is not None, t[:200])
-        ok('impact not cleared: no accelerations or jumps', await card.locator('[data-kind="accel"], [data-kind="plyo"]').count()==0)
+        ok('impact not cleared: no accelerations or jumps', await pg.locator('#hybridCardio [data-kind="accel"], #hybridCardio [data-kind="plyo"]').count()==0)
         ok('lifting still there below', await pg.locator('.ex, [data-we]').count()>0)
         both=pg.locator('#hybridCond, #hybridCardio')   # v1.22.7: easy cardio sits in the bottom card, after the lifts
         k=await both.locator('[data-hsave]').first.get_attribute('data-hsave') if await card.count() else None
@@ -137,13 +137,13 @@ async def main():
         ctx,pg=await ctxp(br, f"window.__MESO_PATCH = {json.dumps(hy)}; window.__MESO_EXTRA = {json.dumps(ORIG)}; window.__COND_LOGS = {json.dumps(logs)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
         t=await pg.locator('#hybridCond').inner_text()
         ok('worse after impact: "Impact paused"', 'Impact paused' in t, t[:300])
-        ok('…and no accelerations or jumps today', await pg.locator('#hybridCond [data-kind="accel"], #hybridCond [data-kind="plyo"]').count()==0)
+        ok('…and no accelerations or jumps today', await pg.locator('#hybridCardio [data-kind="accel"], #hybridCardio [data-kind="plyo"]').count()==0)
         await ctx.close()
         # same but fine → impact work appears
         logs[0]['next_day']=0
         LEG="window.__DAYS_PATCH = d => d.day_index === 1 ? { ...d, workout_exercises: (d.workout_exercises || []).filter(w => ['Quads','Hamstrings','Glutes','Calves'].includes(w.exercises?.muscle_group)) } : d;"
         ctx,pg=await ctxp(br, LEG+f"window.__MESO_PATCH = {json.dumps(hy)}; window.__MESO_EXTRA = {json.dumps(ORIG)}; window.__COND_LOGS = {json.dumps(logs)};", errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
-        ok('cleared, feeling fine, leg day (phase 7+): accelerations offered', await pg.locator('#hybridCond [data-kind="accel"], #hybridCond [data-kind="plyo"]').count()>=1, (await pg.locator('#hybridCond').inner_text())[:300])
+        ok('cleared, feeling fine, leg day (phase 7+): accelerations offered', await pg.locator('#hybridCardio [data-kind="accel"], #hybridCardio [data-kind="plyo"]').count()>=1, (await pg.locator('#hybridCardio').inner_text())[:300])
         await ctx.close()
         # 9. normal meso workout: no card
         ctx,pg=await ctxp(br, '', errs); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500)

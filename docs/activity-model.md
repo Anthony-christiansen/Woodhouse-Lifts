@@ -64,7 +64,8 @@ Each metric has a sanity range; a value outside it is refused.
 ## 4. Screens (PR D), sketch
 
 **Workout (Hybrid Athlete day)**
-- **Before lifting:** a "Today's prescribed athletic work" card. Each drill (pogo, snap-down, accelerations …) has its own sets and rows (reps, contacts, landing quality, times), plus Complete / Skip. Clearance gates apply per activity.
+- **Before lifting:** the warm-up only.
+- **After lifting (owner choice, v1.22.8):** a "Today's prescribed athletic work" card. Each drill (pogo, snap-down, accelerations …) has its own sets and rows (reps, contacts, landing quality, times), plus Complete / Skip. Clearance gates apply per activity.
 - **Lifting:** unchanged.
 - **After lifting:** two primary tiles, Treadmill and Assault Bike.
   - The aerobic slot opens with its prescription: duration, effort and, for intervals, work/rest × rounds.

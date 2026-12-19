@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=91';
-import { ic } from '../icons.js?v=91';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=91';
-import { toast, openSheet, closeSheet } from '../ui.js?v=91';
-import { conditioningCard } from '../screens/hybrid.js?v=91';
-import { isHybrid } from '../hybrid.js?v=91';
-import { profile, setBuilder } from '../state.js?v=91';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=91';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=91';
+import * as L from '../logic.js?v=92';
+import { ic } from '../icons.js?v=92';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=92';
+import { toast, openSheet, closeSheet } from '../ui.js?v=92';
+import { conditioningCard } from '../screens/hybrid.js?v=92';
+import { isHybrid } from '../hybrid.js?v=92';
+import { profile, setBuilder } from '../state.js?v=92';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=92';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=92';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -371,7 +371,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
     ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
-    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Warm-up and sprints or jumps come before lifting; cardio is at the bottom, after your lifts.</div>' : ''}
+    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Warm-up first; cardio, sprints and jumps are at the bottom, after your lifts.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {

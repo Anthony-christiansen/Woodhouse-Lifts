@@ -1,7 +1,7 @@
 // Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
 // Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=91';
+import { LOWER, deloadSets } from './logic.js?v=92';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
@@ -130,12 +130,12 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
     else if (deload || poorSleep) items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: deload ? 'Light week: no running intensity.' : 'Poor sleep: keep it easy today.', minutes: 10 });
     else {
       items.push({ kind: 'walk_jog', title: `Walk-jog · ${p >= 3 ? 15 : 12} min`, detail: '1 min easy jog / 2 min walk. Stop if your back or legs complain. After lifting.', minutes: p >= 3 ? 15 : 12 });
-      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: (ACCEL[p] || '4–6 × 20–30 yd at 80–90%; 90–95% only if symptom-free and cleared (optional)') + '. Full recovery: 90–180 s walk-back rest. Before lifting.' });
+      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: (ACCEL[p] || '4–6 × 20–30 yd at 80–90%; 90–95% only if symptom-free and cleared (optional)') + '. Full recovery: 90–180 s walk-back rest. After lifting — stop the set if you’re slowing down.' });
     }
   } else if (slot === 'lower2') {
     if (!noImpact && !poorSleep) items.push({ kind: 'plyo', title: 'Landing & jumps', detail: deload ? 'Light week: pogo jumps 1 × 10, snap-down landings 1 × 5.'
-      : p >= 5 ? 'Pogo jumps 2 × 10, snap-down landings 2 × 5, low box jump with step-down 2 × 5 (or lateral bounds 2 × 5 per side). Soft, quiet landings. Before lifting.'
-      : 'Low pogo jumps 2 × 10, snap-down landings 2 × 5. Soft, quiet landings. Before lifting.' });
+      : p >= 5 ? 'Pogo jumps 2 × 10, snap-down landings 2 × 5, low box jump with step-down 2 × 5 (or lateral bounds 2 × 5 per side). Soft, quiet landings. After lifting — stop if landings get heavy or sloppy.'
+      : 'Low pogo jumps 2 × 10, snap-down landings 2 × 5. Soft, quiet landings. After lifting — stop if landings get heavy or sloppy.' });
     else items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: worse ? 'No jumps today — your symptoms were worse after the last impact session.' : poorSleep ? 'Poor sleep: no jumps today.' : 'Jumps start once you’ve confirmed clearance (hybrid settings).', minutes: 10 });
   }
   return items;

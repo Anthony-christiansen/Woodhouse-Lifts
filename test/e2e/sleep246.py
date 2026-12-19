@@ -30,7 +30,7 @@ async def main():
         br=await p.chromium.launch(args=['--no-sandbox'])
         # 1. nothing logged → tick
         ctx,pg,errs=await page(br, [])
-        ok('cleared leg day shows sprints or jumps', await pg.locator('#hybridCond [data-kind="accel"], #hybridCond [data-kind="plyo"]').count()>=1)
+        ok('cleared leg day shows sprints or jumps', await pg.locator('#hybridCardio [data-kind="accel"], #hybridCardio [data-kind="plyo"]').count()>=1)
         await pg.locator('#hybSleep').click(); await pg.wait_for_timeout(700)
         w=await pg.evaluate(W)
         ok('tick saves only the readiness flag (no activity values)', len(w)==1 and w[0]['v'].get('poor_sleep') is True and not any(w[0]['v'].get(f) is not None for f in ACT), w)
@@ -39,7 +39,7 @@ async def main():
         flag=[{'id':'c1','mesocycle_id':'m1','workout_day_id':'d21','kind':'warmup','poor_sleep':True,'performed_on':'2026-12-15','created_at':'2026-12-15T18:00:00Z'}]
         ctx,pg,errs=await page(br, flag)
         ok('a "slept poorly" row alone shows no "logged" badge', await pg.locator('#hybridCond .tiny-pill').count()==0 and await pg.locator('#hybridCond .hyb-item.done').count()==0, await pg.inner_text('#hybridCond'))
-        ok('…and sprints and jumps are off today', await pg.locator('#hybridCond [data-kind="accel"], #hybridCond [data-kind="plyo"]').count()==0)
+        ok('…and sprints and jumps are off today', await pg.locator('#hybridCardio [data-kind="accel"], #hybridCardio [data-kind="plyo"]').count()==0)
         ok('…and the box stays ticked', await pg.locator('#hybSleep').is_checked())
         await pg.locator('#hybSleep').click(); await pg.wait_for_timeout(700)
         w=await pg.evaluate(W)
