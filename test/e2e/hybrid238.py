@@ -110,8 +110,9 @@ async def main():
         ok('phase shown', re.search(r'phase \d', t) is not None, t[:200])
         ok('impact not cleared: no accelerations or jumps', await card.locator('[data-kind="accel"], [data-kind="plyo"]').count()==0)
         ok('lifting still there below', await pg.locator('.ex, [data-we]').count()>0)
-        k=await card.locator('[data-hsave]').first.get_attribute('data-hsave') if await card.count() else None
-        box=card.locator(f'[data-kind="{k}"]')
+        both=pg.locator('#hybridCond, #hybridCardio')   # v1.22.7: easy cardio sits in the bottom card, after the lifts
+        k=await both.locator('[data-hsave]').first.get_attribute('data-hsave') if await card.count() else None
+        box=both.locator(f'[data-kind="{k}"]')
         await box.locator('[data-hf="minutes"]').fill('25')
         if await box.locator('[data-hf="session_rpe"]').count(): await box.locator('[data-hf="session_rpe"]').fill('4')
         await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(800)

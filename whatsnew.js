@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.7', title: 'Cardio after lifting, distance in miles', items: [
+    '<b>Cardio is at the bottom of your workout</b> so your lifts aren’t done tired. On Hybrid Athlete workouts the warm-up and any sprints or jumps stay at the top (they need you fresh); easy cardio and walk-jog move below your last lift.',
+    '<b>Distance in miles, to the tenth</b> — 0.1, 1.6 and so on. Sprint distances are in yards.',
+  ] },
   { v: '1.22.6', title: '“Slept poorly” no longer logs anything', items: [
     '<b>Fixed:</b> ticking “Slept poorly” on a Hybrid Athlete workout marked the first conditioning item as logged, and if you’d already logged it, cleared what you entered. Now it only turns off sprints and jumps for the day. “Log” also needs something entered.',
   ] },

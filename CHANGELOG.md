@@ -12,6 +12,12 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.7 — 2026-12-19 · Cardio after lifting; miles to the tenth
+
+- **Workout order:** cardio exercises sort to the end of every workout (lifts keep their order) — lift first so strength work isn't done fatigued. Hybrid Athlete: the conditioning card splits — warm-up, accelerations and jumps stay above the lifts (they need freshness); easy aerobic and walk-jog render in a new "Cardio · after lifting" card below the last lift. Readiness (sleep toggle, next-day check, safety) stays in the top card.
+- **Units:** Hybrid walk-jog distance is typed in miles (step 0.1), accelerations in yards; stored in metres as before (`toMetres` / `fromMetres` in `screens/hybrid.js`). Sprint prescriptions read in yards. Cardio page distance: step 0.1, miles or km.
+- No database change.
+
 ## Database — 2026-12-17 · Cardio & athletic activity model (audit 2026-12-15 PR C: WL-04, WL-07)
 
 No app change yet (no version bump). Foundation for the cardio/athletic rework; plan in `docs/activity-model.md`.

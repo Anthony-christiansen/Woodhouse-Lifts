@@ -1,13 +1,13 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=90';
-import { ic } from '../icons.js?v=90';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=90';
-import { toast, openSheet, closeSheet } from '../ui.js?v=90';
-import { conditioningCard } from '../screens/hybrid.js?v=90';
-import { isHybrid } from '../hybrid.js?v=90';
-import { profile, setBuilder } from '../state.js?v=90';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=90';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=90';
+import * as L from '../logic.js?v=91';
+import { ic } from '../icons.js?v=91';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=91';
+import { toast, openSheet, closeSheet } from '../ui.js?v=91';
+import { conditioningCard } from '../screens/hybrid.js?v=91';
+import { isHybrid } from '../hybrid.js?v=91';
+import { profile, setBuilder } from '../state.js?v=91';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=91';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=91';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -154,6 +154,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const i = w.sets.findIndex(x => x.set_index === p.set_index); const row = { ...(w.sets[i] || {}), ...p, _queued: true };
     if (i >= 0) w.sets[i] = row; else w.sets.push(row); }));
   wes.forEach(w => w.sets.sort((a, b) => a.set_index - b.set_index));
+  // v1.22.7: cardio after lifting, so strength work isn't done tired — lifts keep their order, cardio moves to the end.
+  wes.sort((a, b) => (a.exercises?.load_type === 'cardio') - (b.exercises?.load_type === 'cardio') || a.position - b.position);
   // v1.12.3: a copy in stored units (lb), used if you finish with no signal.
   const loadedRaw = wes.map(w => ({ id: w.id, exercise_id: w.exercise_id, target_sets: w.target_sets, target_rir: w.target_rir, exercises: w.exercises, sets: w.sets.map(x => ({ ...x })) }));
   wes.forEach(w => w.sets.forEach(x => { x.weight = W(x.weight); }));
@@ -369,7 +371,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
     ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
     ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
-    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Conditioning is below.</div>' : ''}
+    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Warm-up and sprints or jumps come before lifting; cardio is at the bottom, after your lifts.</div>' : ''}
     ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {
@@ -406,6 +408,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         ${lastOfMuscle[ex.muscle_group] === we.id ? `<div data-rate="${esc(ex.muscle_group)}">${rateLine(ex.muscle_group, feedback[ex.muscle_group])}</div>` : ''}
       </div>`;
     }).join('')}
+    ${isHybrid(meso) ? '<div id="hybridCardio"></div>' : ''}
     ${!day.completed_at && !preview ? `<button class="block add-ex" id="addEx">${ic('plus')} Add an exercise</button>` : ''}
     <div class="muted small rate-count" id="rateCount" role="status"></div><button class="primary block" id="finish">${day.completed_at ? 'Done' : 'Finish workout'}</button>
     ${!day.completed_at ? '<div class="spacer"></div><button class="ghost block" id="skipDay">Skip this workout</button>' : ''}`;
@@ -846,7 +849,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     };
   });
 
-  if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview }).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
+  if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview, after: $('#hybridCardio') }).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
   $('#warmOk') && ($('#warmOk').onclick = () => { try { localStorage.setItem('wl_warmup_seen', '1'); } catch {} $('#warmNote').outerHTML = `<div class="muted small warm-line">${ic('flame')} Warm up first — tap ${ic('info')} on each muscle’s first exercise for ramp-up sets. Warm-ups aren’t logged.</div>`; });
   const trendSheet = we => { const x = insights[we.exercise_id]; if (!x) return;
     openSheet(`<h3>${esc(we.exercises.name)}</h3><div class="row my6">${statusPill(x.status)}<span class="muted small">by meso week · reps × load</span></div>
@@ -1261,8 +1264,8 @@ export async function renderCardio() {
           <div class="grow"><label>Avg HR (optional)</label><input name="hr" type="number" inputmode="numeric"></div></div>
         <label>Intensity (session RPE): <b id="rpeLbl">5 · ${RPE_WORDS[5]}</b></label>
         <div class="seg c11">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-rpe="${i}" class="${i === 5 ? 'on' : ''}">${i}</button>`).join('')}</div>
-        <div class="row"><div class="grow"><label>Distance (optional)</label><input name="dist" type="number" inputmode="decimal" step="any"></div>
-          <div class="w90"><label>Unit</label><select name="du"><option>mi</option><option>km</option><option>m</option></select></div></div>
+        <div class="row"><div class="grow"><label>Distance (optional)</label><input name="dist" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 1.6"></div>
+          <div class="w90"><label>Unit</label><select name="du"><option value="mi">miles</option><option value="km">km</option></select></div></div>
         <label>Notes</label><input name="notes">
         <div class="spacer"></div><button class="primary block">Save cardio</button>
       </form></div>
