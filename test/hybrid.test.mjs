@@ -69,8 +69,8 @@ assert.equal(H.weeklyAerobic(1), 75, 'weeks 1–2: 75 min easy aerobic (+ walkin
 // cleared: walk-jog in phase 1, no sprints before phase 3, then low-intensity accelerations
 assert.ok(H.conditioningFor(1, 'lower1', { cleared: true }).some(i => i.kind === 'walk_jog'));
 assert.ok(!H.conditioningFor(2, 'lower1', { cleared: true }).some(i => i.kind === 'accel'), 'no sprints in phase 1–2');
-assert.match(H.conditioningFor(3, 'lower1', { cleared: true }).find(i => i.kind === 'accel').detail, /15 m at 60–70%/);
-assert.match(H.conditioningFor(5, 'lower1', { cleared: true }).find(i => i.kind === 'accel').detail, /20 m at 70–80%/);
+assert.match(H.conditioningFor(3, 'lower1', { cleared: true }).find(i => i.kind === 'accel').detail, /15 yd at 60–70%/);
+assert.match(H.conditioningFor(5, 'lower1', { cleared: true }).find(i => i.kind === 'accel').detail, /20 yd at 70–80%/);
 assert.equal(H.weeklyAerobic(3), 90); assert.equal(H.weeklyAerobic(5), 120); assert.equal(H.weeklyAerobic(7), 135);
 // plyos on the second lower day only when cleared; low-amplitude first
 assert.match(H.conditioningFor(1, 'lower2', { cleared: true }).find(i => i.kind === 'plyo').detail, /pogo jumps 2 × 10, snap-down landings 2 × 5/);

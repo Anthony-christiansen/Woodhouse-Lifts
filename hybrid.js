@@ -1,7 +1,7 @@
 // Woodhouse Lifts — Hybrid Athlete rules (v1.22.0, owner brief 2026-12-09). Pure functions, no I/O.
 // Used ONLY for a meso whose goal is 'hybrid' (Hybrid Athlete mode — picked when building a meso, or set by a fork).
 // The engine's other goals are unchanged and every other meso and profile behaves exactly as before. docs/training-logic.md §1.11 explains each rule and its sources.
-import { LOWER, deloadSets } from './logic.js?v=90';
+import { LOWER, deloadSets } from './logic.js?v=91';
 
 export const VARIANT = 'hybrid_soccer';
 // Behaviour follows the meso's goal (a mode, like Strength or Athletic); variant only records that it was forked.
@@ -107,9 +107,9 @@ const AEROBIC = [null, 25, 25, 30, 30, 40, 40, 45, 45, 45, 45, 45, 45];
 // readiness answer kept on the day's first row; on its own it must never mark an activity as logged.
 export const ACTIVITY_FIELDS = ['minutes', 'distance_m', 'reps', 'contacts', 'session_rpe', 'intensity_pct'];
 export const hasActivity = l => !!l && ACTIVITY_FIELDS.some(f => l[f] != null);
-const ACCEL = { 3: '4–6 × 15 m at 60–70% effort', 4: '4–6 × 15 m at 60–70% effort', 5: '5–6 × 20 m at 70–80% effort, slow down gradually',
-  6: '5–6 × 20 m at 70–80% effort, slow down gradually', 7: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes',
-  8: '4–6 × 20–30 m at 80–90% effort + easy controlled direction changes' };
+const ACCEL = { 3: '4–6 × 15 yd at 60–70% effort', 4: '4–6 × 15 yd at 60–70% effort', 5: '5–6 × 20 yd at 70–80% effort, slow down gradually',
+  6: '5–6 × 20 yd at 70–80% effort, slow down gradually', 7: '4–6 × 20–30 yd at 80–90% effort + easy controlled direction changes',
+  8: '4–6 × 20–30 yd at 80–90% effort + easy controlled direction changes' };
 /**
  * Today's conditioning items. slot: 'upper' | 'lower1' (first lower day of the week) | 'lower2'.
  * flags: cleared (owner confirmed clinician/PT clearance — the app never grants it), deload, poorSleep, worse (next-day symptoms got worse).
@@ -120,7 +120,7 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
   const noImpact = !cleared || worse, noIntense = noImpact || poorSleep || deload;
   if (slot === 'upper') {
     const min = Math.round(AEROBIC[p] * (deload ? 0.7 : 1));
-    items.push({ kind: 'aerobic', title: `Easy aerobic · ${min} min`, detail: 'Bike, elliptical or incline walk at a pace you could hold a conversation at (RPE 3–4 of 10). After lifting is fine.', minutes: min });
+    items.push({ kind: 'aerobic', title: `Easy aerobic · ${min} min`, detail: 'Bike, elliptical or incline walk at a pace you could hold a conversation at (RPE 3–4 of 10). After lifting.', minutes: min });
     if (p >= 7 && !noIntense && slot === 'upper') items.at(-1).detail += ' Optional once a week: swap it for easy bike intervals.';
     return items;
   }
@@ -129,8 +129,8 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
     if (noImpact) items.push({ kind: 'aerobic', title: `Easy walk · ${p >= 3 ? 15 : 10} min`, detail: worse ? 'Walking only today — your symptoms were worse after the last impact session.' : 'Pain-free walking. Walk-jog starts once you’ve confirmed clearance (hybrid settings).', minutes: p >= 3 ? 15 : 10 });
     else if (deload || poorSleep) items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: deload ? 'Light week: no running intensity.' : 'Poor sleep: keep it easy today.', minutes: 10 });
     else {
-      items.push({ kind: 'walk_jog', title: `Walk-jog · ${p >= 3 ? 15 : 12} min`, detail: '1 min easy jog / 2 min walk. Stop if your back or legs complain.', minutes: p >= 3 ? 15 : 12 });
-      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: (ACCEL[p] || '4–6 × 20–30 m at 80–90%; 90–95% only if symptom-free and cleared (optional)') + '. Full recovery: 90–180 s walk-back rest. Before lifting.' });
+      items.push({ kind: 'walk_jog', title: `Walk-jog · ${p >= 3 ? 15 : 12} min`, detail: '1 min easy jog / 2 min walk. Stop if your back or legs complain. After lifting.', minutes: p >= 3 ? 15 : 12 });
+      if (ACCEL[p] || p >= 9) items.push({ kind: 'accel', title: 'Accelerations', detail: (ACCEL[p] || '4–6 × 20–30 yd at 80–90%; 90–95% only if symptom-free and cleared (optional)') + '. Full recovery: 90–180 s walk-back rest. Before lifting.' });
     }
   } else if (slot === 'lower2') {
     if (!noImpact && !poorSleep) items.push({ kind: 'plyo', title: 'Landing & jumps', detail: deload ? 'Light week: pogo jumps 1 × 10, snap-down landings 1 × 5.'

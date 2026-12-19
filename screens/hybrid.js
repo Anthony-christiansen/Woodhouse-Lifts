@@ -1,11 +1,11 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=90';
-import { ic } from '../icons.js?v=90';
-import { esc } from '../format.js?v=90';
-import { toast, openSheet, closeSheet } from '../ui.js?v=90';
-import { sb, durableWrite, isNetErr } from '../net.js?v=90';
-import { check, go } from '../app.js?v=90';
+import * as H from '../hybrid.js?v=91';
+import { ic } from '../icons.js?v=91';
+import { esc } from '../format.js?v=91';
+import { toast, openSheet, closeSheet } from '../ui.js?v=91';
+import { sb, durableWrite, isNetErr } from '../net.js?v=91';
+import { check, go } from '../app.js?v=91';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -112,13 +112,20 @@ export async function mesoBits(meso) {
 const FIELDS = {
   warmup: [['minutes', 'min']],
   aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],
-  walk_jog: [['minutes', 'min'], ['distance_m', 'metres'], ['session_rpe', 'RPE 0–10']],
-  accel: [['reps', 'reps'], ['distance_m', 'm each'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
+  walk_jog: [['minutes', 'min'], ['distance_m', 'miles', 'mi'], ['session_rpe', 'RPE 0–10']],
+  accel: [['reps', 'reps'], ['distance_m', 'yd each', 'yd'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
   plyo: [['contacts', 'jump contacts'], ['session_rpe', 'RPE 0–10']],
 };
-export async function conditioningCard(el, { meso, day, wes, preview }) {
+// v1.22.7: distance is typed in miles (tenths: 0.1, 1.6 …) or yards for sprints, and stored in metres as before.
+const M_PER = { mi: 1609.344, yd: 0.9144 };
+export const toMetres = (v, u) => v == null || v === '' || !(+v > 0) ? null : Math.round(+v * M_PER[u] * 10) / 10;
+export const fromMetres = (m, u) => m == null ? '' : u === 'mi' ? String(Math.round(m / M_PER.mi * 10) / 10) : String(Math.round(m / M_PER.yd));
+// v1.22.7: cardio after lifting so strength work isn't done tired; warm-up, accelerations and jumps stay before lifting.
+export const AFTER_LIFTING = new Set(['aerobic', 'walk_jog']);
+export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const phase = H.conditioningPhase(meso, day.week);
-  if (!phase || !el) { if (el) el.innerHTML = ''; return; }
+  if (!phase || !el) { if (el) el.innerHTML = ''; if (after) after.innerHTML = ''; return; }
+  const redraw = () => conditioningCard(el, { meso, day, wes, preview, after }).catch(() => {});   // offline: keep what's shown
   // which slot is today (upper / first lower / second lower day of the week)?
   const r = await sb.from('workout_days').select('id, day_index, workout_exercises(target_sets, exercises(muscle_group, load_type))').eq('mesocycle_id', meso.id).eq('week', day.week);
   const kinds = (r.data || []).map(d => ({ day_index: d.day_index, kind: H.dayKind(d.workout_exercises || []) }));
@@ -132,33 +139,41 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
   const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
+  const itemHtml = it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
+    return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
+      ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
+        <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
+  const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind));
+  const laterHere = !after;   // no bottom slot (older callers): everything in one card
   el.innerHTML = `<div class="card hyb-card" data-cond>
     <div class="row"><div class="grow"><b>${ic('heart')} Conditioning · phase ${phase}${deload ? ' · light week' : ''}</b>
       <div class="muted tiny">${slot === 'upper' ? 'Upper day' : 'Leg day'} · this week about ${H.weeklyAerobic(phase, { deload })} min easy aerobic in total</div></div></div>
     ${ask && !preview ? `<div class="card info small mt6" id="ndAsk"><b>How did you feel the day after your last ${ask.kind === 'plyo' ? 'jumps' : ask.kind === 'accel' ? 'accelerations' : 'walk-jog'}?</b>
       <div class="seg mt6">${['Fine', 'A bit sore or stiff', 'Worse (back, leg symptoms)'].map((t, i) => `<button type="button" data-nd="${i}">${t}</button>`).join('')}</div></div>` : ''}
     ${worse ? `<div class="card warn small mt6"><b>Impact paused.</b> Your symptoms were worse after recent impact work, so today is low-impact only. ${esc(H.STOP_RULES)}</div>` : ''}
-    ${items.map(it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
-      return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-        ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : 'type="number" inputmode="decimal" min="0"'} data-hf="${f}" placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(l[f] ?? (f === 'minutes' && it.minutes && !done ? '' : ''))}">`).join('')}
-          <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; }).join('')}
+    ${(laterHere ? items : before).map(itemHtml).join('')}
+    ${!laterHere && later.length ? `<div class="muted small mt6">${ic('heart')} ${later.map(it => esc(it.title.split(' · ')[0])).join(' + ')} is at the bottom — after your lifts, so strength work isn’t done tired.</div>` : ''}
     ${preview ? '' : `<label class="switch small mt6"><input type="checkbox" id="hybSleep" ${poorSleep ? 'checked' : ''}> <span>Slept poorly 2+ nights — keep today easy (no sprints or jumps)</span></label>`}
     <details class="small mt6"><summary>Safety and how this adapts</summary>
       <p>${esc(H.STOP_RULES)}</p><p>${esc(H.CLEARANCE)}</p>
       <p>Leave 2–3 days between hard impact sessions. If running goes up, leg sets don’t. Soreness that lasts into the next session holds or trims that muscle’s sets (your recovery answers already do this). Heart-rate variability is context only.</p></details>
   </div>`;
+  if (after) after.innerHTML = later.length ? `<div class="card hyb-card" data-cardio-after><b>${ic('heart')} Cardio · after lifting</b>
+    <div class="muted tiny">Done last so your lifts aren’t fatigued. Distance in miles (0.1 = a tenth).</div>
+    ${later.map(itemHtml).join('')}</div>` : '';
   if (preview) return;
   const save = async (kind, extra = {}) => {
-    const box = el.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
-    box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : Number(v); });
+    const box = el.querySelector(`[data-kind="${kind}"]`) || after?.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
+    box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : i.dataset.u ? toMetres(v, i.dataset.u) : Number(v); });
     if (!extra.next_day && !H.hasActivity(values)) return toast('Enter what you did (minutes, reps, contacts or RPE) to log it', true);   // v1.22.6 (WL-01): no empty "logged" rows
     if (values.session_rpe != null && (values.session_rpe < 0 || values.session_rpe > 10)) return toast('RPE is 0–10', true);
     if (values.minutes != null && (values.minutes <= 0 || values.minutes > 300)) return toast('Minutes: 1–300', true);
+    if (values.distance_m != null && values.distance_m > 80000) return toast('Distance looks too long — miles, e.g. 1.6', true);
     const res = await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values, onConflict: 'workout_day_id,kind' });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
-    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
+    toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); redraw();
   };
-  el.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave));
+  [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave)));
   // v1.22.6 (WL-01): "Slept poorly" is a readiness answer. It's stored on the day's first conditioning row as poor_sleep
   // only — no activity values, no "logged" badge, no impact session, no totals — and changes only that one column if the
   // row already holds an activity. Unticking it just clears the flag.
@@ -170,12 +185,12 @@ export async function conditioningCard(el, { meso, day, wes, preview }) {
       : on ? await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: k, poor_sleep: true, updated_at: new Date().toISOString() }, onConflict: 'workout_day_id,kind' })
       : 'ok';
     if (res === 'failed') { e.target.checked = !on; return; }
-    toast(on ? 'Noted — no sprints or jumps today' : 'Okay — normal plan today'); conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
+    toast(on ? 'Noted — no sprints or jumps today' : 'Okay — normal plan today'); redraw();
   });
   el.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => {
     const res = await durableWrite({ kind: 'update', table: 'conditioning_logs', values: { next_day: +b.dataset.nd, updated_at: new Date().toISOString() }, eq: { id: ask.id } });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
     if (+b.dataset.nd === 2) toast('Impact paused — low-impact only for now. ' + H.STOP_RULES, false, 9000);
-    conditioningCard(el, { meso, day, wes, preview }).catch(() => {});   // offline: keep what's shown
+    redraw();
   });
 }
