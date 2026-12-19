@@ -1,11 +1,12 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=92';
-import { ic } from '../icons.js?v=92';
-import { esc } from '../format.js?v=92';
-import { toast, openSheet, closeSheet } from '../ui.js?v=92';
-import { sb, durableWrite, isNetErr } from '../net.js?v=92';
-import { check, go } from '../app.js?v=92';
+import * as H from '../hybrid.js?v=93';
+import { ic } from '../icons.js?v=93';
+import { esc } from '../format.js?v=93';
+import { toast, openSheet, closeSheet } from '../ui.js?v=93';
+import { sb, durableWrite, isNetErr } from '../net.js?v=93';
+import { check, go } from '../app.js?v=93';
+import { sprintLogger } from './sprint.js?v=93';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -142,7 +143,7 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
   const itemHtml = it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
     return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-      ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
+      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
         <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
   const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind))
     .sort((x, y) => ['accel', 'plyo'].includes(y.kind) - ['accel', 'plyo'].includes(x.kind));   // sprints/jumps before steady cardio: freshest legs
@@ -162,7 +163,19 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   </div>`;
   if (after) after.innerHTML = later.length ? `<div class="card hyb-card" data-cardio-after><b>${ic('heart')} ${later.some(it => it.kind === 'accel' || it.kind === 'plyo') ? 'Conditioning' : 'Cardio'} · after lifting</b>
     <div class="muted tiny">Done last so your lifts aren’t fatigued. Distance in miles (0.1 = a tenth), sprints in yards.</div>
-    ${later.map(itemHtml).join('')}</div>` : '';
+    ${later.map(itemHtml).join('')}
+    ${preview ? '' : `<details class="mt6" data-extra-sprint><summary class="small">${ic('plus')} Add a sprint / HIIT session</summary><div data-sprint-mount="sprint"></div></details>`}</div>` : '';
+  // v1.23.0: sprints are logged rep by rep with the numbers that measure them (speed, time, watts …), never RPE
+  const impactOk = !!meso.hybrid?.impact_cleared && !worse && !poorSleep && !deload;
+  const mountSprint = (box, slot) => box && sprintLogger(box, { meso, day, slot, running: slot === 'accel' || impactOk, units: 'imperial',
+    // the clearance / next-day checks read conditioning rows: a saved sprint session also marks today's sprint row as done
+    onSaved: slot === 'accel' ? async ({ segments }) => { await durableWrite({ kind: 'upsert', table: 'conditioning_logs', onConflict: 'workout_day_id,kind',
+      values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: 'accel', reps: segments.length, distance_m: segments[0]?.distance_m ?? null, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString() } }); } : null })
+    .catch(e => { console.error(e); box.innerHTML = '<div class="muted small">Couldn’t load the sprint log.</div>'; });
+  if (!preview) [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-sprint-mount]').forEach(b => {
+    if (b.dataset.sprintMount === 'accel') mountSprint(b, 'accel');
+    else b.closest('details')?.addEventListener('toggle', function once() { mountSprint(b, 'sprint'); this.removeEventListener('toggle', once); });
+  }));
   if (preview) return;
   const save = async (kind, extra = {}) => {
     const box = el.querySelector(`[data-kind="${kind}"]`) || after?.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };

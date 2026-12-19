@@ -28,7 +28,7 @@ const fixtures = {
   'rpc:lift_recent': [...mk('e5', 'Hack Squat', [300, 310, 311, 309, 310.5]), ...mk('e1', 'Incline Dumbbell Press', [100, 110, 105, 106])],
   exercise_prefs: [], app_feedback: [],
   'rpc:create_mesocycle': 'm1',
-  'rpc:switch_mesocycle': { id: 'm1' }, conditioning_logs: [],
+  'rpc:switch_mesocycle': { id: 'm1' }, conditioning_logs: [], activity_sessions: [], 'rpc:save_activity_session': { id: 'as1', created: true, segments: 1 },
   'rpc:start_light_week': { week: 3, revision: 1, superseded: 8, old_weeks: 5 },
   'rpc:light_week_preview': { revision: 0, weeks: 5, light_week: 3, status: 'active', can_undo: false, ok: true, reason: null, done: 7, skipped: 1, started_unfinished: 0, not_done: 0, light_sessions: 4, removed_sessions: 8 },
   'rpc:undo_light_week': { weeks: 5, revision: 2 },
@@ -66,6 +66,7 @@ function builder(table) {
       if (table === 'workout_days' && notIn && window.__LAST_DAYS) data = window.__LAST_DAYS.filter(d => !notIn.includes(d.mesocycle_id));   // test hook: the most recent finished days of other mesos (week-1 carry)
       if (table === 'workout_days' && window.__RANGE_DAYS && sel === 'id, mesocycle_id, completed_at') data = window.__RANGE_DAYS;   // test hook: finished days per meso (date lines)
       if (table === 'conditioning_logs' && window.__COND_LOGS) data = window.__COND_LOGS;   // test hook: earlier conditioning logs
+      if (table === 'activity_sessions') data = data.filter(r => eqs.every(([c, v]) => !(c in r) || r[c] === v));   // v1.23.0: activity sessions honour .eq()
       if (table === 'mesocycles') { const f = eqs.find(([c]) => c === 'forked_from'); if (f) data = data.filter(m => m.forked_from === f[1]); }   // the hybrid version of a meso (none unless a test adds one)
       if (table === 'mesocycles' && window.__MESO_EXTRA) data = data.concat(window.__MESO_EXTRA).filter(m => !eqs.some(([c, v]) => (c === 'forked_from' || c === 'id') && m[c] !== v));   // test hook: more mesos (e.g. the original of a hybrid)
       if (table === 'mesocycles' && statusIn) data = data.filter(m => statusIn.includes(m.status));

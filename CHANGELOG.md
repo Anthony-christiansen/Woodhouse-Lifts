@@ -12,6 +12,14 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.23.0 — 2026-12-19 · Sprints & HIIT logger (owner request)
+
+- `activity.js`: new **Sprints & HIIT** group — 17 options, each `objective` (no RPE / % effort fields) with an `output` rule: treadmill sprints (speed + seconds held), accelerations / open (turf, field, track) / flying / hill sprints and track repeats (distance + time → speed), shuttles / change of direction / stairs (time, lower better), sled (load + distance + time), deceleration (stop distance + landing), assault bike / spin sprints (watts, RPM, calories), rower / SkiErg sprints (500 m split, watts), jump rope / burpee intervals (reps per interval). `repOutput`, `dropOff` (stop at ≥ 10 % below today's best rep), per-rep speed in `summarize`, and comparisons only at the same rep distance / length.
+- `screens/sprint.js`: the logger — type picker (running sprints vs machine & HIIT), rep rows with only that type's numbers (mph, yd, sec, watts, RPM, split), live speed and drop-off per rep, "stop here" at 10 %, "Last time" for the same type and course, remembers your type; saves one `save_activity_session` (client_key: offline replay / edits never duplicate). Typing updates text in place (no re-render that would drop the next box's input).
+- Where: Cardio page ("Sprints & HIIT"); Hybrid Athlete leg day — the Accelerations item is the logger (running sprints), and the bottom card has "Add a sprint / HIIT session" (machine HIIT only unless impact is cleared and allowed today). Saving the Accelerations item also marks the day's `conditioning_logs` accel row (reps, distance) so the clearance and next-day checks keep working; it holds no minutes, so it never adds cardio time.
+- `net.js`: queued operations can be a replay-safe database function (`kind: 'rpc'`).
+- Uses the activity tables live since 2026-12-19. No database change.
+
 ## 1.22.8 — 2026-12-19 · Sprints and jumps after lifting (owner choice)
 
 - Hybrid Athlete: only the warm-up renders above the lifts. Accelerations and jumps join the bottom card (renamed "Conditioning · after lifting" when they're in it), ordered sprints/jumps first, then aerobic/walk-jog. Prescription text says "After lifting — stop if you're slowing down / landings get heavy or sloppy."

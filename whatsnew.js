@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.23.0', title: 'Sprints & HIIT, measured by speed', items: [
+    '<b>Pick your sprint type</b> — treadmill, open sprints on turf or a track, hill, flying, shuttles, sled, stairs, assault bike, spin bike, rower, SkiErg, jump rope or burpee intervals. Find it on the Cardio page, and on Hybrid Athlete leg days the Accelerations item uses it.',
+    '<b>Each rep is logged with numbers, not feelings:</b> mph and seconds on a treadmill, yards and time on the ground (the app works out your speed), watts and RPM on a bike, split on a rower. No RPE.',
+    '<b>Knows when to stop:</b> once a rep is 10% slower than your best that day, it tells you the set is done — more reps would train fatigue, not speed. “Last time” compares only the same type at the same distance.',
+  ] },
   { v: '1.22.8', title: 'Sprints and jumps after lifting too', items: [
     '<b>Only the warm-up is at the top</b> of Hybrid Athlete workouts now. Accelerations and jumps moved to the bottom card with your cardio — sprints and jumps first (freshest legs left), then easy cardio or walk-jog.',
   ] },
