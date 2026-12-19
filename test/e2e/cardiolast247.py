@@ -1,7 +1,7 @@
 # v1.22.7 (owner request): cardio after lifting; distance in miles to the tenth.
 #  - a cardio exercise saved FIRST in the workout still shows after every lift (lifts keep their order)
-#  - Hybrid Athlete: easy cardio / walk-jog sit in a "Cardio · after lifting" card below the last lift; warm-up and
-#    sprints / jumps stay above the lifts; the top card says where cardio went
+#  - Hybrid Athlete: only the warm-up is above the lifts; sprints / jumps, then easy cardio / walk-jog, are in the
+#    card below the last lift (v1.22.8, owner choice); the top card says where they went
 #  - walk-jog distance typed as 1.6 (miles) is stored as 2575 m; an existing 2575 m shows as 1.6; sprints in yards
 #  - the Cardio page distance steps by 0.1 and offers miles / km
 import os, asyncio, subprocess, sys, json
@@ -47,16 +47,17 @@ async def main():
         # 3. Hybrid leg day (cleared, phase 7): warm-up + accelerations on top, walk-jog at the bottom; miles / yards
         logs=[{'id':'c9','mesocycle_id':'m1','workout_day_id':'d21','kind':'walk_jog','minutes':15,'distance_m':2575,'performed_on':'2026-12-19','created_at':'2026-12-19T18:00:00Z'}]
         ctx,pg,errs=await page(br, LEG+f"window.__MESO_PATCH = {json.dumps(HYB)}; window.__COND_LOGS = {json.dumps(logs)};")
-        ok('leg day: warm-up and accelerations stay above the lifts', await pg.locator('#hybridCond [data-kind="warmup"]').count()==1 and await pg.locator('#hybridCond [data-kind="accel"]').count()==1)
+        ok('leg day: only the warm-up stays above the lifts', await pg.locator('#hybridCond [data-kind]').count()==1 and await pg.locator('#hybridCond [data-kind="warmup"]').count()==1)
+        ok('leg day: accelerations are at the bottom, before the walk-jog', await pg.evaluate("[...document.querySelectorAll('#hybridCardio [data-kind]')].map(e => e.dataset.kind)")==['accel','walk_jog'])
         ok('leg day: walk-jog is in the bottom card', await pg.locator('#hybridCardio [data-kind="walk_jog"]').count()==1 and await pg.locator('#hybridCond [data-kind="walk_jog"]').count()==0)
         d=pg.locator('#hybridCardio [data-kind="walk_jog"] [data-hf="distance_m"]')
         ok('walk-jog distance asks for miles, in tenths', await d.get_attribute('placeholder')=='miles' and await d.get_attribute('step')=='0.1')
         ok('stored 2575 m shows as 1.6 miles', await d.input_value()=='1.6', await d.input_value())
-        ok('accelerations read and ask in yards', 'yd' in await pg.locator('#hybridCond [data-kind="accel"]').inner_text() and await pg.locator('#hybridCond [data-kind="accel"] [data-hf="distance_m"]').get_attribute('placeholder')=='yd each')
+        ok('accelerations read and ask in yards', 'yd' in await pg.locator('#hybridCardio [data-kind="accel"]').inner_text() and await pg.locator('#hybridCardio [data-kind="accel"] [data-hf="distance_m"]').get_attribute('placeholder')=='yd each')
         await d.fill('2.3'); await pg.locator('#hybridCardio [data-kind="walk_jog"] [data-hsave]').click(); await pg.wait_for_timeout(700)
         w=await pg.evaluate(W)
         ok('2.3 miles saved as 3701.5 m', len(w)==1 and abs(w[0]['distance_m']-3701.5)<0.2, w)
-        a=pg.locator('#hybridCond [data-kind="accel"]')
+        a=pg.locator('#hybridCardio [data-kind="accel"]')
         await a.locator('[data-hf="reps"]').fill('5'); await a.locator('[data-hf="distance_m"]').fill('20'); await a.locator('[data-hsave]').click(); await pg.wait_for_timeout(700)
         w=await pg.evaluate(W)
         ok('5 × 20 yd saved as 18.3 m each', len(w)==2 and w[-1]['kind']=='accel' and abs(w[-1]['distance_m']-18.3)<0.05 and w[-1]['reps']==5, w)

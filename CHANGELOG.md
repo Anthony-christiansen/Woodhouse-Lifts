@@ -12,6 +12,12 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.22.8 — 2026-12-19 · Sprints and jumps after lifting (owner choice)
+
+- Hybrid Athlete: only the warm-up renders above the lifts. Accelerations and jumps join the bottom card (renamed "Conditioning · after lifting" when they're in it), ordered sprints/jumps first, then aerobic/walk-jog. Prescription text says "After lifting — stop if you're slowing down / landings get heavy or sloppy."
+- Trade-off noted: research favours sprint/plyo work fresh (before lifting); the owner chose lifting first. Stop rules on landing quality and speed stay.
+- No database change.
+
 ## 1.22.7 — 2026-12-19 · Cardio after lifting; miles to the tenth
 
 - **Workout order:** cardio exercises sort to the end of every workout (lifts keep their order) — lift first so strength work isn't done fatigued. Hybrid Athlete: the conditioning card splits — warm-up, accelerations and jumps stay above the lifts (they need freshness); easy aerobic and walk-jog render in a new "Cardio · after lifting" card below the last lift. Readiness (sleep toggle, next-day check, safety) stays in the top card.

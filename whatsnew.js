@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.22.8', title: 'Sprints and jumps after lifting too', items: [
+    '<b>Only the warm-up is at the top</b> of Hybrid Athlete workouts now. Accelerations and jumps moved to the bottom card with your cardio — sprints and jumps first (freshest legs left), then easy cardio or walk-jog.',
+  ] },
   { v: '1.22.7', title: 'Cardio after lifting, distance in miles', items: [
     '<b>Cardio is at the bottom of your workout</b> so your lifts aren’t done tired. On Hybrid Athlete workouts the warm-up and any sprints or jumps stay at the top (they need you fresh); easy cardio and walk-jog move below your last lift.',
     '<b>Distance in miles, to the tenth</b> — 0.1, 1.6 and so on. Sprint distances are in yards.',

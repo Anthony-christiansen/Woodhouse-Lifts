@@ -1,11 +1,11 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=91';
-import { ic } from '../icons.js?v=91';
-import { esc } from '../format.js?v=91';
-import { toast, openSheet, closeSheet } from '../ui.js?v=91';
-import { sb, durableWrite, isNetErr } from '../net.js?v=91';
-import { check, go } from '../app.js?v=91';
+import * as H from '../hybrid.js?v=92';
+import { ic } from '../icons.js?v=92';
+import { esc } from '../format.js?v=92';
+import { toast, openSheet, closeSheet } from '../ui.js?v=92';
+import { sb, durableWrite, isNetErr } from '../net.js?v=92';
+import { check, go } from '../app.js?v=92';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -120,8 +120,9 @@ const FIELDS = {
 const M_PER = { mi: 1609.344, yd: 0.9144 };
 export const toMetres = (v, u) => v == null || v === '' || !(+v > 0) ? null : Math.round(+v * M_PER[u] * 10) / 10;
 export const fromMetres = (m, u) => m == null ? '' : u === 'mi' ? String(Math.round(m / M_PER.mi * 10) / 10) : String(Math.round(m / M_PER.yd));
-// v1.22.7: cardio after lifting so strength work isn't done tired; warm-up, accelerations and jumps stay before lifting.
-export const AFTER_LIFTING = new Set(['aerobic', 'walk_jog']);
+// v1.22.7: cardio after lifting so strength work isn't done tired. v1.22.8 (owner choice): sprints and jumps too —
+// only the warm-up stays before lifting.
+export const AFTER_LIFTING = new Set(['aerobic', 'walk_jog', 'accel', 'plyo']);
 export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const phase = H.conditioningPhase(meso, day.week);
   if (!phase || !el) { if (el) el.innerHTML = ''; if (after) after.innerHTML = ''; return; }
@@ -143,7 +144,8 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
     return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
       ${preview ? '' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
         <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
-  const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind));
+  const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind))
+    .sort((x, y) => ['accel', 'plyo'].includes(y.kind) - ['accel', 'plyo'].includes(x.kind));   // sprints/jumps before steady cardio: freshest legs
   const laterHere = !after;   // no bottom slot (older callers): everything in one card
   el.innerHTML = `<div class="card hyb-card" data-cond>
     <div class="row"><div class="grow"><b>${ic('heart')} Conditioning · phase ${phase}${deload ? ' · light week' : ''}</b>
@@ -152,14 +154,14 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
       <div class="seg mt6">${['Fine', 'A bit sore or stiff', 'Worse (back, leg symptoms)'].map((t, i) => `<button type="button" data-nd="${i}">${t}</button>`).join('')}</div></div>` : ''}
     ${worse ? `<div class="card warn small mt6"><b>Impact paused.</b> Your symptoms were worse after recent impact work, so today is low-impact only. ${esc(H.STOP_RULES)}</div>` : ''}
     ${(laterHere ? items : before).map(itemHtml).join('')}
-    ${!laterHere && later.length ? `<div class="muted small mt6">${ic('heart')} ${later.map(it => esc(it.title.split(' · ')[0])).join(' + ')} is at the bottom — after your lifts, so strength work isn’t done tired.</div>` : ''}
+    ${!laterHere && later.length ? `<div class="muted small mt6">${ic('heart')} ${later.map(it => esc(it.title.split(' · ')[0])).join(' + ')} ${later.length > 1 ? 'are' : 'is'} at the bottom — after your lifts, so strength work isn’t done tired.</div>` : ''}
     ${preview ? '' : `<label class="switch small mt6"><input type="checkbox" id="hybSleep" ${poorSleep ? 'checked' : ''}> <span>Slept poorly 2+ nights — keep today easy (no sprints or jumps)</span></label>`}
     <details class="small mt6"><summary>Safety and how this adapts</summary>
       <p>${esc(H.STOP_RULES)}</p><p>${esc(H.CLEARANCE)}</p>
       <p>Leave 2–3 days between hard impact sessions. If running goes up, leg sets don’t. Soreness that lasts into the next session holds or trims that muscle’s sets (your recovery answers already do this). Heart-rate variability is context only.</p></details>
   </div>`;
-  if (after) after.innerHTML = later.length ? `<div class="card hyb-card" data-cardio-after><b>${ic('heart')} Cardio · after lifting</b>
-    <div class="muted tiny">Done last so your lifts aren’t fatigued. Distance in miles (0.1 = a tenth).</div>
+  if (after) after.innerHTML = later.length ? `<div class="card hyb-card" data-cardio-after><b>${ic('heart')} ${later.some(it => it.kind === 'accel' || it.kind === 'plyo') ? 'Conditioning' : 'Cardio'} · after lifting</b>
+    <div class="muted tiny">Done last so your lifts aren’t fatigued. Distance in miles (0.1 = a tenth), sprints in yards.</div>
     ${later.map(itemHtml).join('')}</div>` : '';
   if (preview) return;
   const save = async (kind, extra = {}) => {
