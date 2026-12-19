@@ -595,5 +595,62 @@ export async function runChecks(db) {
     await as(db, A, 'delete from public.mesocycles where id = $1', [m]);
     console.log('F04 REPLACE PUT-BACK: deleted sets come back with the same ids and values through the delete guard');
   }
+  // ---- v1.23.0 (audit PR C, WL-04/WL-07): canonical activity sessions + ordered segments
+  {
+    const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week, status) values ('ACT', 3, 1, 'active') returning id`))[0].id;
+    const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label, completed_at) values ($1, 1, 1, 'D', now() - interval '1 hour') returning id`, [m]))[0].id;
+    const save = (who, p) => as(db, who, 'select public.save_activity_session($1) r', [p]).then(r => r[0].r);
+    const k1 = uuid(), now = new Date().toISOString();
+    const tread = (segs, extra = {}) => ({ client_key: k1, session: { mesocycle_id: m, workout_day_id: d, position: 1, slot: 'aerobic', category: 'cardio', modality: 'treadmill', mode: 'intervals',
+      status: 'done', performed_on: now.slice(0, 10), completed_at: now, units: 'imperial', duration_s: 1500, session_rpe: 5, planned: { work_s: 60, rest_s: 90, rounds: 6 }, ...extra }, segments: segs });
+    const seg = (i, ph, x = {}) => ({ idx: i, phase: ph, done: true, ...x });
+    // two activities in one workout (WL-07): treadmill intervals + assault bike, each with its own segments
+    let r = await save(A, tread([seg(0, 'warmup', { duration_s: 300, speed_mps: 1.56 }), seg(1, 'work', { duration_s: 60, speed_mps: 3.58, incline_pct: 1 }), seg(2, 'rest', { duration_s: 90, speed_mps: 1.34 }),
+      seg(3, 'work', { duration_s: 60, speed_mps: 3.8, incline_pct: 1, planned: { speed_mps: 3.58 } })]));
+    assert.equal(r.created, true); assert.equal(r.segments, 4, 'treadmill: warm-up, work, rest, work (an individual interval override kept in planned)');
+    const bike = await save(A, { client_key: uuid(), session: { mesocycle_id: m, workout_day_id: d, position: 2, category: 'cardio', modality: 'assault_bike', mode: 'steady', status: 'done',
+      performed_on: now.slice(0, 10), completed_at: now, duration_s: 900, session_rpe: 4 }, segments: [seg(0, 'work', { duration_s: 900, rpm: 62, watts: 140 })] });
+    assert.equal((await as(db, A, `select count(*)::int n from public.activity_sessions where workout_day_id = $1`, [d]))[0].n, 2, 'two activities in one workout');
+    // replay the same save (offline queue) → same session, segments replaced, nothing duplicated
+    const again = await save(A, tread([seg(0, 'work', { duration_s: 1500, speed_mps: 2.68, incline_pct: 3 })]));
+    assert.equal(again.id, r.id); assert.equal(again.created, false); assert.equal(again.segments, 1);
+    assert.equal((await as(db, A, `select count(*)::int n from public.activity_segments where session_id = $1`, [r.id]))[0].n, 1, 'segments replaced, not appended');
+    assert.equal((await as(db, A, `select count(*)::int n from public.activity_sessions where user_id = $1 and client_key = $2`, [A, k1]))[0].n, 1, 'idempotent by client_key');
+    // completion is explicit; sanity limits; meso and day go together
+    await assert.rejects(save(A, { client_key: uuid(), session: { category: 'cardio', modality: 'treadmill', status: 'done' }, segments: [] }), /check/, 'done needs completed_at');
+    await assert.rejects(save(A, { client_key: uuid(), session: { mesocycle_id: m, category: 'cardio', modality: 'treadmill' }, segments: [] }), /check/, 'a meso without a day is refused');
+    await assert.rejects(save(A, tread([seg(0, 'work', { speed_mps: 25 })])), /speed_mps_check/, 'speed sanity (> 15 m/s refused)');
+    await assert.rejects(save(A, tread([seg(0, 'work', { rpm: 400 })])), /rpm_check/, 'rpm 10–250');
+    await assert.rejects(save(A, { client_key: uuid(), session: { category: 'sprinting', modality: 'x' }, segments: [] }), /check/, 'category is cardio or athletic');
+    await assert.rejects(save(A, { session: { category: 'cardio', modality: 'treadmill' }, segments: [] }), /client_key/, 'client_key required');
+    // a stand-alone session (no meso) is fine; athletic work is its own category
+    const jump = await save(A, { client_key: uuid(), session: { category: 'athletic', modality: 'pogo_jumps', mode: 'drill', status: 'done', performed_on: now.slice(0, 10), completed_at: now, contacts: 40 },
+      segments: [seg(0, 'work', { reps: 20, contacts: 20, landing_quality: 2 }), seg(1, 'work', { reps: 20, contacts: 20, landing_quality: 1, side: 'both' })] });
+    assert.equal(jump.segments, 2);
+    // account separation: B can't see A's sessions, can't attach to A's day, and the same client_key is B's own
+    assert.equal((await as(db, B, `select count(*)::int n from public.activity_sessions`))[0].n, 0, 'B sees none of A');
+    await assert.rejects(save(B, { client_key: uuid(), session: { mesocycle_id: m, workout_day_id: d, category: 'cardio', modality: 'treadmill' }, segments: [] }), /foreign key|violates/, "B can't attach to A's workout");
+    const bk = await save(B, { client_key: k1, session: { category: 'cardio', modality: 'treadmill' }, segments: [] });
+    assert.notEqual(bk.id, r.id, "the same client_key from B makes B's own session");
+    assert.equal((await as(db, A, `select modality from public.activity_sessions where id = $1`, [r.id]))[0].modality, 'treadmill', "A's untouched");
+    assert.equal((await as(db, B, `update public.activity_segments set rpm = 99 returning id`)).length, 0, "B can't change A's segments");
+    // fork: sessions on copied days come along with copied_from; done & original-only counts stay the same (exactly once)
+    const once = async () => (await as(db, A, `select count(*)::int n from public.activity_sessions where status = 'done' and copied_from is null`))[0].n;
+    const before = await once();
+    const f = (await as(db, A, 'select public.fork_mesocycle($1) r', [{ source: m, key: uuid(), plan: [] }]))[0].r;
+    const copies = await as(db, A, `select a.modality, a.copied_from, (select count(*)::int from public.activity_segments s where s.session_id = a.id) segs from public.activity_sessions a where a.mesocycle_id = $1 order by a.position`, [f.id]);
+    assert.deepEqual(copies.map(c => [c.modality, c.segs]), [['treadmill', 1], ['assault_bike', 1]], 'fork copies both sessions with their segments');
+    assert.ok(copies.every(c => c.copied_from), 'copies point at their originals');
+    assert.equal(await once(), before, 'history counts each session once after a fork');
+    // deleting the meso removes its sessions (and their segments); the stand-alone one stays
+    await as(db, A, 'delete from public.mesocycles where id in ($1, $2)', [m, f.id]);
+    assert.equal((await as(db, A, `select count(*)::int n from public.activity_sessions where user_id = $1`, [A]))[0].n, 1, 'only the stand-alone session left');
+    assert.equal((await as(db, A, `select count(*)::int n from public.activity_segments where session_id = $1`, [jump.id]))[0].n, 2);
+    // snapshots carry both tables
+    await db.exec(`reset role;`); await db.query(`select backup.take_snapshot()`);
+    assert.equal((await db.query(`select count(*)::int n from backup.snapshot where tbl in ('activity_sessions', 'activity_segments') and taken_at = (select max(taken_at) from backup.snapshot)`)).rows[0].n, 2, 'snapshot includes both');
+    await as(db, A, 'delete from public.activity_sessions where user_id = $1', [A]); await as(db, B, 'delete from public.activity_sessions');
+    console.log('ACTIVITY SESSIONS: several per workout, ordered segments, idempotent replay, explicit completion, limits, two-account isolation, fork copies once, snapshots');
+  }
   console.log('ALL DB TESTS PASSED');
 }

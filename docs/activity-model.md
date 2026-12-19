@@ -1,0 +1,99 @@
+# Cardio & athletic activities — architecture and plan (v1.23.x)
+
+Independent audit 2026-12-15, PRs C–E (WL-02 … WL-08); spec "Hybrid Soccer Conditioning & Athletic Workout System" (2026-12-09, private Drive). This file is the plan the PRs follow. It holds no personal data.
+
+## 1. Why a new model
+
+Cardio was recorded in three places, each too narrow:
+
+| Where | Holds | Limits |
+|---|---|---|
+| `sets` rows of a cardio exercise (in a meso workout) | `duration_min`, `rpe` | no speed, incline, RPM, intervals; one number per bout |
+| `cardio_sessions` (Cardio page) | activity name, minutes, RPE, distance, HR | no intervals, no structure, free-text activity |
+| `conditioning_logs` (Hybrid card) | one row per (day, kind): minutes, distance, reps, contacts, RPE | **one** activity per kind per day (WL-07); not in cardio totals (WL-04) |
+
+Production inventory (read-only, 2026-12-17): cardio rows in workouts are the only legacy records in use. `cardio_sessions` and `conditioning_logs` hold no rows yet.
+
+## 2. The model (migration `20261217000000_activity_sessions`)
+
+**`activity_sessions`**: one activity done (or planned) on one day.
+- **Ownership and links.** `user_id`, plus an optional `mesocycle_id` and `workout_day_id` (both or neither; composite foreign keys make sure they're the owner's). `position` orders the session in its workout. `slot` is the prescription it fills.
+- **What it is.** `category` is `cardio` or `athletic`; athletic work is never counted as steady cardio. `modality` is the catalog key, and `mode` is steady / intervals / tempo / easy / custom / drill. `name` and `equipment` are free text; equipment is used so comparisons only match like with like.
+- **Completion is explicit.** `status` is planned / done / skipped, and `done` requires `completed_at`. A row existing doesn't mean the work was done (the WL-01 lesson).
+- **Plan and actuals.** `planned` (jsonb) holds the targets as prescribed. The actual totals are `duration_s`, `distance_m`, `session_rpe`, `avg_hr`, `max_hr`, `calories`, `reps` and `contacts`.
+- **Safety and notes.** `next_day` (0 fine · 1 sore · 2 worse), `symptoms` and `notes`.
+- **Lineage.** `copied_from` is set by a fork; history counts only originals. `legacy_source` + `legacy_id` record where a converted record came from; a unique index means it can only be converted once.
+- **Idempotency.** `client_key`, made on the phone and unique per user, means an offline replay never duplicates a session.
+
+**`activity_segments`**: the ordered parts of a session: warm-up, work, rest, cool-down, or one row per jump set or sprint rep.
+- **Targets and result.** `planned` holds that segment's own targets (an individual interval override lives here). `done` marks whether it was completed.
+- **Metrics.** Measures that apply to the activity:
+  - time and distance: `duration_s`, `distance_m`, `split_s` (500 m split)
+  - treadmill: `speed_mps`, `incline_pct`
+  - bike and machines: `rpm` (cadence, not power), `watts`, `level`, `calories`, `stroke_rate`
+  - reps and jumps: `reps`, `contacts`, `height_cm`, `side`
+  - sprints and landings: `time_s`, `effort_pct`, `landing_quality` (0–2)
+
+Each metric has a sanity range; a value outside it is refused.
+
+**Canonical units.** Seconds, metres and metres per second are stored. People see and type mph or km/h, miles or km, yards or metres, and min:sec. `units` records what they saw.
+
+**`save_activity_session(p)`** saves one session with its segments in a single transaction. The same `client_key` updates that session and replaces its segments, so an offline replay or an edit never duplicates. Owner-only (RLS plus composite FKs).
+
+**Fork.** `fork_mesocycle` copies a meso's activity sessions and their segments with `copied_from` set, using the same cutoff rule as sets. Lifetime counts are unchanged after a fork (tested).
+
+**Backups.** Both tables are in `backup.take_snapshot`, the restore script, the Drive backup loader and the restore drill.
+
+**Rollback.** `supabase/ops/rollback_20261217000000_activity_sessions.sql` restores the previous fork and snapshot functions, then drops the save function and both tables. `test/rollback.activity.check.mjs` checks it with data in the tables, and in CI.
+
+## 3. Pure rules (`activity.js`, tests `test/activity.test.mjs`)
+
+- **Catalog.** About 45 activities in 8 groups: Treadmill, Cycling, Outdoor, Machines, Low impact, Conditioning, Jumps & landings, Sprints & agility. Each entry has:
+  - `fields`: what the form asks for, so there are no irrelevant boxes;
+  - `measures`: what a comparison looks at;
+  - `impact`, plus a clearance `gate` for high-impact work.
+
+  Treadmill and assault bike are `featured`. Custom activities can only use the known fields.
+- **Units.** Conversions both ways, `parseDuration` ("1:30" → 90 s) and `pace`.
+- **Intervals.** `expandIntervals` builds warm-up, rounds × (work, rest), and cool-down. There's no rest after the last round, and a single round can override its targets.
+- **Totals.** `summarize` adds up only segments marked done. Treadmill distance comes from speed × time when it wasn't entered (belt distance isn't on-field distance). Averages are time-weighted. Jumps add no cardio minutes.
+- **Internal load.** `internalLoad` = RPE × minutes, kept apart from performance.
+- **Comparisons.** `compareKey` / `compare` only compare like with like: same activity, mode, equipment and structure (rounds × work length). Each measure has a direction; for times, lower is better. A higher RPE for the same output is flagged, not called progress.
+- **Swapping equipment.** `translateTarget` swaps treadmill ↔ assault bike while keeping duration, rounds and effort. It never copies mph into RPM.
+
+## 4. Screens (PR D), sketch
+
+**Workout (Hybrid Athlete day)**
+- **Before lifting:** a "Today's prescribed athletic work" card. Each drill (pogo, snap-down, accelerations …) has its own sets and rows (reps, contacts, landing quality, times), plus Complete / Skip. Clearance gates apply per activity.
+- **Lifting:** unchanged.
+- **After lifting:** two primary tiles, Treadmill and Assault Bike.
+  - The aerobic slot opens with its prescription: duration, effort and, for intervals, work/rest × rounds.
+  - "Swap to the bike" keeps time and effort.
+  - "Browse all cardio" opens the searchable library with group filters, favourites and recent activities.
+  - Fields depend on the activity (treadmill: speed, incline, time; bike: RPM, watts, time).
+  - Each interval can be marked done or edited.
+  - "Last time" shows the latest comparable session with better / same / worse per measure.
+
+**Cardio page:** the same logger, not attached to a meso. Legacy entries stay listed.
+
+**Offline:** one `save_activity_session` call per save, queued with its `client_key`. A replay updates the same session instead of duplicating it.
+
+## 5. Training rules (PR D/E)
+
+- **Separate entry points.** Aerobic work, sprints, jumps and change of direction each have their own starting level. A short, comfortable aerobic check (talk test, about 10 minutes, symptom-aware) sets the aerobic start. An aerobic test is never clearance for sprints or jumps.
+- **One stressor at a time.** Progress duration, then pace, then intervals. For jumps: contacts, then jump complexity. Only progress when the last comparable session was repeatable at the target RPE and next-day response was 0–1. Never progress after "worse".
+- **Light week:** less volume and less intensity for conditioning too (as in §1.11 of training-logic.md).
+- **Weekly aerobic target (WL-06)** comes from the prescribed slots in the actual split, not "× 3". Completed minutes come from sessions marked done, excluding skipped ones, copies and athletic work.
+
+## 6. Reporting: exactly once (PR E)
+
+Cardio minutes = activity sessions (`status = 'done'`, `copied_from is null`, `category = 'cardio'`) + legacy cardio rows in workouts (`copied_from is null`) + legacy `cardio_sessions`.
+
+Conditioning logs and any converted legacy record are counted through `legacy_id`, never twice. Athletic work is reported separately (contacts, sprint reps).
+
+## 7. PR sequence
+
+1. **C — model + rules.** This PR, with no screen changes. The migration needs owner approval; it's additive and harmless to 1.22.x.
+2. **D1 — cardio logger.** Treadmill and assault-bike tiles, the library, intervals, comparisons, swapping, offline saves.
+3. **D2 — athletic work logger and Hybrid integration.** Separate entry points, and the conditioning card replaced by sessions.
+4. **E — reporting.** Totals exactly once, the weekly target from the split, history, and the full QA pass (mobile, offline, two accounts, legacy data, iOS checks).
