@@ -25,21 +25,15 @@ async def main():
             await pg.click('#sheet [data-scope="future"]'); await pg.wait_for_timeout(700)
             w=[x for x in await pg.evaluate('window.__writes||[]') if x[0]=='workout_exercises']
             ok('replace writes exercise_id', any('exercise_id' in json.dumps(x) for x in w), w[-3:])
-        # RIR picker
+        # v1.23.1 (review R75, owner rule): no set-1 RIR picker — a logged set saves the reps you did at the target RIR
         await pg.goto(B+'#/'); await pg.wait_for_timeout(300); await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(900); await pg.evaluate(CLOSE)
-        ok('set-1 RIR picker', await pg.locator('[data-rir1]').count()>0)
-        sel=pg.locator('.card[data-we="w1"] [data-rir1]')
-        if await sel.count():
-            await sel.select_option('0'); await pg.wait_for_timeout(200)
-            row=pg.locator('.card[data-we="w1"] .set[data-idx="1"]')
-            if 'done' not in (await row.get_attribute('class') or ''):
-                await row.locator('[data-f=reps]').fill('8'); await row.locator('.check').click(); await pg.wait_for_timeout(500)
-            else:
-                await pg.wait_for_timeout(500)
-            sets=[x for x in await pg.evaluate('window.__writes||[]') if x[0]=='sets']
-            last=sets[-1][1] if sets else {}
-            if isinstance(last,list): last=last[0]
-            ok('actual RIR saved on set 1', last.get('rir')==0, last)
+        ok('no set-1 RIR picker', await pg.locator('[data-rir1]').count()==0)
+        row=pg.locator('.card[data-we="w1"] .set[data-idx="3"]')
+        await row.locator('[data-f=reps]').fill('8'); await row.locator('.check').click(); await pg.wait_for_timeout(500)
+        sets=[x for x in await pg.evaluate('window.__writes||[]') if x[0]=='sets']
+        last=sets[-1][1] if sets else {}
+        if isinstance(last,list): last=last[0]
+        ok('reps you did saved at the target RIR', last.get('reps')==8 and last.get('rir')==2, last)
         # builder: time per workout + 4 priorities + trimmed report
         await pg.goto(B+'#/new'); await pg.wait_for_timeout(700)
         ok('time selector', await pg.locator('[data-min]').count()==5)

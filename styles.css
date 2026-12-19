@@ -332,7 +332,6 @@ details.drill-m b { text-align: right; }
 button.card.stat.center .chev { top: 6px; right: 8px; font-size: var(--fs-xs); }
 .prog-note { margin-top: 4px; }
 .inc-row { align-items: center; gap: 8px; margin: 6px 0; } .inc-row select { width: 84px; }
-.rir1 { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); } .rir1 select { padding: 4px 30px 4px 8px; min-height: 44px; font-size: var(--fs-md); width: auto; background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; }
 .rp-list { position: relative; max-height: 45vh; max-height: 45dvh; overflow: auto; margin: 8px 0; }
 /* v1.21.18: once an exercise is picked the list shrinks, so the choices under it (Just today / every later week) fit on screen */
 .rp-list.picked { max-height: 24vh; max-height: 24dvh; } .rp-list .list-btn.on { border-color: var(--accent); }
@@ -371,7 +370,6 @@ nav#tabs a span svg { display: block; }
 .last-wk { margin-top: 6px; }
 .card[data-we] > .row:has([data-addset]) { flex-wrap: wrap; gap: 6px; }
 .card[data-we] [data-addset], .card[data-we] [data-rmset] { white-space: nowrap; }
-.card[data-we] > .row .rir1 { margin-left: auto; }
 .prio-box summary b { display: block; } .prio-box summary .muted { display: block; }
 
 /* ---- v1.12 foundations ---- */

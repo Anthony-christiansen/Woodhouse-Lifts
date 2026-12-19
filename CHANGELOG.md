@@ -21,7 +21,7 @@ Two audits (Drive: "QA audit & adaptive progression specification", "UI/UX audit
 - **LOG-02**: `liftSpeed` reads exercise joint pain before the missing-workload exit (pain 3 + workload null → hold).
 - **LOG-03**: `setAdjustment` adds sets only with joint pain answered 0 (new rule 14 "not recorded — held"); "faster" needs pain answered 0.
 - **LOG-06** (lifter report, hip thrust 90 → 85): top set under the range once → same weight, aim for the minimum; lighter only after two sessions running (`shortStreak`), far below the range, a deload, or week 1 of a new block with +2 RIR.
-- **LOG-07** (owner's rule): a logged set records the target RIR unless set 1's "reps left" says otherwise; older sets without RIR stay null. LOG-04 resolved by this rule (target RIR is the logged prescription, labelled).
+- **LOG-07** (owner's rule): RIR is the prescribed effort, never a number the lifter corrects — a logged set records the reps performed at the target RIR (90 × 10 at 0 RIR, 12 done → 90 × 12 at 0 RIR). Older sets without RIR stay null.
 
 **Sprints / Hybrid (`activity.js`, `screens/sprint.js`, `screens/hybrid.js`)**
 - **SPR-01**: drop-off uses one metric per session (`sessionMetric`); invalid / zero values excluded, no NaN.
@@ -30,11 +30,18 @@ Two audits (Drive: "QA audit & adaptive progression specification", "UI/UX audit
 
 **Workout screen (`screens/workout.js`, `app.js`)**
 - **UX-01 / UX-19**: ✓ on a blank reps box fills the suggestion and asks for a second tap; the Next-set bar shows "… × 10 reps at 2 RIR" and logs in one tap.
-- **UX-02**: set 1 reps-left shows "as planned", the value, or "not recorded" (older sets); editing never back-fills.
+- **UX-02**: each row keeps the RIR it holds (`data-rir`; `na` = an older set logged without one); editing never back-fills. The set-1 "reps left" `<select data-rir1>` is removed (review R75, owner rule); `rirFor()` returns the target for a new set or the stored value for a logged one.
 - **UX-03**: + set clears identity (`data-sid`), RIR, save flags, direction marks and renumbers every label.
 - **UX-17**: `aria-current` on the tab bar; ✓ `aria-pressed` + "Log set 3: 90 lb × 12 reps at 2 RIR" / "logged — tap to undo"; cardio inputs and RPE buttons labelled.
 
-Tests: logic (updated for the new step rule + audit block), activity rules (SPR-01, completeness), e2e `audit249.py` (14), `logset250.py` (17); `rel18`, `workout200`, `forkcarry243`, `sprint248` updated.
+**Review R75 corrections (2026-12-19, Audit Status Log)**
+- **R75-01** (LOG-03): `setAdjustment` adds a set only with joint pain answered 0; pain 1 → new rule 15 "some joint discomfort — sets held" (was +1). Pain 2/3 rules unchanged.
+- **R75-02** (LOG-06): (a) `shortStreak(trail, ex, { weight, inc })` counts only comparable, confirmed exposures — within one increment of today's base weight, completed, same slot, not a deload week, target RIR within 1, RIR on record; the first non-comparable entry stops the count. Trail entries carry `rir`, `targetRir`, `deload`, `completed` (`addTrail`). (b) `prevSetFor(sets, n)`: last week's set by `set_index`, else the nearest logged set below, else the top set — used by `baseFor` and the ▲/▼ marks (was array position, so a skipped set 2 borrowed set 3). (c) the far-below re-solve uses the reps PERFORMED (`prev.reps < min − 3`), not reps predicted from the RIR change; a shortfall only from a higher target RIR holds the weight within a block (90 × 8 @ 0 → target 5: 90, was 80). Deload, week 1 of a new block +2 RIR, and a genuinely mismatched weight still lower it.
+- **R75-04** (LOG-04): a set with `rir: null` (logged before 1.23.1) is no evidence for an automatic raise — no load add in either mode, no "faster" step, no extra rep; reps progress at the same weight inside the range, else hold ("last time's reps-left wasn't recorded — same weight; it progresses from your next logged session"). Display estimates (`repsAtLoad`, `weightRange`) still use the target.
+- **R75-05** (LOG-01): `suggestSet` clamps the suggested reps to `[rep_min, rep_max]` on every path except deload (its own plan). 300 × 20 @ 2 → target 1: 307.5 × 15 (was × 20) with "matching last time's effort needs a bigger jump than the automatic 5% — about 340 lb would fit 8–15". A raise that would leave the reps under the range keeps last time's weight. Logged reps are never truncated. Replaces the v1.11.1 "reps never below last week at a heavier weight" rule where the two conflict.
+- **R75-03** withdrawn by the owner (no per-set RIR override).
+
+Tests: logic (updated for the new step rule + audit block + R75 block with 374,400 property cases; older assertions that relied on a null RIR raising the load or on reps above the range were updated to the new contract), activity rules (SPR-01, completeness), e2e `audit249.py` (14), `logset250.py`, new `r75_251.py` (skipped-slot matching, range clamp, 25 reps saved untruncated); `rel18`, `rel19`, `midmeso150`, `workout200`, `forkcarry243`, `sprint248` updated.
 
 ## 1.23.0 — 2026-12-19 · Sprints & HIIT logger (owner request)
 

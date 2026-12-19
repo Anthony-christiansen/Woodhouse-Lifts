@@ -52,11 +52,14 @@ for (const focus of ['upper', 'lower', 'whole']) {
 // Load progression (doc §4 examples)
 const bench = { load_type: 'weighted', equipment: 'Barbell', rep_min: 5, rep_max: 12 };
 assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 10, rir: 3 }, ex: bench, targetRir: 2, unit: 'lb' }), { weight: 185, reps: 11 });
-assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 12, rir: null }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' }), { weight: 187.5, reps: 11 });
+assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 12, rir: 3 }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' }), { weight: 187.5, reps: 11 });
+// R75-04: the same set with no recorded RIR (legacy) holds the weight — it's no evidence for a raise
+assert.deepEqual([185, 12], (r => [r.weight, r.reps])(L.suggestSet({ prev: { weight: 185, reps: 12, rir: null }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' })));
 assert.equal(L.suggestSet({ prev: { weight: 185, reps: 10 }, ex: bench, targetRir: 2, prevTargetRir: 3, jointHold: true, unit: 'lb' }).weight, 185);
 assert.equal(L.suggestSet({ prev: null, ex: bench, targetRir: 2 }), null);
 const assisted = { load_type: 'assisted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
-assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 47.5);
+assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15, rir: 2 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 47.5);
+assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 50, 'R75-04: no RIR on record → assistance held');
 
 // Set adjustment (doc §5)
 assert.deepEqual(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, stalls: 3 }).delta, 2);
@@ -315,14 +318,17 @@ console.log('GUARDRAIL TESTS PASSED');
 // --- Far-outside-range carry-over re-solves the load (doc §4) ---
 {
   const ex = { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
-  const a = L.suggestSet({ prev: { weight: 70, reps: 30, rir: null }, ex, targetRir: 3, prevTargetRir: 1, unit: 'lb' });
+  const a = L.suggestSet({ prev: { weight: 70, reps: 30, rir: 1 }, ex, targetRir: 3, prevTargetRir: 1, unit: 'lb' });
   assert.deepEqual([a.weight, a.reps], [72.5, 15], '70×30 rehab set → 72.5×15 (re-solved, then the +5% weekly cap), not 75×26');
+  const a0 = L.suggestSet({ prev: { weight: 70, reps: 30, rir: null }, ex, targetRir: 3, prevTargetRir: 1, unit: 'lb' });
+  assert.deepEqual([a0.weight, a0.reps], [70, 15], 'R75-04: the same set with no RIR on record → same weight, reps back in range');
   const b = L.suggestSet({ prev: { weight: 200, reps: 3, rir: 1 }, ex, targetRir: 2, unit: 'lb' });
   assert.equal(b.reps, 8); assert.ok(b.weight < 200);
   const c = L.suggestSet({ prev: { weight: 70, reps: 11, rir: 1 }, ex: { ...ex, rep_min: 6, rep_max: 20 }, targetRir: 0, unit: 'lb' });
   assert.deepEqual([c.weight, c.reps], [70, 12], 'normal week unchanged');
   const d = L.suggestSet({ prev: { weight: 100, reps: 17, rir: 2 }, ex, targetRir: 1, unit: 'lb' });
-  assert.ok(!d.note, 'small overshoot still uses the one-step rule');
+  assert.ok(d.weight === 102.5 && !/Re-set/.test(d.note || ''), 'small overshoot still uses the one-step rule');
+  assert.equal(d.reps, 15, 'R75-05: …and the suggested reps stay inside 8–15 (was 16)');
   console.log('RE-SOLVE TESTS PASSED');
 }
 
@@ -461,7 +467,7 @@ console.log('GUARDRAIL TESTS PASSED');
 // --- Review #2: low joint pain limits volume increases ---
 {
   assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 0, F: 0, stalls: 3 }).delta, 2, 'long stall, everything great → +2');
-  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 1, P: 0, F: 0, stalls: 3 }).delta, 1, 'any joint pain → at most +1');
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 1, P: 0, F: 0, stalls: 3 }).delta, 0, 'any joint pain → no set added (R75-01: was at most +1)');
   console.log('JOINT PAIN VOLUME TESTS PASSED');
 }
 
@@ -563,7 +569,9 @@ console.log('GUARDRAIL TESTS PASSED');
   const dl = { name: 'Deadlift', load_type: 'weighted', equipment: 'Barbell', kind: 'compound', rep_min: 3, rep_max: 8, tags: ['axial'] };
   const s = L.suggestSet({ prev: { weight: 95, reps: 12, rir: 1 }, ex: dl, targetRir: 0, prevTargetRir: 1, unit: 'lb',
     mode: L.progressionMode([{ weight: 105, reps: 7 }, { weight: 95, reps: 12 }], dl, 'lb'), speed: { speed: 'normal' }, mesoStart: 105 });
-  assert.equal(s.weight, 97.5); assert.ok(s.reps >= 12, `reps ${s.reps} must not drop below last week at a heavier weight`);
+  // R75-05 (LOG-01): suggested reps stay inside 3–8 even here (was ≥ 12); the note says what weight would match by hand
+  assert.equal(s.weight, 97.5); assert.equal(s.reps, 8, `reps ${s.reps} stay inside the 3–8 range`);
+  assert.match(s.note || '', /bigger jump than the automatic 5% — about \d+(\.\d+)? lb would fit 3–8/);
   assert.ok(!/Re-set/.test(s.note), 'no contradictory "re-set" note once capped');
   // the window includes the reps you actually work at
   const w = L.weightRange({ prev: { weight: 95, reps: 12, rir: 1 }, ex: dl, targetRir: 0, unit: 'lb' });
@@ -624,7 +632,9 @@ console.log('GUARDRAIL TESTS PASSED');
       const up = s.weight - prev.weight;
       assert.ok(up <= (speed.speed === 'fast' ? 10 : 5) + 1e-9, 'weekly cap ' + tag);
       assert.ok(s.weight <= Math.max(prev.weight, trail[0].weight * 1.2) + 1e-9, 'meso ceiling ' + tag);
-      if (s.weight >= prev.weight) assert.ok(s.reps <= prev.reps + L.GUARD.maxRepJump, 'rep jump ' + tag);
+      // R75-05: the one exception — a set under the range is brought up to rep_min (never past it)
+      if (s.weight >= prev.weight) assert.ok(s.reps <= Math.max(prev.reps + L.GUARD.maxRepJump, ex.rep_min), 'rep jump ' + tag);
+      assert.ok(s.reps >= ex.rep_min && s.reps <= ex.rep_max, 'R75-05 reps inside the range ' + tag);
       const demand = e1(s.weight, s.reps, t.rir) / e1(prev.weight, prev.reps, prev.rir);
       assert.ok(demand <= 1.08, `demand +${((demand - 1) * 100).toFixed(1)}% ` + tag);
       if (up > 0 && s.reps < prev.reps) assert.ok(demand <= 1.06, 'heavier + fewer reps must be near-equivalent ' + tag);
@@ -902,7 +912,9 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.ok(t1.reps <= 6 && t1.weight - 185 <= 5, `hyp→strength week 1 stays in range, ≤ +5 lb: ${JSON.stringify(t1)}`);
   assert.match(t1.note, /new 3–6 rep range/); assert.match(t1.note, /match your last effort/);
   const t2 = L.suggestSet({ prev: { weight: 185, reps: 10, rir: 2 }, ex: bench, unit: 'lb', targetRir: 2 });
-  assert.ok(t2.reps >= 10, 'mid-meso the v1.11.1 rule still holds (reps not cut at a heavier weight)');
+  // R75-05 (LOG-01): mid-meso too, the suggestion stays inside 3–6 (was ≥ 10); the note says what would match by hand
+  assert.ok(t2.reps >= 3 && t2.reps <= 6 && t2.weight - 185 <= 185 * 0.05, `mid-meso stays inside the range: ${JSON.stringify(t2)}`);
+  assert.match(t2.note || '', /go heavier by hand/);
   const hyp = { ...bench, rep_min: 8, rep_max: 12 };
   const t3 = L.suggestSet({ prev: { weight: 225, reps: 4, rir: 2 }, ex: hyp, unit: 'lb', targetRir: 2, firstWeek: true });
   assert.ok(t3.weight < 225 && t3.reps >= 8 && t3.reps <= 12, `strength→hyp re-sets lighter into range: ${JSON.stringify(t3)}`);
@@ -1305,8 +1317,8 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
   assert.equal(s1({ weight: 90, reps: 7 }, 2, 1, null).weight, 90, 'no streak info: hold (never drop on one session)');
   const two = s1({ weight: 90, reps: 7 }, 2, 1, 2);
   assert.ok(two.weight < 90 && /two sessions running/.test(two.note), 'under the range two sessions running → a little lighter: ' + JSON.stringify(two));
-  assert.equal(L.shortStreak([{ weight: 90, reps: 9 }, { weight: 90, reps: 7 }, { weight: 90, reps: 7 }], ht), 2);
-  assert.equal(L.shortStreak([{ weight: 90, reps: 7 }, { weight: 90, reps: 9 }], ht), 0);
+  assert.equal(L.shortStreak([{ weight: 90, reps: 9, rir: 2 }, { weight: 90, reps: 7, rir: 2 }, { weight: 90, reps: 7, rir: 2 }], ht), 2);   // R75-02a: entries carry their RIR
+  assert.equal(L.shortStreak([{ weight: 90, reps: 7, rir: 2 }, { weight: 90, reps: 9, rir: 2 }], ht), 0);
   // far below the range (a mismatched weight, not one off day) still re-solves at once
   assert.ok(L.suggestSet({ prev: { weight: 200, reps: 3, rir: 1 }, ex: { ...ht, equipment: 'Machine', rep_max: 15 }, targetRir: 2, unit: 'lb', shortStreak: 1 }).weight < 200);
   // deload weeks still lower on purpose
@@ -1319,4 +1331,113 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
   assert.ok(L.suggestSet({ prev: { weight: 35, reps: 9, rir: 0 }, ex, targetRir: 3, unit: 'lb', firstWeek: true }).weight < 35, 'new block, 0 → 3 RIR: lighter');
   assert.equal(L.suggestSet({ prev: { weight: 35, reps: 9, rir: 0 }, ex, targetRir: 3, unit: 'lb', firstWeek: false, shortStreak: 0 }).weight, 35, 'mid-block: same weight');
   console.log('NEW-BLOCK RE-SOLVE TESTS PASSED');
+}
+
+// --- v1.23.1 (review R75, 2026-12-19): sets need pain answered 0; drops need comparable evidence; null RIR never
+//     raises; suggested reps stay inside the range ---
+{
+  // R75-01 (LOG-03): a set is added only when joint pain was answered 0
+  for (const priority of ['grow', 'emphasize']) for (const J of [null, 0, 1, 2, 3]) {
+    const a = L.setAdjustment({ R: 0, L: 0, J, P: 0, F: 0, stalls: 3, priority });
+    if (J === 0) assert.ok(a.delta >= 1, `${priority}, J=0 → a set added (${a.delta})`);
+    else assert.ok(a.delta <= 0, `${priority}, J=${J} → no set added (got ${a.delta}, rule ${a.rule})`);
+  }
+  const j1 = L.setAdjustment({ R: 0, L: 0, J: 1, P: 0, F: 0, stalls: 3 });
+  assert.equal(j1.rule, 15); assert.match(j1.why, /some joint discomfort — sets held/);
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 2, P: 0, F: 0, stalls: 3 }).rule, 4, 'J=2 keeps rule 4');
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 3, P: 0, F: 0, stalls: 3 }).rule, 1, 'J=3 keeps rule 1');
+
+  // R75-02a (LOG-06): shortStreak counts only comparable, confirmed exposures
+  const ht = { name: 'Hip Thrust', load_type: 'weighted', equipment: 'Barbell', rep_min: 8, rep_max: 12 };
+  const E = (weight, reps, o = {}) => ({ weight, reps, rir: 2, targetRir: 2, same: true, completed: true, deload: false, ...o });
+  assert.ok(L.shortStreak([{ weight: 60, reps: 7 }, { weight: 90, reps: 7 }], { rep_min: 8 }) < 2, 'the audit repro: 60 then 90 is not two comparable sessions');
+  assert.equal(L.shortStreak([E(60, 7), E(90, 7)], ht, { weight: 90 }), 1, 'a much lighter session resets the streak');
+  assert.equal(L.shortStreak([E(90, 7), E(90, 7)], ht, { weight: 90 }), 2, 'same load twice → 2');
+  assert.equal(L.shortStreak([E(87.5, 7), E(90, 7)], ht, { weight: 90, inc: 2.5 }), 2, 'within one increment → comparable');
+  assert.equal(L.shortStreak([E(90, 7, { rir: null }), E(90, 7)], ht, { weight: 90 }), 1, 'missing RIR is not confirmed evidence');
+  assert.equal(L.shortStreak([E(90, 7, { deload: true }), E(90, 7)], ht, { weight: 90 }), 1, 'a deload week is not comparable');
+  assert.equal(L.shortStreak([E(90, 7, { completed: false }), E(90, 7)], ht, { weight: 90 }), 1, 'an unfinished set is not comparable');
+  assert.equal(L.shortStreak([E(90, 7, { same: false }), E(90, 7)], ht, { weight: 90 }), 1, 'another day’s slot is not comparable');
+  assert.equal(L.shortStreak([E(90, 7, { targetRir: 4 }), E(90, 7, { targetRir: 1 })], ht, { weight: 90 }), 1, 'targets 3 RIR apart are not comparable');
+  assert.equal(L.shortStreak([E(90, 7, { targetRir: 2 }), E(90, 7, { targetRir: 1 })], ht, { weight: 90 }), 2, 'targets 1 apart are comparable');
+  assert.equal(L.shortStreak([E(90, 7), E(90, 7)], ht, { weight: 120 }), 0, 'today’s base far heavier → none of it applies');
+  // …and a 1-of-2 streak never lowers the weight
+  assert.equal(L.suggestSet({ prev: { weight: 90, reps: 7, rir: 2 }, ex: ht, targetRir: 2, prevTargetRir: 2, unit: 'lb',
+    shortStreak: L.shortStreak([E(60, 7), E(90, 7)], ht, { weight: 90 }) }).weight, 90, '60×7 then 90×7 → 90 holds');
+
+  // R75-02b: last week's set by set_index — a skipped slot never borrows another set's numbers
+  const ps = [{ set_index: 1, weight: 70, reps: 11, rir: 2 }, { set_index: 3, weight: 100, reps: 8, rir: 2 }];
+  assert.equal(L.prevSetFor(ps, 2).set_index, 1, 'set 2 skipped → nearest lower logged set (1), never set 3');
+  assert.equal(L.prevSetFor(ps, 3).set_index, 3, 'same set_index');
+  assert.equal(L.prevSetFor(ps, 1).set_index, 1);
+  assert.equal(L.prevSetFor(ps, 5).set_index, 3, 'beyond the last logged → nearest lower (3)');
+  assert.equal(L.prevSetFor([{ set_index: 2, weight: 80, reps: 9, rir: 2 }], 1).set_index, 2, 'nothing lower → the top logged set');
+  assert.equal(L.prevSetFor([{ set_index: 1, weight: 80, reps: 9, rir: 2, completed_at: null }], 1), null, 'an unlogged slot is never used');
+  assert.equal(L.prevSetFor([], 1), null);
+
+  // R75-02c: a shortfall from a higher target RIR alone never lowers the weight within a block
+  const m815 = { name: 'Leg Press', load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
+  const c = L.suggestSet({ prev: { weight: 90, reps: 8, rir: 0 }, ex: m815, targetRir: 5, prevTargetRir: 0, unit: 'lb', firstWeek: false, shortStreak: 0 });
+  assert.equal(c.weight, 90, `90×8 @0 → target 5 within a block holds 90 (got ${c.weight}×${c.reps})`);
+  assert.ok(c.reps >= 8 && c.reps <= 15 && /Same weight/.test(c.note || ''), 'aims inside the range and explains: ' + c.note);
+  // intentional reductions stay: new block +2 RIR, deload, a genuinely mismatched weight
+  assert.ok(L.suggestSet({ prev: { weight: 90, reps: 8, rir: 0 }, ex: m815, targetRir: 3, prevTargetRir: 0, unit: 'lb', firstWeek: true }).weight < 90, 'new block 0 → 3 RIR still lighter');
+  assert.ok(L.suggestSet({ prev: { weight: 200, reps: 3, rir: 1 }, ex: m815, targetRir: 2, unit: 'lb', shortStreak: 1 }).weight < 200, '200×3 on 8–15 still re-solves');
+  assert.ok(L.suggestSet({ prev: { weight: 90, reps: 10, rir: 2 }, ex: m815, targetRir: 4, deload: true, unit: 'lb' }).weight < 90, 'deload lowers');
+
+  // R75-04 (LOG-04): a null (legacy) RIR is never evidence for an automatic raise
+  const rep04 = L.suggestSet({ prev: { weight: 90, reps: 15, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' });
+  assert.equal(rep04.weight, 90, `the audit repro: 90×15 RIR null → no raise (got ${rep04.weight}×${rep04.reps})`);
+  assert.match(rep04.note || '', /reps-left wasn’t recorded/);
+  const nullModes = [null, { mode: 'reps', step: 2.5 }, { mode: 'load', step: 2.5 }];
+  const speeds = [null, { speed: 'normal', why: null }, { speed: 'slow', why: 'x' }, { speed: 'fast', why: 'x' }, { speed: 'hold', why: 'x' }];
+  for (const unit of ['lb', 'kg']) for (const mode of nullModes) for (const speed of speeds) for (const reps of [6, 8, 10, 12, 15, 18, 22]) for (const [pt, t] of [[2, 1], [3, 0], [2, 2], [1, 3]]) {
+    const w0 = unit === 'kg' ? 40 : 90;
+    const a = L.suggestSet({ prev: { weight: w0, reps, rir: null }, ex: m815, targetRir: t, prevTargetRir: pt, unit, mode, speed, shortStreak: 1 });
+    assert.ok(a.weight <= w0, `null RIR never raises (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} ${pt}→${t}: ${a.weight}×${a.reps})`);
+    if (reps >= 8 && reps <= 15) assert.ok(a.weight >= w0, `null RIR in range never lowers on its own (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} ${pt}→${t}: ${a.weight})`);
+    const b = L.suggestSet({ prev: { weight: w0, reps, rir: pt }, ex: m815, targetRir: t, prevTargetRir: pt, unit, mode, speed, shortStreak: 1 });
+    assert.ok(b.weight <= w0 * 1.05 + 1e-9, `confirmed RIR raises ≤ 5% (${b.weight})`);
+  }
+  // …while the same history with its RIR recorded may raise
+  assert.ok(L.suggestSet({ prev: { weight: 90, reps: 15, rir: 2 }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight > 90, 'recorded RIR at the top of the range → raise');
+  assert.ok(L.suggestSet({ prev: { weight: 100, reps: 10, rir: 3 }, ex: m815, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } }).weight > 100, 'load mode with recorded RIR → raise');
+  assert.equal(L.suggestSet({ prev: { weight: 100, reps: 10, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } }).weight, 100, 'load mode with null RIR → no load add');
+  const fastNull = L.suggestSet({ prev: { weight: 90, reps: 10, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb', speed: { speed: 'fast', why: 'easy' } });
+  assert.ok(fastNull.weight === 90 && fastNull.reps <= 11, 'null RIR: no "faster" step and no extra rep: ' + JSON.stringify(fastNull));
+
+  // R75-05 (LOG-01): suggested reps always inside the prescribed range
+  const big = L.suggestSet({ prev: { weight: 300, reps: 20, rir: 2 }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' });
+  assert.ok(big.reps >= 8 && big.reps <= 15, `the audit repro: 300×20 → reps in 8–15 (got ${big.weight}×${big.reps})`);
+  assert.ok(big.weight <= 315, 'still ≤ +5%');
+  assert.match(big.note || '', /bigger jump than the automatic 5%.*about \d+(\.\d+)? lb would fit 8–15/);
+  // property test: every combination stays inside the range, ≤ +5 %, no NaN, never under the bar floor
+  const rangesP = [[6, 10], [8, 15], [15, 30]], modesP = ['load', 'reps', null], speedsP = ['normal', 'slow', 'fast', 'hold'];
+  let nCase = 0;
+  for (const [lo, hi] of rangesP) for (const unit of ['lb', 'kg']) for (const inc of [1.25, 2.5, 5, 10]) for (const equipment of ['Machine', 'Barbell']) {
+    L.setIncrements({ [unit]: { other: inc } });
+    const ex = { name: 'P', load_type: 'weighted', equipment, rep_min: lo, rep_max: hi };
+    for (const w0 of equipment === 'Barbell' ? [95, 225] : [40, 90, 300]) for (const mm of modesP) for (const sp of speedsP)
+      for (let reps = lo - 4; reps <= hi + 8; reps++) for (let d = -2; d <= 3; d++) for (const ft of [false, true]) {
+        if (reps < 1) continue;
+        const pt = Math.max(0, Math.min(4, 2 - Math.min(0, d))), t = Math.max(0, pt + d) > 5 ? 5 : Math.max(0, pt + d);
+        const mode = mm ? { mode: mm, step: L.loadStep(w0, ex, unit) } : null;
+        const r = L.suggestSet({ prev: { weight: w0, reps, rir: pt }, ex, targetRir: t, prevTargetRir: pt, unit, mode, speed: { speed: sp, why: 'x' }, shortStreak: 1, firstWeek: ft });
+        nCase++;
+        const tag = `${unit} inc ${inc} ${equipment} ${lo}–${hi} ${mm} ${sp} ${w0}×${reps}@${pt}→${t}${ft ? ' wk1' : ''}: ${r?.weight}×${r?.reps}`;
+        assert.ok(r && Number.isFinite(r.weight) && Number.isFinite(r.reps), 'no NaN: ' + tag);
+        assert.ok(r.reps >= lo && r.reps <= hi, 'reps inside the range: ' + tag);
+        assert.ok(r.weight <= w0 * 1.05 + 1e-9, '≤ +5%: ' + tag);
+        assert.ok(r.weight >= L.barFloor(ex, unit, w0), 'never under the bar floor: ' + tag);
+      }
+  }
+  L.setIncrements(null);
+  // bodyweight and assisted lifts clamp too; deload keeps its own plan
+  for (const load_type of ['bodyweight', 'assisted']) for (const reps of [3, 10, 25]) {
+    const r = L.suggestSet({ prev: { weight: load_type === 'assisted' ? 50 : 0, reps, rir: 2 }, ex: { ...m815, load_type }, targetRir: 1, prevTargetRir: 2, unit: 'lb', shortStreak: 1 });
+    assert.ok(r.reps >= 8 && r.reps <= 15, `${load_type} ${reps} → reps in range (${r.reps})`);
+  }
+  const dl = L.suggestSet({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, targetRir: 4, deload: true, unit: 'lb' });
+  assert.deepEqual([dl.weight, dl.reps], [L.deloadPlan({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, unit: 'lb' }).weight, L.deloadPlan({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, unit: 'lb' }).reps], 'deload keeps its own plan');
+  console.log(`R75 CORRECTIONS PASSED (sets need pain = 0, comparable drops, set_index matching, null RIR never raises, reps inside the range: ${nCase} property cases)`);
 }

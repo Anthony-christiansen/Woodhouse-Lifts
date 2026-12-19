@@ -1,7 +1,8 @@
 # v1.23.1 (audits 2026-12-19 UX-01, UX-02, UX-03, UX-17, UX-19 / LOG-07): logging records what you did.
 #  - ✓ on a blank reps box never logs the suggestion silently: the first tap fills it and says what a second tap logs
 #  - typed reps are logged with the target RIR ("12 at 2 RIR"); the Next-set bar shows and logs exactly that in one tap
-#  - set 1 "reps left" overrides; an older set logged without RIR stays unrecorded when edited ("not recorded")
+#  - review R75 (owner rule): RIR is the prescribed effort, never corrected — there is no set-1 "reps left" selector;
+#    an older set logged without RIR stays unrecorded when edited
 #  - + set: a new row with its own number in every label, no server id, not pressed
 #  - ✓ says whether the set is logged (aria-pressed); the bottom tabs mark the current page (aria-current)
 import os, asyncio, subprocess, sys, json
@@ -58,15 +59,14 @@ async def main():
         ok('+ set: every label uses the new set number', len(own)==3 and all('4' in l for l in own) and not any('set 3' in l.lower() for l in labels), labels)
         ok('+ set: no server id, not logged', await nr.get_attribute('data-sid')=='' and await nr.locator('.check').get_attribute('aria-pressed')=='false' and await nr.get_attribute('data-rir')=='')
         ok('no page errors', not errs, errs[:2]); await ctx.close()
-        # UX-02: set 1 override and "not recorded" history
+        # R75 (owner rule): no RIR selector anywhere — you correct the reps, never the RIR
         ctx,pg,errs=await page(br)
-        await pg.select_option('[data-we="w1"] [data-rir1]','3'); await pg.wait_for_timeout(800)
-        w=[s for s in await pg.evaluate(SETS) if s.get('set_index')==1 and s.get('workout_exercise_id')=='w1']
-        ok('set 1 "reps left" overrides the target', w and w[-1]['rir']==3, w[-1:])
+        ok('no set-1 "reps left" selector', await pg.locator('[data-rir1], .rir1').count()==0)
         await ctx.close()
+        # UX-02: "not recorded" history
         NA="window.__WE_PATCH = w => w.id === 'w1' ? { ...w, sets: w.sets.map(s => ({ ...s, rir: null })) } : w;"
         ctx,pg,errs=await page(br, NA)
-        ok('an older set logged without RIR shows "not recorded"', await pg.eval_on_selector('[data-we="w1"] [data-rir1]','s => s.value')=='na')
+        ok('an older set logged without RIR is marked unrecorded', await pg.locator('[data-we="w1"] .set[data-idx="1"]').get_attribute('data-rir')=='na')
         r2=pg.locator('[data-we="w1"] .set[data-idx="2"]')
         ok('…and its ✓ doesn’t claim a RIR', 'RIR' not in (await pg.locator('[data-we="w1"] .set[data-idx="1"] .check').get_attribute('aria-label')))
         await r2.locator('[data-f="reps"]').fill('11'); await r2.locator('[data-f="reps"]').dispatch_event('change'); await pg.wait_for_timeout(800)

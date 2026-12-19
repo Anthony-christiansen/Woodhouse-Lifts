@@ -179,15 +179,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const trail = {};   // exercise_id → [{ week, weight, reps }] first working set per earlier meso week (doc §4.0)
   // Only FINISHED sets count, and when a lift appears on more than one day a week, the same day (day_index) as
   // today wins — so the trend compares like with like (review #2).
-  const addTrail = (id, week, sets, dayIndex) => { const f = (sets || []).filter(z => z.reps != null && z.duration_min == null && z.completed_at).sort((a, b) => a.set_index - b.set_index)[0];
+  // v1.23.1 (review R75-02a): each entry also carries what shortStreak needs to judge it comparable — the set's RIR
+  // (null = not recorded), the week's target RIR, whether it was a deload week, and that the set was completed.
+  const addTrail = (id, week, sets, dayIndex, targetRir = null) => { const f = (sets || []).filter(z => z.reps != null && z.duration_min == null && z.completed_at).sort((a, b) => a.set_index - b.set_index)[0];
     if (!f) return; const t = trail[id] = trail[id] || []; const same = dayIndex === day.day_index, i = t.findIndex(x => x.week === week);
-    const e = { week, weight: Number(f.weight), reps: Number(f.reps), same };
+    const e = { week, weight: Number(f.weight), reps: Number(f.reps), same, rir: f.rir ?? null, targetRir, deload: L.rirForWeek(week, meso.weeks).deload, completed: true };
     if (i < 0) t.push(e); else if (same && !t[i].same) t[i] = e; };
   if (day.week > 1) {
     const ids0 = [...new Set(wes.map(w => w.exercise_id))];
-    if (ids0.length) check(await sb.from('workout_exercises').select('exercise_id, sets(set_index, weight, reps, duration_min, completed_at), workout_days!inner(week, day_index, mesocycle_id)')
+    if (ids0.length) check(await sb.from('workout_exercises').select('exercise_id, target_rir, sets(set_index, weight, reps, rir, duration_min, completed_at), workout_days!inner(week, day_index, mesocycle_id)')
       .in('exercise_id', ids0).eq('workout_days.mesocycle_id', meso.id).lt('workout_days.week', day.week).order('id'))
-      .forEach(x => addTrail(x.exercise_id, x.workout_days.week, x.sets, x.workout_days.day_index));
+      .forEach(x => addTrail(x.exercise_id, x.workout_days.week, x.sets, x.workout_days.day_index, x.target_rir ?? null));
     // v1.21.10 (owner request): the same day last week — or, if that day was skipped, the most recent week it was done.
     const pall = check(await sb.from('workout_exercises').select('id, exercise_id, target_rir, workout_day_id, sets(set_index, weight, reps, rir, duration_min, rpe, completed_at), workout_days!inner(id, week, day_index, skipped_at, mesocycle_id)')
       .eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).lt('workout_days.week', day.week));
@@ -304,7 +306,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   }
   const deloadExposure = () => deloadDay;
   const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : unit();
-  const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? (p.sets[i] || p.sets[p.sets.length - 1]) : null; };
+  // v1.23.1 (review R75-02b): last week's set with the same set_index — a skipped slot falls back to the nearest logged
+  // set below it (then the top set), never to a later set by array position
+  const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? L.prevSetFor(p.sets, i + 1) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
   const repsFor = (we, i, weight) => deload ? null : L.repsAtLoad({ prev: baseFor(we, i), ex: we.exercises, weight,
     targetRir: we.target_rir, prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD() });
@@ -316,7 +320,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const p = prev[we.exercise_id]; if (!p?.sets.length) return null;
     const base = baseFor(we, i);
     return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload, deloadExposure: deloadExposure(we),
-      unit: unit(), mode: modeFor(we), shortStreak: L.shortStreak(trail[we.exercise_id] || [], we.exercises),
+      unit: unit(), mode: modeFor(we),
+      shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
       speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };
@@ -401,8 +406,6 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         </div>
         ${rangeLine(we)}
         <div class="row mt8"><button class="ghost sm" data-addset>+ set</button><button class="ghost sm" data-rmset>− set</button>
-          ${!deload && ex.load_type !== 'cardio' ? ((r1, na) => `<label class="rir1 tiny" title="Reps you had left on set 1. “As planned” logs the target (${we.target_rir}) — change it only if set 1 was different.">Set 1 reps left <select data-rir1 aria-label="Reps you had left on set 1">
-            <option value="" ${!na && (r1 == null || r1 === we.target_rir) ? 'selected' : ''}>as planned (${we.target_rir})</option>${na ? '<option value="na" selected>not recorded</option>' : ''}${[0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${r1 != null && r1 !== we.target_rir && r1 === v ? 'selected' : ''}>${v}${v === 5 ? '+' : ''}</option>`).join('')}</select></label>`)(we.sets.find(x => x.set_index === 1)?.rir, (s1 => !!s1?.completed_at && s1.rir == null)(we.sets.find(x => x.set_index === 1))) : ''}
           </div>
         <div class="muted tiny last-wk">${p?.sets.length ? (p.carried ? `last meso wk ${p.wk}: ` : p.back > 1 ? `wk ${p.wk} (last done): ` : 'last wk: ') + p.sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')
             : staleCarry[we.exercise_id] ? `${esc(staleCarry[we.exercise_id].mname)} wk ${staleCarry[we.exercise_id].wk} (${staleCarry[we.exercise_id].sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')}) — not in your last meso, so not used. Pick a fresh weight.`
@@ -673,7 +676,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // (assisted lifts: less assistance is progress).
   function updateDirs(we, row) {
     const p = prev[we.exercise_id], ex = we.exercises;
-    const old = p?.sets.length ? (p.sets[+row.dataset.idx - 1] || p.sets[p.sets.length - 1]) : null;
+    const old = p?.sets.length ? L.prevSetFor(p.sets, +row.dataset.idx) : null;   // R75-02b: by set_index, like baseFor
     const vs = p?.carried ? 'last meso' : 'last week';
     [['weight', ex.load_type === 'assisted'], ['reps', false]].forEach(([f, invert]) => {
       const el = row.querySelector(`[data-dir="${f}"]`), inp = row.querySelector(`[data-f="${f}"]`); if (!el) return;
@@ -702,10 +705,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     });
   }
 
+  // v1.23.1 (owner rule, review R75): RIR is the prescribed effort, never a number you correct — you correct the reps.
+  // A new set logs the target; an already-logged row keeps the RIR it holds ('na' = logged without one, stays null).
   function rirFor(row) {
     const we = wes.find(w => w.id === row.closest('[data-we]')?.dataset.we); if (!we || isCardio(we)) return null;
-    const sel = +row.dataset.idx === 1 ? row.closest('[data-we]')?.querySelector('[data-rir1]') : null;
-    if (sel) return sel.value === 'na' ? null : sel.value === '' ? (we.target_rir ?? null) : Number(sel.value);
     if (row.dataset.rir === 'na') return null;
     return row.dataset.rir !== '' && row.dataset.rir != null ? Number(row.dataset.rir) : (we.target_rir ?? null);
   }
@@ -728,8 +731,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
       return { workout_exercise_id: we.id, set_index: +row.dataset.idx, weight: weight == null ? (we.exercises.load_type === 'weighted' ? null : 0) : toLb(weight),
         // v1.23.1 (audit LOG-07 / UX-19, owner rule): you aim each set at the target reps-left, so logging a set records
-        // that target as its RIR (the button says so). Set 1's "reps left" changes it when the set was different. An
-        // older set logged without RIR stays unrecorded (data-rir "na") — history is never back-filled.
+        // that target as its RIR (the button says so) with the reps you actually did — any number, never truncated to the
+        // range. An older set logged without RIR stays unrecorded (data-rir "na") — history is never back-filled.
         reps, rir: rirFor(row),
         completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };   // v1.21.2: the server row this edit came from
     };
@@ -855,9 +858,6 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   $$('[data-we]').forEach(card => {
     const we = wes.find(w => w.id === card.dataset.we);
     card.querySelectorAll('.set').forEach(r => wireSet(we, r));
-    const r1 = card.querySelector('[data-rir1]');
-    if (r1) r1.onchange = () => { const row1 = card.querySelector('.set[data-idx="1"]'); if (row1?.classList.contains('done')) row1.querySelector('[data-f="reps"]').dispatchEvent(new Event('change'));
-      toast(r1.value === '' ? 'Set 1 will use the target RIR' : `Logged: ${r1.value} reps left on set 1 — next week's targets use it`); };
     card.querySelector('[data-addset]').onclick = () => {
       const setsEl = card.querySelector('.sets'); const last = setsEl.querySelector('.set:last-child');
       const row = last.cloneNode(true); const idx = +last.dataset.idx + 1;

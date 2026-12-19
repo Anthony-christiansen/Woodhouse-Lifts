@@ -24,14 +24,8 @@ async def main():
         pg=await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1200)
         await pg.evaluate("window.closeSheet ? closeSheet() : document.getElementById('sheet').hidden=true")
-        # RIR dropdown: text and arrow don't overlap (text box ends before the arrow starts)
-        sel=pg.locator('[data-rir1]').first
-        geo=await sel.evaluate("""e => { const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-          const pr = parseFloat(cs.paddingRight); const pos = cs.backgroundPosition.split(',').map(x => x.trim());
-          const m = pos[0].match(/calc\\(100% - (\\d+(?:\\.\\d+)?)px\\)/); const arrowLeftFromRight = m ? parseFloat(m[1]) + 5 : 0;
-          return { pr, arrowLeftFromRight, w: r.width }; }""")
-        ok('RIR dropdown text stops before the arrow', geo['pr'] >= geo['arrowLeftFromRight'] + 3, geo)
-        if SHOTS: await sel.evaluate("e=>e.scrollIntoView({block:'center'})"); await pg.wait_for_timeout(200); await pg.locator('.rir1').first.screenshot(path=os.path.join(SHOTS,'rir-dropdown.png'))
+        # v1.23.1 (review R75, owner rule): the set-1 RIR dropdown is gone — RIR is the prescribed effort, not an input
+        ok('no set-1 RIR dropdown', await pg.locator('[data-rir1], .rir1').count()==0)
         # Add exercise
         ok('Add an exercise button shown', await pg.locator('#addEx').count()==1)
         await pg.click('#addEx'); await pg.wait_for_timeout(500)

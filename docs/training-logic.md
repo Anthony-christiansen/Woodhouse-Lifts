@@ -713,9 +713,9 @@ Logged sets of the old exercise on today's workout are removed (you're told firs
 
 **Remove … from today** (in the ⇄ sheet) appears only when the exercise has no logged sets. It removes it from this workout only; later weeks keep it.
 
-### 5.3b Actual RIR (optional)
+### 5.3b RIR is the prescription (v1.23.1, owner's rule)
 
-Under each exercise: **"set 1 RIR"**. Leave it on *target* and the app assumes you finished set 1 at the prescribed RIR. Pick a number (0–5+) when you know you were closer to — or further from — failure; next week's targets and strength estimates then use what you actually did. Sets without a recorded RIR are stored as "assumed on target" (empty), never as if measured.
+RIR is the effort the plan prescribes, not a number you correct. You train each set to the target reps-in-reserve and correct the **reps** you did; the set is saved as those reps at the prescribed RIR (90 × 10 suggested at 2 RIR, 14 done → saved 90 × 14 at 2 RIR). There is no RIR picker (the set-1 "reps left" picker was removed in v1.23.1, see §4.7). Sets logged before v1.23.1 without an RIR stay empty, never back-filled, and never count as evidence for an automatic weight change.
 
 **Minimum RIR for compounds (builder option):** "Keep main (compound) lifts at least 1 rep from failure" — compounds stop at 1 RIR in the hardest week; isolations still reach 0.
 
@@ -898,14 +898,24 @@ Sources 25–31 back the in-app **Learn** pages (goal guides for strength, athle
 
 **2. Pain comes first (LOG-02).** Joint pain 2+ on an exercise holds it even when that exercise's workload answer is missing (before, a missing workload made the app ignore the pain).
 
-**3. Missing is not "good" (LOG-03).** Sets are added only on an **answered** "no joint pain" (plus the existing good-recovery, manageable-workload and repeated-stall rules). A "faster" week also needs pain answered as none. Missing pain → sets held: "joint pain wasn't recorded — sets held until it is".
+**3. Missing is not "good" (LOG-03; review R75-01).** Sets are added only when joint pain was **answered 0** (plus the existing good-recovery, manageable-workload and repeated-stall rules). A "faster" week also needs pain answered as none. Missing pain → sets held: "joint pain wasn't recorded — sets held until it is" (rule 14). Any pain at all (1) → sets held: "some joint discomfort — sets held" (rule 15). Pain 2 holds (rule 4) and 3 removes a set (rule 1), as before.
 
 **4. One short session doesn't drop the weight (LOG-06, a lifter's report: hip thrust 90 → 85 after one session).**
 - Top set below the rep range once (within 3 reps of the minimum) → **same weight**, aim for the bottom of the range: "only comes down if it happens again".
-- Below the range **two sessions running** → a little lighter.
-- A small rise in planned reps-in-reserve mid-block → same weight.
+- Below the range **two sessions running** → a little lighter. The two sessions must be **comparable** (review R75-02a): the same lift in the same day's slot, within one weight increment of today's starting weight, completed, not a deload week, target RIR within 1 of each other, and with an RIR on record. A session that isn't comparable stops the count — 60 × 7 then 90 × 7 is one short session at 90, not two.
+- Last week's numbers for today's set come from the set with the **same set number** (review R75-02b). If that set was skipped, the nearest logged set before it is used (then the first set), never a later set.
+- A rise in planned reps-in-reserve mid-block → same weight, however big (review R75-02c). "Far below the range" is judged on the reps you **performed**, not on the reps the RIR change predicts: 90 × 8 at 0 RIR followed by a 5-RIR week stays at 90, aiming for the bottom of the range.
 - Still lowered at once: deload weeks (on purpose), a weight far below the range (3 reps on an 8–15 lift — a mismatched weight), and week 1 of a new block that asks for 2+ more RIR than the last block ended at (0 → 3).
 
-**5. The RIR you aim for is the RIR logged (LOG-07 / UX-19, owner's rule).** The suggested reps are a *prediction* at the target effort, not a limit: you train each set to the target reps-in-reserve and log the reps you got. Logging records that target as the set's RIR ("Log 90 lb × 12 at 0 RIR"); 12 reps at 0 RIR then drives next week, not the predicted 10. Set 1's "reps left" changes it when a set was different. Sets logged before v1.23.1 without RIR stay **not recorded** — never back-filled.
+**5. RIR is the prescribed effort, never a number you correct (LOG-07 / UX-19, owner's rule 2026-12-19).** You correct the **reps performed at the prescribed RIR**, and the set is saved as those reps with the prescribed RIR:
+- 90 × 10 recommended at 0 RIR, 12 performed → saved **90 × 12 at 0 RIR**
+- 90 × 10 at 2 RIR, 14 performed → **90 × 14 at 2 RIR**
+- 90 × 10 at 1 RIR, 8 performed → **90 × 8 at 1 RIR**
+
+The actual reps plus the prescribed RIR are the baseline for the next recommendation. There are no RIR selectors, prompts or extra steps: logging stays one tap ("Log 90 lb × 12 at 0 RIR"). The set-1 "reps left" picker was removed. Sets logged before v1.23.1 without RIR stay **not recorded** — never back-filled.
+
+**5a. A missing RIR is an estimate, not evidence (LOG-04, review R75-04).** Since every set from v1.23.1 on carries its RIR, an empty one means a legacy set. The target RIR still serves as the *estimate* for what's shown (reps at another weight, the weight window). It never drives an automatic change: no load added (in either progression mode), no "faster" step, no extra rep, and no drop on its own. Reps may still progress at the same weight inside the range; otherwise the weight holds — "last time's reps-left wasn't recorded — same weight; it progresses from your next logged session".
+
+**5b. Suggested reps stay inside the prescribed range (LOG-01, review R75-05).** On every path except the deload week (which keeps its own plan), the suggested reps are clamped to the exercise's rep range. When the weekly cap stops the weight short of where last time's effort would land in range, you get the top of the range at the capped weight plus a note: 300 × 20 → **307.5 × 15**, "matching last time's effort needs a bigger jump than the automatic 5% — about 340 lb would fit 8–15; go heavier by hand if you want". If an automatic raise would leave the reps under the range, the weight stays where it was. This replaces the v1.11.1 rule "reps never below last week at a heavier weight" where the two conflict. Only the suggestion is clamped: the reps you log are saved as typed (25 on an 8–15 lift is saved as 25).
 
 **6. Sprints and HIIT (SPR-01, APP-02, HYB-01).** A session's drop-off uses **one** metric for every rep (watts, or calories per second, never both; split or watts on an erg); zero or invalid numbers are left out. A rep counts only with its required numbers (distance + time; speed + seconds; seconds + watts …). Sprints logged anywhere count for the Hybrid next-day check and "impact paused" rule; the plan's gates are advice and never block logging what you did. The 10 % stop is a coaching setting.
