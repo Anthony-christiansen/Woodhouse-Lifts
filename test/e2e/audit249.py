@@ -38,13 +38,13 @@ async def main():
         ok('double tap sends one request', len(await pg.evaluate(RPCS))==1, await pg.evaluate(RPCS))
         ok('no page errors (logger)', not errs, errs[:2]); await ctx.close()
         # offline: pending save shows on the workout and keeps its client_key
-        pend=[{'id':'op1','kind':'rpc','fn':'save_activity_session','args':{'p':{'client_key':'11111111-2222-4333-8444-555555555555','session':{'workout_day_id':'d21','slot':'accel','modality':'open_sprint','category':'athletic'},'segments':[{'idx':0,'phase':'work','done':True,'distance_m':18.3,'time_s':3.2}]}}}]
+        pend=[{'id':'op1','kind':'rpc','fn':'save_activity_session','args':{'p':{'client_key':'00000000-0000-0000-0000-000000000000','session':{'workout_day_id':'d21','slot':'accel','modality':'open_sprint','category':'athletic'},'segments':[{'idx':0,'phase':'work','done':True,'distance_m':18.3,'time_s':3.2}]}}}]
         ctx,pg,errs=await page(br, LEG+f"window.__MESO_PATCH = {json.dumps(HYB)}; window.__COND_LOGS = []; window.__RPC_ERR = {{ save_activity_session: {{ message: 'Failed to fetch' }} }}; localStorage.setItem('wl_pending_ops_v1:u1', {json.dumps(json.dumps(pend))});", '#/workout/d21'); await pg.wait_for_timeout(600)
         a=pg.locator('#hybridCardio [data-kind="accel"]')
         ok('a save waiting offline shows on the workout', await a.locator('[data-pending]').count()==1 and await a.locator('[data-rep="0"] [data-f="time_s"]').input_value()=='3.2')
         await a.locator('[data-rep="0"] [data-f="time_s"]').fill('3.1'); await a.locator('[data-spsave]').click(); await pg.wait_for_timeout(900)
         q=await pg.evaluate("JSON.parse(localStorage.getItem('wl_pending_ops_v1:u1') || '[]').filter(o => o.fn === 'save_activity_session').map(o => o.args.p.client_key)")
-        ok('editing it reuses the same client_key (no duplicate session)', len(q)>=1 and set(q)=={'11111111-2222-4333-8444-555555555555'}, q)
+        ok('editing it reuses the same client_key (no duplicate session)', len(q)>=1 and set(q)=={'00000000-0000-0000-0000-000000000000'}, q)
         ok('no page errors (pending)', not errs, errs[:2]); await ctx.close()
         # HYB-01: a Cardio-page sprint counts for the next-day check, answered on that session
         acts=[{'id':'as9','workout_day_id':None,'modality':'treadmill_sprint','category':'athletic','status':'done','performed_on':'2026-12-18','completed_at':'2026-12-18T18:00:00Z','next_day':None,'copied_from':None,'activity_segments':[]}]
