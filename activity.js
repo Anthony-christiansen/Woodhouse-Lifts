@@ -38,7 +38,7 @@ const F = {
   run: ['duration_s', 'speed_mps', 'incline_pct', 'distance_m'], bike: ['duration_s', 'rpm', 'watts', 'level', 'calories', 'distance_m'],
   erg: ['duration_s', 'distance_m', 'split_s', 'stroke_rate', 'watts', 'calories'], basic: ['duration_s', 'distance_m'],
   stair: ['duration_s', 'level', 'calories'], rounds: ['duration_s', 'reps'], jump: ['reps', 'contacts', 'height_cm', 'landing_quality'],
-  sprint: ['reps', 'distance_m', 'time_s', 'effort_pct'], agility: ['reps', 'time_s', 'side'],
+  timed: ['reps', 'distance_m', 'time_s', 'side'],
 };
 const A = (key, name, group, fields, measures, extra = {}) => ({ key, name, group, fields, measures, category: 'cardio', modes: ['steady', 'intervals', 'tempo', 'easy', 'custom'], impact: 'low', ...extra });
 export const CATALOG = [
@@ -46,7 +46,6 @@ export const CATALOG = [
   A('treadmill', 'Treadmill', 'Treadmill', F.run, ['speed_mps', 'incline_pct', 'duration_s'], { featured: true, equipment: 'Treadmill', impact: 'moderate' }),
   A('treadmill_incline_walk', 'Treadmill incline walk', 'Treadmill', F.run, ['incline_pct', 'speed_mps', 'duration_s'], { equipment: 'Treadmill' }),
   A('treadmill_walk_jog', 'Treadmill walk-jog intervals', 'Treadmill', F.run, ['speed_mps', 'duration_s'], { modes: ['intervals'], equipment: 'Treadmill', impact: 'moderate', gate: 'walk_jog' }),
-  A('treadmill_sprint', 'Treadmill sprint intervals', 'Treadmill', F.run, ['speed_mps', 'incline_pct'], { modes: ['intervals'], equipment: 'Treadmill', impact: 'high', gate: 'accel' }),
   // cycling (assault bike featured)
   A('assault_bike', 'Assault / air bike', 'Cycling', F.bike, ['watts', 'rpm', 'duration_s'], { featured: true, equipment: 'Assault bike' }),
   A('upright_bike', 'Upright bike', 'Cycling', F.bike, ['watts', 'rpm', 'level'], { equipment: 'Upright bike' }),
@@ -57,7 +56,6 @@ export const CATALOG = [
   A('outdoor_walk', 'Outdoor walk', 'Outdoor', F.basic, ['distance_m', 'duration_s'], { indoor: false }),
   A('hike', 'Hike', 'Outdoor', ['duration_s', 'distance_m', 'level'], ['distance_m', 'duration_s'], { indoor: false }),
   A('outdoor_run', 'Outdoor run', 'Outdoor', F.basic, ['distance_m', 'duration_s'], { indoor: false, impact: 'moderate' }),
-  A('track_intervals', 'Track intervals', 'Outdoor', ['reps', 'distance_m', 'time_s', 'duration_s'], ['time_s', 'distance_m'], { modes: ['intervals'], indoor: false, impact: 'high', gate: 'accel' }),
   A('rucking', 'Rucking', 'Outdoor', ['duration_s', 'distance_m', 'level'], ['distance_m', 'duration_s'], { indoor: false, note: 'level = pack weight' }),
   A('stairs', 'Stairs', 'Outdoor', ['duration_s', 'reps'], ['reps', 'duration_s'], { impact: 'moderate' }),
   // ergometers & machines
@@ -82,11 +80,34 @@ export const CATALOG = [
     ['box_jump', 'Box jumps (step down)', F.jump, ['height_cm', 'landing_quality']], ['drop_landing', 'Drop landings', F.jump, ['height_cm', 'landing_quality']],
     ['lateral_bound', 'Lateral bounds', ['reps', 'distance_m', 'side', 'landing_quality'], ['distance_m', 'landing_quality']],
   ].map(([k, n, f, m]) => ({ key: k, name: n, group: 'Jumps & landings', fields: f, measures: m, category: 'athletic', modes: ['drill'], impact: 'high', gate: 'plyo' })),
-  ...[['acceleration', 'Accelerations', F.sprint, ['time_s', 'effort_pct']], ['flying_sprint', 'Flying sprints', F.sprint, ['time_s']],
-    ['deceleration', 'Deceleration', ['reps', 'distance_m', 'effort_pct', 'landing_quality'], ['distance_m', 'landing_quality']],
-    ['shuttle', 'Shuttle runs', ['reps', 'distance_m', 'time_s'], ['time_s']], ['cod_drill', 'Change of direction', F.agility, ['time_s']],
-    ['footwork', 'Soccer footwork / reactivity', ['duration_s', 'reps'], ['reps', 'duration_s']],
-  ].map(([k, n, f, m]) => ({ key: k, name: n, group: 'Sprints & agility', fields: f, measures: m, category: 'athletic', modes: ['drill'], impact: 'high', gate: 'accel' })),
+  // Sprints & HIIT (v1.23.0, owner request): every option is judged by OUTPUT, never by RPE or "% effort" — a day that feels
+  // harder but isn't faster is not progress. `output` says how one rep's performance is read (higher = better):
+  //   belt  treadmill speed held for the rep          pace  distance ÷ time (open, hill, flying, track, sled)
+  //   time  a fixed course: lower time is better      power watts (bikes, erg)        split 500 m split (erg; lower is better)
+  //   count reps in the work interval (rope, burpees)
+  ...[
+    ['treadmill_sprint', 'Treadmill sprints', ['reps', 'speed_mps', 'duration_s', 'incline_pct'], ['speed_mps', 'duration_s', 'incline_pct'], 'belt', { equipment: 'Treadmill', note: 'speed and seconds held per rep' }],
+    ['acceleration', 'Accelerations (10–20 yd starts)', ['reps', 'distance_m', 'time_s'], ['time_s'], 'pace'],
+    ['open_sprint', 'Open sprints (turf / field / track)', ['reps', 'distance_m', 'time_s'], ['time_s'], 'pace'],
+    ['flying_sprint', 'Flying sprints', ['reps', 'distance_m', 'time_s'], ['time_s'], 'pace', { note: 'time the fast zone only, after a build-up' }],
+    ['hill_sprint', 'Hill sprints', ['reps', 'distance_m', 'time_s'], ['time_s'], 'pace', { indoor: false }],
+    ['track_intervals', 'Track repeats (200–400 m)', ['reps', 'distance_m', 'time_s'], ['time_s'], 'pace', { modes: ['intervals'], indoor: false }],
+    ['shuttle', 'Shuttle runs (5-10-5, 300 yd …)', ['reps', 'distance_m', 'time_s'], ['time_s'], 'time'],
+    ['cod_drill', 'Change of direction', ['reps', 'time_s', 'side'], ['time_s'], 'time'],
+    ['stair_sprint', 'Stair / stadium sprints', ['reps', 'reps_steps', 'time_s'], ['time_s'], 'time', { note: 'same flight each time' }],
+    ['sled_sprint', 'Sled sprints', ['reps', 'level', 'distance_m', 'time_s'], ['time_s', 'level'], 'pace', { note: 'level = sled load' }],
+    ['deceleration', 'Deceleration (stop on a line)', ['reps', 'distance_m', 'landing_quality'], ['distance_m', 'landing_quality'], 'none', { lowerBetterDist: true }],
+  ].map(([k, n, f, m, out, x = {}]) => ({ key: k, name: n, group: 'Sprints & HIIT', fields: f.filter(z => z !== 'reps_steps'), measures: m, output: out, objective: true,
+      category: 'athletic', modes: x.modes || ['drill'], impact: 'high', gate: 'accel', ...x })),
+  ...[
+    ['assault_bike_sprint', 'Assault bike sprints', ['reps', 'duration_s', 'watts', 'rpm', 'calories'], ['watts', 'calories', 'rpm'], 'power', { equipment: 'Assault bike' }],
+    ['bike_sprint', 'Bike sprints (spin / upright)', ['reps', 'duration_s', 'watts', 'rpm', 'level'], ['watts', 'rpm'], 'power'],
+    ['rower_sprint', 'Rower sprints', ['reps', 'duration_s', 'distance_m', 'split_s', 'watts'], ['split_s', 'watts', 'distance_m'], 'split', { equipment: 'Rower' }],
+    ['ski_erg_sprint', 'SkiErg sprints', ['reps', 'duration_s', 'distance_m', 'split_s', 'watts'], ['split_s', 'watts', 'distance_m'], 'split', { equipment: 'SkiErg' }],
+    ['jump_rope_hiit', 'Jump rope intervals', ['reps', 'duration_s'], ['reps'], 'count', { impact: 'moderate', note: 'reps = skips per interval' }],
+    ['burpee_hiit', 'Burpee intervals', ['reps', 'duration_s'], ['reps'], 'count', { impact: 'moderate', note: 'reps per interval' }],
+  ].map(([k, n, f, m, out, x = {}]) => ({ key: k, name: n, group: 'Sprints & HIIT', fields: f, measures: m, output: out, objective: true,
+      category: 'cardio', modes: ['intervals'], impact: 'low', ...x })),
 ];
 export const BY_KEY = Object.fromEntries(CATALOG.map(a => [a.key, a]));
 export const GROUPS = [...new Set(CATALOG.map(a => a.group))];
@@ -129,9 +150,11 @@ export function summarize(segments = []) {
   return {
     duration_s: sum(done, 'duration_s') || null, work_s: sum(work, 'duration_s') || null,
     distance_m: round(done.reduce((a, s) => a + dist(s), 0), 1) || null,
-    rounds: work.length, reps: sum(done, 'reps') || null, contacts: sum(done, 'contacts') || null,
+    rounds: work.length, reps: sum(done, 'reps') || null, calories_sum: sum(done, 'calories') || null, contacts: sum(done, 'contacts') || null,
     avg_speed_mps: tw(work, 'speed_mps'), avg_incline: tw(work, 'incline_pct'), avg_rpm: tw(work, 'rpm'), avg_watts: tw(work, 'watts'),
-    best_time_s: best(work, 'time_s', true), best_height_cm: best(work, 'height_cm'), best_distance_m: best(work.filter(s => s.reps != null || s.time_s != null || s.height_cm != null || s.landing_quality != null), 'distance_m'),
+    best_time_s: best(work, 'time_s', true), avg_time_s: (v => v.length ? round(v.reduce((a, x) => a + x, 0) / v.length, 2) : null)(work.map(s => s.time_s).filter(x => x != null).map(Number)),
+    best_rep_speed_mps: (v => v.length ? round(Math.max(...v), 2) : null)(work.filter(s => s.distance_m && s.time_s).map(s => s.distance_m / s.time_s)),
+    best_watts: best(work, 'watts'), best_split_s: best(work, 'split_s', true), best_height_cm: best(work, 'height_cm'), best_distance_m: best(work.filter(s => s.reps != null || s.time_s != null || s.height_cm != null || s.landing_quality != null), 'distance_m'),
     landing_avg: (v => v.length ? round(v.reduce((a, x) => a + x, 0) / v.length, 2) : null)(work.map(s => s.landing_quality).filter(x => x != null)),
   };
 }
@@ -143,7 +166,8 @@ export const internalLoad = (session) => session?.session_rpe != null && session
 export function compareKey(session, segments = []) {
   const s = summarize(segments), work = segments.filter(x => x.phase === 'work');
   const workLen = work.length ? Math.round((work[0].planned?.duration_s ?? work[0].duration_s ?? 0) / 15) * 15 : 0;
-  return [session.modality, session.mode, (session.equipment || '').toLowerCase(), session.mode === 'intervals' || session.mode === 'drill' ? `${s.rounds}x${workLen}` : ''].join('|');
+  const repDist = work.length ? Math.round(+(work[0].planned?.distance_m ?? work[0].distance_m ?? 0)) : 0;   // 20 yd sprints never compared with 40 yd
+  return [session.modality, session.mode, (session.equipment || '').toLowerCase(), session.mode === 'intervals' || session.mode === 'drill' ? `${s.rounds}x${workLen}x${repDist}` : ''].join('|');
 }
 /** Compare a session with the latest earlier comparable one. Returns null when nothing comparable exists.
  *  Each measure says better / same / worse by its own direction (time lower is better; everything else higher).
@@ -151,8 +175,8 @@ export function compareKey(session, segments = []) {
 export function compare(cur, prev) {
   if (!cur || !prev || compareKey(cur.session, cur.segments) !== compareKey(prev.session, prev.segments)) return null;
   const a = summarize(cur.segments), b = summarize(prev.segments), act = BY_KEY[cur.session.modality];
-  const map = { speed_mps: 'avg_speed_mps', incline_pct: 'avg_incline', rpm: 'avg_rpm', watts: 'avg_watts', distance_m: 'distance_m', duration_s: 'work_s', time_s: 'best_time_s', height_cm: 'best_height_cm', contacts: 'contacts', reps: 'reps', landing_quality: 'landing_avg' };
-  const lowerBetter = new Set(['time_s', 'split_s']);
+  const map = { split_s: 'best_split_s', calories: 'calories_sum', speed_mps: 'avg_speed_mps', incline_pct: 'avg_incline', rpm: 'avg_rpm', watts: 'avg_watts', distance_m: 'distance_m', duration_s: 'work_s', time_s: 'best_time_s', height_cm: 'best_height_cm', contacts: 'contacts', reps: 'reps', landing_quality: 'landing_avg' };
+  const lowerBetter = new Set(['time_s', 'split_s', ...(act?.lowerBetterDist ? ['distance_m'] : [])]);
   const rows = (act?.measures || ['duration_s']).map(m => { const k = map[m] || m, x = a[k], y = b[k];
     if (x == null || y == null) return null;
     const d = round(x - y, 2), dir = d === 0 ? 'same' : (lowerBetter.has(m) ? d < 0 : d > 0) ? 'better' : 'worse';
@@ -160,6 +184,33 @@ export function compare(cur, prev) {
   const rpeUp = cur.session.session_rpe != null && prev.session.session_rpe != null && cur.session.session_rpe > prev.session.session_rpe;
   const improved = rows.some(r => r.dir === 'better') && !rows.some(r => r.dir === 'worse');
   return { rows, improved, effortUp: rpeUp, note: !improved && rpeUp ? 'Harder for the same or less output — not progress; recover before pushing.' : null };
+}
+
+// ---------- when to stop a sprint set: output, not feel ----------
+/** One rep's output, higher = better, by how the activity is measured. null when the rep lacks the numbers. */
+export function repOutput(seg, act) {
+  const n = x => x == null || x === '' ? null : +x;
+  switch (act?.output) {
+    case 'belt': return n(seg.speed_mps);
+    case 'pace': return n(seg.distance_m) && n(seg.time_s) ? n(seg.distance_m) / n(seg.time_s) : null;
+    case 'time': return n(seg.time_s) ? 1 / n(seg.time_s) : null;
+    case 'power': return n(seg.watts) ?? (n(seg.calories) && n(seg.duration_s) ? n(seg.calories) / n(seg.duration_s) : null);
+    case 'split': return n(seg.split_s) ? 1 / n(seg.split_s) : n(seg.watts);
+    case 'count': return n(seg.reps) && n(seg.duration_s) ? n(seg.reps) / n(seg.duration_s) : n(seg.reps);
+    default: return null;
+  }
+}
+/** Drop-off from today's best rep, per done work rep. Stop the set once a rep is `limit` (default 10 %) below the best:
+ *  the rest would train fatigue, not speed or power. Effort ratings play no part. */
+export function dropOff(segments, act, limit = 0.10) {
+  let best = null; const reps = [];
+  for (const s of segments.filter(x => x.phase === 'work' && x.done)) {
+    const o = repOutput(s, act); if (o == null) continue;
+    best = best == null ? o : Math.max(best, o);
+    reps.push({ idx: s.idx, output: o, drop: round(1 - o / best, 3) });
+  }
+  const last = reps.at(-1);
+  return { reps, best, stop: !!last && last.drop >= limit, note: last && last.drop >= limit ? `That rep was ${Math.round(last.drop * 100)}% off your best today — stop here; more reps would train fatigue, not speed.` : null };
 }
 
 // ---------- swapping treadmill ↔ assault bike ----------

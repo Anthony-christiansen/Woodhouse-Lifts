@@ -1,13 +1,14 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=92';
-import { ic } from '../icons.js?v=92';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=92';
-import { toast, openSheet, closeSheet } from '../ui.js?v=92';
-import { conditioningCard } from '../screens/hybrid.js?v=92';
-import { isHybrid } from '../hybrid.js?v=92';
-import { profile, setBuilder } from '../state.js?v=92';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=92';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=92';
+import * as L from '../logic.js?v=93';
+import { ic } from '../icons.js?v=93';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=93';
+import { toast, openSheet, closeSheet } from '../ui.js?v=93';
+import { conditioningCard } from '../screens/hybrid.js?v=93';
+import { sprintLogger } from '../screens/sprint.js?v=93';
+import { isHybrid } from '../hybrid.js?v=93';
+import { profile, setBuilder } from '../state.js?v=93';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=93';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=93';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -1256,6 +1257,7 @@ export async function renderCardio() {
   const maxLoad = Math.max(1, ...byWeek.map(w => w.load));
   let rpe = 5;
   app.innerHTML = `
+    <details class="card" id="sprintCard"><summary><b>${ic('zap')} Sprints & HIIT</b> <span class="muted small">treadmill, turf, hill, bike, rower… measured by speed, time or watts</span></summary><div id="sprintMount" class="mt6"></div></details>
     <div class="card"><h3>Log cardio</h3>
       <form id="f">
         <div class="row"><div class="grow"><label>Activity</label><select name="activity">${ACTIVITIES.map(a => `<option>${a}</option>`).join('')}</select></div>
@@ -1281,6 +1283,7 @@ export async function renderCardio() {
       ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}</td>
         <td>${fmt(c.minutes)}</td><td>${c.rpe}</td><td>${fmt(L.cardioLoad(c))}</td><td><button class="ghost sm danger" data-del="${c.id}" aria-label="Delete this cardio session">${ic('x')}</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No cardio logged yet.</p>'}`;
   $$('[data-rpe]').forEach(b => b.onclick = () => { rpe = +b.dataset.rpe; $$('[data-rpe]').forEach(x => x.classList.toggle('on', x === b)); $('#rpeLbl').textContent = `${rpe} · ${RPE_WORDS[rpe]}`; });
+  $('#sprintCard')?.addEventListener('toggle', function once() { sprintLogger($('#sprintMount'), { slot: 'sprint', units: unit() === 'kg' ? 'metric' : 'imperial' }).catch(e => { console.error(e); $('#sprintMount').innerHTML = '<div class="muted small">Couldn’t load the sprint log.</div>'; }); this.removeEventListener('toggle', once); });
   $('#f').onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target);
     check(await sb.from('cardio_sessions').insert({ activity: fd.get('activity'), performed_on: fd.get('date') || today(), minutes: Number(fd.get('minutes')), rpe,

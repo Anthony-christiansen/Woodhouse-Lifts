@@ -1,8 +1,8 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import * as L from './logic.js?v=92';
-import { toast } from './ui.js?v=92';
+import * as L from './logic.js?v=93';
+import { toast } from './ui.js?v=93';
 
 // Public by design: access is enforced by row-level security in the database.
 export const sb = createClient('https://dnknmtzcmmdepwheagmq.supabase.co', 'sb_publishable_UANLQGHztac0fMLcBeUg4g_sFeKc88g',
@@ -219,6 +219,8 @@ export const oStore = (k, a) => { if (!k) return true; return lsSet(k, JSON.stri
 export const opFailed = new Set();
 export function opQuery(op) {
   if (op.kind === 'upsert') return sb.from(op.table).upsert(op.values, { onConflict: op.onConflict });
+  // v1.23.0: a database function that is safe to replay (save_activity_session upserts by client_key)
+  if (op.kind === 'rpc') return sb.rpc(op.fn, op.args);
   let q = sb.from(op.table).update(op.values);
   for (const [c, v] of Object.entries(op.eq || {})) q = q.eq(c, v);
   // v1.20.10 (audit 1.20.8, F01): ask for the updated row back. An UPDATE that matches nothing (the workout was deleted,

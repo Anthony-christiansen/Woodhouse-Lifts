@@ -17,12 +17,12 @@ assert.equal(A.fmtDuration(90), '1:30'); assert.equal(A.fmtDuration(3723), '1:02
 assert.equal(A.pace(A.speedFrom(6, 'imperial'), 'imperial'), '10:00 /mi', '6 mph = 10:00 per mile');
 
 // catalog: every group has something; treadmill and assault bike are featured; athletic work is its own category
-for (const g of ['Treadmill', 'Cycling', 'Outdoor', 'Machines', 'Low impact', 'Conditioning', 'Jumps & landings', 'Sprints & agility'])
+for (const g of ['Treadmill', 'Cycling', 'Outdoor', 'Machines', 'Low impact', 'Conditioning', 'Jumps & landings', 'Sprints & HIIT'])
   assert.ok(A.CATALOG.some(a => a.group === g), `group ${g}`);
 assert.deepEqual(A.CATALOG.filter(a => a.featured).map(a => a.key), ['treadmill', 'assault_bike']);
 assert.deepEqual(A.search('bike').slice(0, 1).map(a => a.key), ['assault_bike'], 'featured first in a search');
 assert.ok(A.search('row').some(a => a.key === 'rower'));
-assert.ok(A.CATALOG.filter(a => a.category === 'athletic').every(a => a.impact === 'high' && a.gate && a.modes.includes('drill')), 'athletic = high impact, gated, drills');
+assert.ok(A.CATALOG.filter(a => a.category === 'athletic').every(a => a.impact === 'high' && a.gate), 'athletic = high impact, gated');
 assert.ok(A.BY_KEY.treadmill.fields.includes('incline_pct') && !A.BY_KEY.treadmill.fields.includes('rpm'), 'no irrelevant fields: treadmill has incline, not RPM');
 assert.ok(A.BY_KEY.assault_bike.fields.includes('rpm') && A.BY_KEY.assault_bike.fields.includes('watts') && !A.BY_KEY.assault_bike.fields.includes('incline_pct'));
 assert.ok(A.BY_KEY.rower.fields.includes('split_s'));
@@ -67,4 +67,29 @@ assert.equal(A.compare(sprint(3.1), sprint(3.2)).rows.find(r => r.measure === 't
 const sw = A.translateTarget({ duration_s: 1500, speed_mps: 2.68, incline_pct: 2, session_rpe: 4, rounds: 1 }, 'assault_bike');
 assert.deepEqual(Object.keys(sw).sort(), ['duration_s', 'from_speed', 'rounds', 'session_rpe']);
 assert.ok(!('rpm' in sw) && !('speed_mps' in sw) && !('incline_pct' in sw));
+// Sprints & HIIT (owner request): many options, each measured by output — never RPE or "% effort"
+const hiit = A.CATALOG.filter(a => a.group === 'Sprints & HIIT');
+assert.ok(hiit.length >= 15, 'plenty of sprint / HIIT options');
+for (const k of ['treadmill_sprint', 'open_sprint', 'hill_sprint', 'flying_sprint', 'shuttle', 'sled_sprint', 'assault_bike_sprint', 'bike_sprint', 'rower_sprint', 'ski_erg_sprint', 'jump_rope_hiit'])
+  assert.ok(A.BY_KEY[k] && A.BY_KEY[k].objective, `${k} is an objective option`);
+assert.ok(hiit.every(a => !a.fields.includes('effort_pct') && !a.measures.includes('effort_pct') && !a.fields.includes('session_rpe')), 'no effort ratings in any sprint / HIIT form');
+assert.ok(hiit.every(a => a.measures.length && (a.output || a.key === 'deceleration')), 'every option says how a rep is judged');
+assert.deepEqual(A.BY_KEY.treadmill_sprint.fields.slice(0, 3), ['reps', 'speed_mps', 'duration_s'], 'treadmill: speed + seconds held');
+assert.deepEqual(A.BY_KEY.open_sprint.fields, ['reps', 'distance_m', 'time_s'], 'open sprint: distance + time');
+assert.ok(A.BY_KEY.assault_bike_sprint.fields.includes('watts') && A.BY_KEY.rower_sprint.fields.includes('split_s'));
+assert.ok(A.BY_KEY.treadmill_sprint.category === 'athletic' && A.BY_KEY.assault_bike_sprint.category === 'cardio' && A.BY_KEY.assault_bike_sprint.impact === 'low', 'running sprints gated; machine HIIT low impact');
+// rep output and the stop rule (10 % off today's best)
+const yd20 = A.distFrom(20, 'imperial', true);
+const run = [3.0, 3.02, 3.1, 3.35].map((t, i) => ({ idx: i, phase: 'work', done: true, distance_m: yd20, time_s: t }));
+const d = A.dropOff(run, A.BY_KEY.open_sprint);
+assert.equal(d.reps.length, 4); assert.ok(!A.dropOff(run.slice(0, 3), A.BY_KEY.open_sprint).stop, '3 % slower: keep going');
+assert.ok(d.stop && /stop here/.test(d.note), '3.35 s vs best 3.00 s (10.4 % slower): stop');
+assert.ok(A.dropOff([{ phase: 'work', done: true, speed_mps: 6 }, { phase: 'work', done: true, speed_mps: 5.3 }], A.BY_KEY.treadmill_sprint).stop, 'treadmill: speed held fell > 10 %');
+assert.ok(!A.dropOff([{ phase: 'work', done: true, watts: 800 }, { phase: 'work', done: true, watts: 760 }], A.BY_KEY.assault_bike_sprint).stop, 'bike: 5 % fewer watts, keep going');
+assert.ok(A.dropOff([{ phase: 'work', done: true, split_s: 90 }, { phase: 'work', done: true, split_s: 101 }], A.BY_KEY.rower_sprint).stop, 'rower: split 11 % slower, stop');
+assert.equal(A.summarize(run).best_rep_speed_mps, Math.round(yd20 / 3.0 * 100) / 100, 'best rep speed from distance ÷ time');
+// 20 yd sprints are never compared with 40 yd sprints
+const S = (dist, t) => ({ session: { modality: 'open_sprint', mode: 'drill' }, segments: [0, 1, 2].map(i => ({ idx: i, phase: 'work', done: true, distance_m: dist, time_s: t })) });
+assert.equal(A.compare(S(yd20, 3.0), S(A.distFrom(40, 'imperial', true), 5.4)), null, 'different sprint distance: not compared');
+assert.ok(A.compare(S(yd20, 2.95), S(yd20, 3.05)).improved, 'same distance, faster: progress');
 console.log('ACTIVITY RULES PASSED (units, catalog, custom, intervals + overrides, totals, internal load, like-for-like comparison, treadmill↔bike swap)');

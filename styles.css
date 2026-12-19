@@ -579,3 +579,8 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .hyb-fields button { min-height: 44px; }
 .meso-dates { color: var(--text); opacity: .85; }
 .block-line { display: block; }
+/* v1.23.0 sprint & HIIT logger */
+.sprint-log .sp-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.sprint-log .sp-row input { width: 5.4em; }
+.sprint-log .sp-row select { width: auto; }
+.sprint-log [data-out] { flex-basis: 100%; }
