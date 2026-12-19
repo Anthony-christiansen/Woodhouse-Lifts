@@ -22,7 +22,7 @@ async def page(br, init='', url='#/cardio'):
     pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(B+url); await pg.wait_for_timeout(1600); return ctx, pg, errs
 async def kind(pg, k): await pg.select_option('#spKind', k); await pg.wait_for_timeout(300)
-async def ph(pg): return await pg.evaluate("[...document.querySelectorAll('.sp-row[data-rep=\"0\"] [data-f]')].map(i => i.placeholder || i.dataset.f)")
+async def ph(pg): return await pg.evaluate("[...document.querySelectorAll('.sp-row[data-rep=\"0\"] .sp-f')].filter(l => l.querySelector('input')).map(l => l.querySelector('span').textContent)")
 async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox'])

@@ -12,6 +12,30 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.23.1 — 2026-12-19 · Audit 2026-12-19 P0 (training logic + UI/UX)
+
+Two audits (Drive: "QA audit & adaptive progression specification", "UI/UX audit"); P0 items. No database change.
+
+**Training logic (`logic.js`)**
+- **LOG-01** (owner's choice): `loadStep` ≈ 2.5 % of the load, no flat 5 lb `STEP_MAX`; `safeMax` = one step (two on "faster"), never > +5 % (`AUTO_MAX_PCT`); a next increment > 5 % → no automatic raise (`loadJumpTooBig`): reps inside the range, hold at the top with "step up by hand … about N reps there". `recommendedRange` top = the 5 % limit.
+- **LOG-02**: `liftSpeed` reads exercise joint pain before the missing-workload exit (pain 3 + workload null → hold).
+- **LOG-03**: `setAdjustment` adds sets only with joint pain answered 0 (new rule 14 "not recorded — held"); "faster" needs pain answered 0.
+- **LOG-06** (lifter report, hip thrust 90 → 85): top set under the range once → same weight, aim for the minimum; lighter only after two sessions running (`shortStreak`), far below the range, a deload, or week 1 of a new block with +2 RIR.
+- **LOG-07** (owner's rule): a logged set records the target RIR unless set 1's "reps left" says otherwise; older sets without RIR stay null. LOG-04 resolved by this rule (target RIR is the logged prescription, labelled).
+
+**Sprints / Hybrid (`activity.js`, `screens/sprint.js`, `screens/hybrid.js`)**
+- **SPR-01**: drop-off uses one metric per session (`sessionMetric`); invalid / zero values excluded, no NaN.
+- **APP-02 / UX-10**: `repComplete` / `repMissing` — required numbers per type, "needs time", partial reps block saving; persistent labels; one save request at a time; a queued offline save is shown and edited with the same `client_key`; local training date.
+- **HYB-01**: athletic `activity_sessions` (Cardio page / extra sessions) feed the next-day question and "impact paused"; the answer is saved on that session; the plan's gates are advice — every type is loggable; profile units.
+
+**Workout screen (`screens/workout.js`, `app.js`)**
+- **UX-01 / UX-19**: ✓ on a blank reps box fills the suggestion and asks for a second tap; the Next-set bar shows "… × 10 reps at 2 RIR" and logs in one tap.
+- **UX-02**: set 1 reps-left shows "as planned", the value, or "not recorded" (older sets); editing never back-fills.
+- **UX-03**: + set clears identity (`data-sid`), RIR, save flags, direction marks and renumbers every label.
+- **UX-17**: `aria-current` on the tab bar; ✓ `aria-pressed` + "Log set 3: 90 lb × 12 reps at 2 RIR" / "logged — tap to undo"; cardio inputs and RPE buttons labelled.
+
+Tests: logic (updated for the new step rule + audit block), activity rules (SPR-01, completeness), e2e `audit249.py` (14), `logset250.py` (17); `rel18`, `workout200`, `forkcarry243`, `sprint248` updated.
+
 ## 1.23.0 — 2026-12-19 · Sprints & HIIT logger (owner request)
 
 - `activity.js`: new **Sprints & HIIT** group — 17 options, each `objective` (no RPE / % effort fields) with an `output` rule: treadmill sprints (speed + seconds held), accelerations / open (turf, field, track) / flying / hill sprints and track repeats (distance + time → speed), shuttles / change of direction / stairs (time, lower better), sled (load + distance + time), deceleration (stop distance + landing), assault bike / spin sprints (watts, RPM, calories), rower / SkiErg sprints (500 m split, watts), jump rope / burpee intervals (reps per interval). `repOutput`, `dropOff` (stop at ≥ 10 % below today's best rep), per-rep speed in `summarize`, and comparisons only at the same rep distance / length.

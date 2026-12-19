@@ -584,3 +584,5 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .sprint-log .sp-row input { width: 5.4em; }
 .sprint-log .sp-row select { width: auto; }
 .sprint-log [data-out] { flex-basis: 100%; }
+.sprint-log .sp-f { display: inline-flex; flex-direction: column; gap: 2px; }
+.sprint-log .sp-f span { line-height: 1; }

@@ -92,4 +92,20 @@ assert.equal(A.summarize(run).best_rep_speed_mps, Math.round(yd20 / 3.0 * 100) /
 const S = (dist, t) => ({ session: { modality: 'open_sprint', mode: 'drill' }, segments: [0, 1, 2].map(i => ({ idx: i, phase: 'work', done: true, distance_m: dist, time_s: t })) });
 assert.equal(A.compare(S(yd20, 3.0), S(A.distFrom(40, 'imperial', true), 5.4)), null, 'different sprint distance: not compared');
 assert.ok(A.compare(S(yd20, 2.95), S(yd20, 3.05)).improved, 'same distance, faster: progress');
+// audit 2026-12-19 SPR-01: one metric per session — never watts vs calories/sec vs inverted split; zero/invalid = left out
+const ab = A.BY_KEY.assault_bike_sprint, rw = A.BY_KEY.rower_sprint;
+const mix = A.dropOff([{ idx: 0, phase: 'work', done: true, watts: 500, duration_s: 20 }, { idx: 1, phase: 'work', done: true, calories: 10, duration_s: 20 }], ab);
+assert.equal(mix.metric, 'watts'); assert.equal(mix.reps.length, 1, 'the calories-only rep is not compared with watts'); assert.ok(!mix.stop);
+const zero = A.dropOff([{ idx: 0, phase: 'work', done: true, watts: 0, duration_s: 20 }, { idx: 1, phase: 'work', done: true, watts: 600, duration_s: 20 }], ab);
+assert.equal(zero.reps.length, 1); assert.ok(zero.reps.every(r => Number.isFinite(r.output) && Number.isFinite(r.drop)), 'no NaN');
+const rmix = A.dropOff([{ idx: 0, phase: 'work', done: true, split_s: 95, duration_s: 30 }, { idx: 1, phase: 'work', done: true, watts: 300, duration_s: 30 }], rw);
+assert.equal(rmix.metric, 'split'); assert.equal(rmix.reps.length, 1, 'rower: split and watts never mixed');
+assert.equal(A.dropOff([{ idx: 0, phase: 'work', done: true, time_s: 0, distance_m: 18 }], A.BY_KEY.open_sprint).metric, null, 'zero time: unavailable, not a false stop');
+// APP-02 / UX-10: a rep counts as done only with its required numbers
+const os = A.BY_KEY.open_sprint, ts = A.BY_KEY.treadmill_sprint;
+assert.ok(!A.repComplete({ distance_m: 18.3 }, os) && A.repComplete({ distance_m: 18.3, time_s: 3.1 }, os));
+assert.ok(!A.repComplete({ speed_mps: 5 }, ts) && A.repComplete({ speed_mps: 5, duration_s: 15 }, ts));
+assert.ok(!A.repComplete({ incline_pct: 2 }, ts), 'incline alone is not a rep');
+assert.equal(A.repMissing({ distance_m: 18.3 }, os), 'time_s'); assert.equal(A.repMissing({}, os), '', 'untouched row: nothing to flag');
+assert.ok(A.repComplete({ watts: 700, duration_s: 10 }, ab) && !A.repComplete({ rpm: 90 }, ab));
 console.log('ACTIVITY RULES PASSED (units, catalog, custom, intervals + overrides, totals, internal load, like-for-like comparison, treadmill↔bike swap)');

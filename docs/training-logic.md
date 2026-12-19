@@ -388,7 +388,7 @@ Light weeks are unchanged in every style. Why: closer to failure can help growth
 | 2× a week | **Practical default** | Not required at equal weekly sets (§2.4). |
 | RIR ramp and final light week | **RP-style choice** | See effort styles above. A deload every meso isn't proven growth-optimal (2024 deload RCT). |
 | +1/+2 sets after 2/3 stalled sessions; +2 weekly cap | **Heuristic** | Chosen to damp noise; not tested. |
-| +5% weekly / +20% per meso load ceilings; 2-rep cap | **Protective rule** | §4.5. |
+| +5% weekly / +20% per meso load ceilings; 2-rep cap | **Protective rule** | §4.5; v1.23.1: no flat 5 lb limit, ≤ 5% automatic (§4.7). |
 | ±1% "on track / stalled" band on estimated strength | **Heuristic, noisy** | Estimated 1RM from reps + RIR is a training-performance proxy, not muscle growth; high-rep, bodyweight and assisted sets compare less reliably (audit T6). |
 
 ### 2.7 The three later audit items (v1.17.0)
@@ -475,7 +475,7 @@ Each week the target RIR drops by one, so each week asks for one rep's worth mor
 | **By reps** | **+1 rep**, same weight | Bent-over row 70×9 → 70×10 → 70×11 → 70×12 · Preacher curl 35×7 → 35×8 → 35×9 → 35×10 |
 
 **How the app picks the style:** it looks at how *this lift* moved in the most recent week-to-week change of the meso.
-- The weight went up → by weight. The step size follows §4.6 (about 2.5% of the load, at most 5 lb, never more than your usual jump) — v1.9; before that it copied your last jump (sled +10 lb).
+- The weight went up → by weight. The step size follows §4.6 (about 2.5% of the load, never more than your usual jump; v1.23.1 dropped the flat 5 lb limit — see §4.7) — v1.9; before that it copied your last jump (sled +10 lb).
 - Same weight and the reps went up → by reps.
 - No history yet (week 1 with nothing to carry) → machines, cables and sleds start by weight; barbells, dumbbells and bodyweight start by reps. Week 1 of a new meso uses the previous meso's pattern.
 
@@ -876,3 +876,36 @@ Sources 25–31 back the in-app **Learn** pages (goal guides for strength, athle
 36. Suchomel TJ et al. Training for Muscular Strength: Methods for Monitoring and Adjusting Training Intensity. *Sports Med* 2021. https://doi.org/10.1007/s40279-021-01488-9
 37. American College of Sports Medicine. Position stand: Progression models in resistance training for healthy adults. *Med Sci Sports Exerc* 2009. https://doi.org/10.1249/MSS.0b013e3181915670
 38. Gabbett TJ. The training-injury prevention paradox: should athletes be training smarter and harder? *Br J Sports Med* 2016. https://doi.org/10.1136/bjsports-2015-095788
+
+
+## §4.7 v1.23.1 — adaptive steps, pain first, missing ≠ good, logged RIR (audits 2026-12-19)
+
+**What is evidence and what is a setting.** Research supports progressing by load *or* reps (Plotkin 2022), training near but not necessarily to failure (Robinson 2024; Refalo 2024), individualised progression (ACSM 2009/2026: roughly 2–10 % when target reps are exceeded — conditional, not a weekly mandate) and autoregulation (Helms 2020). The numbers below are **product settings** chosen from the owner's own logs, not proven injury thresholds.
+
+**1. Weight steps scale with the load (LOG-01, owner's choice).**
+- One step ≈ **2.5 % of the weight**, rounded down to your gym's increment (at least one increment), never bigger than your usual jump on that lift.
+- Automatic raises: **one step a week, two on a "faster" week, never more than +5 %**. There is no flat 5 lb limit any more.
+- If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and tells you what the heavier weight would take ("step up by hand when 15 feels easy — about 11 reps there"). Reps are never pushed past the range.
+- Basis: the owner's history — reps held 94–97 % of the time on jumps ≤ 4 %, 27–39 % above it.
+
+| Last week | Next (normal week) | Why |
+|---|---|---|
+| Leg press 300 × 10 | 307.5 | 2.5 % = 7.5 lb |
+| Bench 185 × 8 | 187.5 | 2.5 % = 4.6 → 2.5 lb (gym step) |
+| Leg press 400 × 10 | 410 | 2.5 % = 10 lb (was capped at 405) |
+| DB curl 40 × 15 (top of 8–15) | 40 × 15, hold | 45 is +12.5 %: by hand |
+| Lateral raise 15 × 12 | 15 × 13 | 20 is +33 %: reps instead |
+
+**2. Pain comes first (LOG-02).** Joint pain 2+ on an exercise holds it even when that exercise's workload answer is missing (before, a missing workload made the app ignore the pain).
+
+**3. Missing is not "good" (LOG-03).** Sets are added only on an **answered** "no joint pain" (plus the existing good-recovery, manageable-workload and repeated-stall rules). A "faster" week also needs pain answered as none. Missing pain → sets held: "joint pain wasn't recorded — sets held until it is".
+
+**4. One short session doesn't drop the weight (LOG-06, a lifter's report: hip thrust 90 → 85 after one session).**
+- Top set below the rep range once (within 3 reps of the minimum) → **same weight**, aim for the bottom of the range: "only comes down if it happens again".
+- Below the range **two sessions running** → a little lighter.
+- A small rise in planned reps-in-reserve mid-block → same weight.
+- Still lowered at once: deload weeks (on purpose), a weight far below the range (3 reps on an 8–15 lift — a mismatched weight), and week 1 of a new block that asks for 2+ more RIR than the last block ended at (0 → 3).
+
+**5. The RIR you aim for is the RIR logged (LOG-07 / UX-19, owner's rule).** The suggested reps are a *prediction* at the target effort, not a limit: you train each set to the target reps-in-reserve and log the reps you got. Logging records that target as the set's RIR ("Log 90 lb × 12 at 0 RIR"); 12 reps at 0 RIR then drives next week, not the predicted 10. Set 1's "reps left" changes it when a set was different. Sets logged before v1.23.1 without RIR stay **not recorded** — never back-filled.
+
+**6. Sprints and HIIT (SPR-01, APP-02, HYB-01).** A session's drop-off uses **one** metric for every rep (watts, or calories per second, never both; split or watts on an erg); zero or invalid numbers are left out. A rep counts only with its required numbers (distance + time; speed + seconds; seconds + watts …). Sprints logged anywhere count for the Hybrid next-day check and "impact paused" rule; the plan's gates are advice and never block logging what you did. The 10 % stop is a coaching setting.
