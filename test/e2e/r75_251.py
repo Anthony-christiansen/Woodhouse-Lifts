@@ -45,6 +45,17 @@ async def main():
         ws=await pg.evaluate("[...document.querySelectorAll('[data-we=\"w1\"] .set:not(.done) [data-f=\"weight\"]')].map(e => e.value)")
         ok('…and the weight rises at most 5%', ws and all(w!='' and float(w) <= 70*1.05 for w in ws), ws)
         ok('no page errors (above range)', not errs, errs[:2]); await ctx.close()
+        # Owner review: pain, "Too much" and poor recovery outrank the minimum — last week 70 × 6 on an 8–15 lift
+        LOW="window.__WE_PATCH = w => w.id === 'w1' ? { ...w, sets: [{ id: 's1', set_index: 1, weight: 70, reps: 6, rir: 2, completed_at: '2026-11-10T18:00:00Z' }] } : w;"
+        for what,fb,want in [('normal, recovered', "{ muscle_group: 'Chest', soreness: 1, workload: 1, joint_pain: 0, workout_days: { week: 1, day_index: 1 } }", '8'),
+                             ('"Too much"', "{ muscle_group: 'Chest', soreness: 1, workload: 3, joint_pain: 0, workout_days: { week: 1, day_index: 1 } }", '6'),
+                             ('joint pain', "{ muscle_group: 'Chest', soreness: 1, workload: 1, joint_pain: 2, workout_days: { week: 1, day_index: 1 } }", '6'),
+                             ('poor recovery', "{ muscle_group: 'Chest', soreness: 3, workload: 1, joint_pain: 0, workout_days: { week: 1, day_index: 1 } }", '6')]:
+            ctx,pg,errs=await page(br, LOW+f"window.__FB = [{fb}];")
+            r2=pg.locator('[data-we="w1"] .set[data-idx="2"]')
+            sug=await r2.locator('[data-f="reps"]').get_attribute('data-sug'); w2=await r2.locator('[data-f="weight"]').input_value()
+            ok(f'{what}: 70×6 last week → set 2 suggests {want} reps at 70', sug==want and w2=='70', (sug,w2))
+            ok(f'no page errors ({what})', not errs, errs[:2]); await ctx.close()
         # R75-05: you log 25 reps on 8–15 → saved as 25 (never truncated), and it re-renders as 25
         ctx,pg,errs=await page(br)
         row=pg.locator('[data-we="w1"] .set[data-idx="3"]')

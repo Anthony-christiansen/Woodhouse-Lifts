@@ -632,9 +632,11 @@ console.log('GUARDRAIL TESTS PASSED');
       const up = s.weight - prev.weight;
       assert.ok(up <= (speed.speed === 'fast' ? 10 : 5) + 1e-9, 'weekly cap ' + tag);
       assert.ok(s.weight <= Math.max(prev.weight, trail[0].weight * 1.2) + 1e-9, 'meso ceiling ' + tag);
-      // R75-05: the one exception — a set under the range is brought up to rep_min (never past it)
-      if (s.weight >= prev.weight) assert.ok(s.reps <= Math.max(prev.reps + L.GUARD.maxRepJump, ex.rep_min), 'rep jump ' + tag);
-      assert.ok(s.reps >= ex.rep_min && s.reps <= ex.rep_max, 'R75-05 reps inside the range ' + tag);
+      // R75-05: the one exception — a normal session under the range is brought up to rep_min (never past it).
+      // A hold (pain, "Too much") never raises reps to reach the minimum (owner review).
+      const held = speed.speed === 'hold';
+      if (s.weight >= prev.weight) assert.ok(s.reps <= (held ? prev.reps : Math.max(prev.reps + L.GUARD.maxRepJump, ex.rep_min)), 'rep jump ' + tag);
+      assert.ok(s.reps <= ex.rep_max && (held ? s.reps >= Math.min(ex.rep_min, prev.reps) : s.reps >= ex.rep_min), 'R75-05 reps inside the range ' + tag);
       const demand = e1(s.weight, s.reps, t.rir) / e1(prev.weight, prev.reps, prev.rir);
       assert.ok(demand <= 1.08, `demand +${((demand - 1) * 100).toFixed(1)}% ` + tag);
       if (up > 0 && s.reps < prev.reps) assert.ok(demand <= 1.06, 'heavier + fewer reps must be near-equivalent ' + tag);
@@ -1426,12 +1428,47 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
         nCase++;
         const tag = `${unit} inc ${inc} ${equipment} ${lo}–${hi} ${mm} ${sp} ${w0}×${reps}@${pt}→${t}${ft ? ' wk1' : ''}: ${r?.weight}×${r?.reps}`;
         assert.ok(r && Number.isFinite(r.weight) && Number.isFinite(r.reps), 'no NaN: ' + tag);
-        assert.ok(r.reps >= lo && r.reps <= hi, 'reps inside the range: ' + tag);
+        // a hold never raises reps to reach the minimum: it keeps what you did (capped at the top of the range)
+        if (sp === 'hold') assert.ok(r.reps <= hi && r.reps === Math.min(hi, reps) && r.weight <= w0, 'hold keeps the reps you did: ' + tag);
+        else assert.ok(r.reps >= lo && r.reps <= hi, 'reps inside the range: ' + tag);
         assert.ok(r.weight <= w0 * 1.05 + 1e-9, '≤ +5%: ' + tag);
         assert.ok(r.weight >= L.barFloor(ex, unit, w0), 'never under the bar floor: ' + tag);
       }
   }
   L.setIncrements(null);
+  // Owner review (R75-05 follow-up): pain, "Too much" and poor recovery outrank the minimum rep range.
+  const lr = { name: 'Lateral raise', load_type: 'weighted', equipment: 'Machine', rep_min: 10, rep_max: 20 };
+  const under = { weight: 200, reps: 7, rir: 2 };
+  const nrm = L.suggestSet({ prev: under, ex: lr, targetRir: 2, prevTargetRir: 2, unit: 'lb', shortStreak: 1, speed: L.liftSpeed({ workload: 1, joint_pain: 0 }, { workload: 1, joint_pain: 0, soreness: 1 }) });
+  assert.deepEqual([nrm.weight, nrm.reps], [200, 10], 'normal, well-recovered: 200×7 → 200×10 (may exceed +2 to reach the minimum)');
+  const hfb = [
+    ['exercise "Too much"', { workload: 3, joint_pain: 0 }, { workload: 1, joint_pain: 0, soreness: 1 }],
+    ['exercise joint pain 2', { workload: 1, joint_pain: 2 }, { workload: 1, joint_pain: 0, soreness: 1 }],
+    ['exercise joint pain 3, workload missing', { workload: null, joint_pain: 3 }, null],
+    ['muscle "Too much" (poor recovery)', { workload: 1, joint_pain: 0 }, { workload: 3, joint_pain: 0, soreness: 3 }],
+  ];
+  for (const [what, exFb, mFb] of hfb) for (const [w, r, rir] of [[200, 7, 2], [200, 6, 2], [90, 5, 0]]) for (const unit of ['lb', 'kg']) {
+    const sp = L.liftSpeed(exFb, mFb);
+    assert.equal(sp.speed, 'hold', what);
+    const h = L.suggestSet({ prev: { weight: w, reps: r, rir }, ex: lr, targetRir: 1, prevTargetRir: 2, unit, shortStreak: 1, speed: sp });
+    assert.deepEqual([h.weight, h.reps], [w, r], `${what}: ${w}×${r} holds — reps are not raised to 10 (got ${h.weight}×${h.reps})`);
+    assert.match(h.note || '', /Holding/); assert.match(h.note, /reps stay under the 10–20 range/);
+  }
+  // poor recovery (recovery answer 3, not a weight hold): reps under the range aren't raised to reach the minimum
+  for (const [w, r] of [[200, 7], [200, 9], [90, 6]]) {
+    const pr = L.suggestSet({ prev: { weight: w, reps: r, rir: 2 }, ex: lr, targetRir: 2, prevTargetRir: 2, unit: 'lb', shortStreak: 1, poorRecovery: true, speed: { speed: 'normal', why: null } });
+    // at the same weight the reps stay; far below the range (90×6) the weight re-solves LIGHTER instead, as before
+    if (pr.weight === w) { assert.equal(pr.reps, r, `poor recovery: ${w}×${r} → reps stay ${r} (got ${pr.reps})`); assert.match(pr.note, /still beat up/); }
+    else assert.ok(pr.weight < w, `poor recovery never adds weight (${pr.weight}×${pr.reps})`);
+  }
+  const prIn = L.suggestSet({ prev: { weight: 200, reps: 12, rir: 2 }, ex: lr, targetRir: 1, prevTargetRir: 2, unit: 'lb', poorRecovery: true });
+  assert.deepEqual([prIn.weight, prIn.reps], [200, 13], 'poor recovery inside the range: weight rules unchanged (only the reach-the-minimum raise is blocked)');
+  const jh = L.suggestSet({ prev: { weight: 200, reps: 6, rir: 2 }, ex: lr, targetRir: 2, unit: 'lb', jointHold: true });
+  assert.deepEqual([jh.weight, jh.reps], [200, 6], 'jointHold: 200×6 → 200×6, not 200×10');
+  // the effort target is untouched by a hold; deload keeps its own plan
+  const dlh = L.suggestSet({ prev: { weight: 200, reps: 6, rir: 2 }, ex: lr, targetRir: 4, deload: true, unit: 'lb', speed: { speed: 'hold', why: 'x' } });
+  const dlp = L.deloadPlan({ prev: { weight: 200, reps: 6, rir: 2 }, ex: lr, unit: 'lb' });
+  assert.deepEqual([dlh.weight, dlh.reps], [dlp.weight, dlp.reps], 'deload under a hold is still the deload plan');
   // bodyweight and assisted lifts clamp too; deload keeps its own plan
   for (const load_type of ['bodyweight', 'assisted']) for (const reps of [3, 10, 25]) {
     const r = L.suggestSet({ prev: { weight: load_type === 'assisted' ? 50 : 0, reps, rir: 2 }, ex: { ...m815, load_type }, targetRir: 1, prevTargetRir: 2, unit: 'lb', shortStreak: 1 });

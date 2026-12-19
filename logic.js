@@ -975,6 +975,8 @@ export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, 
 /**
  * v1.23.1 (review R75-05, LOG-01): the suggested reps are always inside the prescribed range, on every path (deload
  * keeps its own plan). Only the SUGGESTION is clamped — logged reps are stored as typed, whatever the number.
+ * Exception: a hold (joint pain, "Too much" → speed 'hold' / jointHold) or poor recovery (poorRecovery: the muscle's
+ * recovery answer was 3) never raises reps that were under the range just to reach the minimum.
  * When the weekly cap stops the weight short of where last time's effort would land in range (300 × 20 → 307.5), the
  * reps go to the top of the range and the note says what weight would match by hand.
  */
@@ -994,6 +996,22 @@ export function suggestSet(args) {
       r.note = keep.length ? keep.join(' · ') : null;
     }
   } else if (r.reps < min) {
+    // v1.23.1 (owner review of R75-05): pain, a "Too much" workload or poor recovery outrank the rep range. A hold
+    // (speed 'hold' or jointHold) keeps the weight and the reps you did — it never adds reps just to reach the minimum.
+    if (args.speed?.speed === 'hold' || args.jointHold) {
+      r.reps = Math.max(1, Math.min(r.reps, Number(prev?.reps ?? r.reps)));
+      r.note = `${r.note ? r.note + ' · ' : ''}reps stay under the ${min}–${max} range until this feels manageable`;
+      return r;
+    }
+  }
+  // Poor recovery (the muscle was still beat up, recovery 3) isn't a weight hold, but it outranks the minimum too: reps
+  // under the range are not raised just to reach it (only the reps; the weight rules are unchanged).
+  if (args.poorRecovery && prev?.reps != null && Number(prev.reps) < min && r.reps > Number(prev.reps) && (w0 == null || r.weight === w0)) {
+    r.reps = Number(prev.reps);
+    r.note = `Same reps — you were still beat up last time; reps stay under the ${min}–${max} range until you've recovered`;
+    return r;
+  }
+  if (r.reps < min) {
     // An automatic raise that leaves the reps under the range is too big a step: keep last time's weight instead.
     if (weighted && w0 > 0 && r.weight > w0) { r.weight = w0; r.note = `Same weight — the next step up would put you under ${min}–${max} reps`; }
     r.reps = min;
