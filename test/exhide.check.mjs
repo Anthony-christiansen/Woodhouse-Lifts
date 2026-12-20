@@ -9,7 +9,7 @@ const A = 'aaaaaaaa-0000-0000-0000-00000000000a', B = 'bbbbbbbb-0000-0000-0000-0
 const db = await freshDb();
 const R = []; const ok = (n, c) => R.push([c ? 'PASS' : 'FAIL', n]);
 const tryq = async (uid, sql) => { try { await as(db, uid, sql); return null; } catch (e) { return e.message; } };
-await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@example.test'), ('${B}', 'b@example.test');`);
+await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@example.com'), ('${B}', 'b@example.com');`);
 // A's own exercise, used in a workout
 await as(db, A, `insert into public.exercises (id, name, muscle_group, equipment, kind, load_type, rep_min, rep_max) values ('cccccccc-0000-0000-0000-00000000000c', 'Test Curl', 'Biceps', 'Dumbbell', 'isolation', 'weighted', 8, 15)`);
 await as(db, A, `insert into public.mesocycles (id, name, weeks, days_per_week) values ('dddddddd-0000-0000-0000-00000000000d', 'Test Program', 4, 3)`);
