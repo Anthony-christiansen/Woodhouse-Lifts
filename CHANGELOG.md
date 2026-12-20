@@ -12,6 +12,25 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.28.0 — 2026-12-20 · Cardio logs the machine's own numbers (CAR-03, owner decision 2026-12-20)
+
+**For people using the app**
+- A workout's cardio exercise logs what the machine shows on each bout: treadmill = minutes, mph (km/h in metric) and incline %; assault bike = minutes and average RPM, with watts, calories and resistance level optional; stationary / spin / recumbent bike = RPM and level; rower = metres and watts; elliptical = level and RPM; stair climber = level; walk / run outdoors = distance. Generic cardio (Zone 2 Cardio, your own) asks which machine.
+- Hybrid easy aerobic: pick the machine, then minutes and its numbers (same fields).
+- RPE is optional, not removed: under each bout ("optional"), and under easy aerobic. Minutes alone log a bout. Earlier RPE stays and shows.
+- A bike's speed is never asked for or compared (not a meaningful measure on a stationary bike).
+- "Last time" shows the latest earlier session on the same machine.
+
+**Underneath**
+- New pure module `cardio-measures.js` (fields per machine, unit conversion, ranges matching the database checks, the saved session).
+- The numbers are saved with the existing `save_activity_session` function into `activity_sessions` / `activity_segments` (migration 20261217000000, already in production): one steady-cardio session per workout cardio exercise (slot `we:<workout exercise id>`) or per Hybrid aerobic slot (`aerobic`), replay-safe by client key, through the offline queue. A number typed is read at once, so a redraw after the set's save can't lose it.
+- Minutes and RPE stay where they were (`sets.duration_min` / `sets.rpe`, `conditioning_logs.minutes` / `session_rpe`), so weekly totals, history, cardio load (RPE × minutes, when RPE is given) and every training calculation and safety rule are unchanged. Nothing reads activity-session minutes into a total.
+- Sprint "last time" ignores steady sessions (like with like).
+- **No database change.** Tests: `test/cardiomeasures.test.mjs` (25), `test/cardiomeasures.check.mjs` (13, real save function on a fresh database), e2e `car259.py` (33); cardio227, audit222, journey225 and hybrid238 open "optional" before typing an RPE.
+- Not in this release: the stand-alone Cardio page still asks RPE (its table requires one; changing that needs a migration).
+
+**Rollback:** revert the merge, bump the version and every `?v=`. Tier A, no DB change; saved machine numbers stay in activity_sessions, unused.
+
 ## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
 
 **For people using the app**

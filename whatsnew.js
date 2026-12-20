@@ -3,6 +3,12 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.28.0', title: 'Cardio logs what your machine shows', items: [
+    '<b>Treadmill:</b> log minutes, speed (mph) and incline.',
+    '<b>Assault bike:</b> log minutes and average RPM, with watts, calories and resistance level if you want them. Other machines ask for their own numbers (level, RPM, distance …).',
+    '<b>RPE is optional now.</b> It’s still there under each bout (and under easy aerobic in Hybrid), and every RPE you logged before is kept. Minutes alone log a bout.',
+    '<b>Your weekly minutes count the same as before.</b> “Last time” shows your numbers from the last session on that machine.',
+  ] },
   { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
     '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
   ] },
