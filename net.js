@@ -1,11 +1,12 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
-import { ENV } from './env.js?v=97';
+import { startEnv } from './env.js?v=97';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import * as L from './logic.js?v=97';
 import { toast } from './ui.js?v=97';
 
 // Public by design: access is enforced by row-level security in the database. Which project: env.js (1.23.4).
+const ENV = startEnv();   // 1.23.4: the real site → production; localhost → an explicit test project only; else refuse
 export const sb = createClient(ENV.supabaseUrl, ENV.supabaseKey,
   { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 export let session = null;

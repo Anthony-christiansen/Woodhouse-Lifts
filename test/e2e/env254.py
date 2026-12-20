@@ -1,9 +1,10 @@
 # 1.23.4 (readiness plan: separate staging): the app chooses its backend from its own address. Synthetic data only.
-#  - the official address (and localhost) starts as before, with the production project;
+#  - the official address starts as before, with the production project;
+#  - localhost NEVER uses production: only an explicit test project (the suite's mock declares one); without one it refuses;
 #  - an unknown address shows "can't start here" and never creates a database client;
 #  - a configured staging address uses the staging project and shows a TEST bar on every screen.
 # Made-up host names are resolved to this machine with Chromium's --host-resolver-rules.
-import os, asyncio, subprocess, sys
+import os, asyncio, subprocess, sys, json
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.abspath(os.path.join(HERE,'..','..'))
 from playwright.async_api import async_playwright
 PORT=int(os.environ.get('PORT','8866'))
@@ -19,10 +20,13 @@ assert STAGED != ENV_SRC
 R=[]
 def ok(n,c,x=''): R.append(('PASS' if c else 'FAIL',n,x))
 
-async def open_at(br, host, staged=False):
+NOTEST=MOCK.replace("globalThis.__WL_TEST_ENV = ", "globalThis.__WL_TEST_ENV_UNUSED = ", 1)
+PRODTEST=MOCK.replace("supabaseUrl: 'https://localtest000.supabase.co'", "supabaseUrl: '"+PROD_URL+"'", 1)
+assert NOTEST!=MOCK and PRODTEST!=MOCK
+async def open_at(br, host, staged=False, mock=None):
     ctx=await br.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
-    sup=[]
-    await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=MOCK))
+    sup=[]; body=mock or MOCK
+    await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=body))
     async def blk(r): sup.append(r.request.url); await r.abort()
     await ctx.route('**/*.supabase.co/**', blk)
     if staged: await ctx.route('**/env.js*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STAGED))
@@ -35,13 +39,23 @@ async def main():
     await asyncio.sleep(0.6)
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--host-resolver-rules=MAP wl-unknown.test 127.0.0.1, MAP wl-staging.test 127.0.0.1'])
-        # 1. localhost: starts exactly as before, production project
+        # 1. localhost with the suite's explicit test project: the fake project, never production
         ctx,pg,errs,sup=await open_at(br,'localhost')
         args=await pg.evaluate('window.__clientArgs || null')
-        ok('localhost: database client created with the production project', bool(args) and args[0]==PROD_URL, args)
+        ok('localhost: database client created with the explicit test project', bool(args) and args[0]=='https://localtest000.supabase.co', args)
+        ok('localhost: never the production project', bool(args) and PROD_URL not in json.dumps(args), args)
         ok('localhost: app renders (Home)', await pg.locator('button.primary').count()>0)
         ok('localhost: no TEST bar', await pg.locator('.test-banner').count()==0)
         ok('localhost: no page errors', not errs, errs[:2]); await ctx.close()
+        # 1b. localhost with NO test configuration: refuses (it used to fall back to production)
+        ctx,pg,errs,sup=await open_at(br,'localhost',mock=NOTEST)
+        alert=await pg.locator('[role=alert]').all_inner_texts()
+        ok('localhost without a test configuration: refuses, says why', any('only uses a test database' in a for a in alert), alert)
+        ok('localhost without a test configuration: no database client', await pg.evaluate('window.__clientArgs === undefined'))
+        ok('localhost without a test configuration: no sign-in form', await pg.locator('input[type=password]').count()==0); await ctx.close()
+        # 1c. a "test" configuration that is really production: refused
+        ctx,pg,errs,sup=await open_at(br,'localhost',mock=PRODTEST)
+        ok('localhost with production as the "test" project: refused', await pg.evaluate('window.__clientArgs === undefined') and await pg.locator('[role=alert]').count()==1); await ctx.close()
         # 2. unknown address: refuses, says why, never creates a client
         ctx,pg,errs,sup=await open_at(br,'wl-unknown.test')
         alert=await pg.locator('[role=alert]').all_inner_texts()

@@ -1,3 +1,5 @@
+// 1.23.4: the explicit local test configuration (env.js): this suite talks to a fake project, never to the real database.
+globalThis.__WL_TEST_ENV = { supabaseUrl: 'https://localtest000.supabase.co', supabaseKey: 'sb_publishable_LOCALTEST' };
 // v1.21.19: other suites never see the What's new card (it would cover Home); whatsnew233 opts in with window.__WHATSNEW.
 try { if (!window.__WHATSNEW && !localStorage.getItem('wl_whatsnew_seen:u1')) localStorage.setItem('wl_whatsnew_seen:u1', '999.0.0'); } catch {}
 const meso = { id: 'm1', name: 'Whole Body Meso A', weeks: 5, days_per_week: 4, status: 'active', focus: 'whole', priorities: {} };

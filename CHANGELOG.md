@@ -18,7 +18,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - Nothing changes on the real site. The app now refuses to start at any address other than the official one, so a copy of it can never send a sign-in or a set to the wrong place.
 
 **Underneath**
-- New `env.js` (no imports, loads first) chooses the backend from the page address: the real site and localhost use production exactly as before; a staging host uses the staging project (empty until the owner approves creating it, so staging refuses to start); any other host shows "can't start here" and stops loading, so no database client is created.
+- New `env.js` chooses the backend from the page address when the database client is created (`startEnv()` in net.js): the real site uses production exactly as before; **localhost never uses production** (owner review): it needs an explicit test project (the test suite's mock declares a fake one, `globalThis.__WL_TEST_ENV`, honoured only on localhost; a configuration naming the production project or key is refused), else the staging project once configured, else it refuses to start; a staging host uses the staging project (empty until the owner approves creating it, so staging refuses to start); any other host shows "can't start here" and stops loading, so no database client is created.
 - `net.js` and `app.js` read the project URL, publishable key and `SITE_URL` from it (same values in production). A staging copy shows a "TEST SITE" bar and "TEST —" in the title.
 - Tests: `test/env.test.mjs` (address → backend table, staging guards); e2e `env254.py` (an unknown address doesn't start and makes no network call; the real address starts; staging banner). Setup plan: `docs/STAGING.md`.
 - No database change.

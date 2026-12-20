@@ -13,7 +13,7 @@ The page's own address decides; nothing a user types can change it.
 | Address | Backend | Notes |
 |---|---|---|
 | The real site (`anthony-christiansen.github.io/Woodhouse-Lifts/`) | production | unchanged |
-| `localhost`, `127.0.0.1` | production values | development and the test suite (e2e tests replace the client with a mock) |
+| `localhost`, `127.0.0.1` | **never production.** An explicit test project only: the test suite's mock declares a fake one; otherwise the staging project once configured; otherwise it refuses to start | development and the test suite |
 | a host listed in `STAGING.hosts` | the staging project | shows a **TEST SITE** bar and "TEST —" in the title; refuses to start until URL, key and site URL are filled in, and if the URL is production's |
 | anything else | none: the app refuses to start | "Woodhouse Lifts can't start here"; no database client is created |
 
