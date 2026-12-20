@@ -60,7 +60,7 @@ export async function sprintLogger(el, ctx = {}) {
   async function lastTime() {
     const q = sb.from('activity_sessions').select('id, completed_at, modality, mode, equipment, session_rpe, activity_segments(*)').eq('modality', act.key).eq('status', 'done').is('copied_from', null)
       .order('completed_at', { ascending: false }).limit(6);
-    const r = await q; return (r.data || []).filter(s => s.id !== existing?.id && s.mode !== 'steady');   // v1.28.0 (CAR-03): steady cardio isn't a sprint comparison
+    const r = await q; return (r.data || []).filter(s => s.id !== existing?.id && s.mode !== 'steady');   // v1.26.0 (CAR-03): steady cardio isn't a sprint comparison
   }
   const fmtOut = (seg) => {
     if (act.output === 'pace' && seg.distance_m && seg.time_s) return `${A.speedIn(seg.distance_m / seg.time_s, units)} ${A.speedUnit(units)}`;

@@ -1,4 +1,4 @@
-# v1.28.0 (CAR-03, owner decision 2026-12-20): cardio logs the machine's own numbers; RPE is optional, not removed.
+# v1.26.0 (CAR-03, owner decision 2026-12-20): cardio logs the machine's own numbers; RPE is optional, not removed.
 #  - a workout's cardio exercise (Assault Bike): average RPM on each bout; watts / calories / level optional; no mph;
 #    RPE optional under the bout; minutes alone log a bout (minutes stay on the cardio row: totals unchanged)
 #  - the numbers are saved once per exercise (save_activity_session, slot 'we:<id>', steady cardio), checked first

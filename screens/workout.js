@@ -174,7 +174,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const goal = L.goalOf(meso.goal);
   wes.forEach(w => { w.exercises = { ...w.exercises, ...L.repRange(w.exercises, goal) }; });
   const isCardio = w => w.exercises.load_type === 'cardio';
-  // v1.28.0 (CAR-03): each cardio exercise's machine numbers (speed + incline, RPM, watts …) live in activity_sessions
+  // v1.26.0 (CAR-03): each cardio exercise's machine numbers (speed + incline, RPM, watts …) live in activity_sessions
   // (slot 'we:<workout exercise>'); minutes and the optional RPE stay on the cardio rows as before. Offline: none shown.
   const cmUnits = unit() === 'kg' ? 'metric' : 'imperial', cmActs = {}, cmLast = {}, cmChain = {};
   if (wes.some(isCardio)) {
@@ -374,7 +374,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const skipLine = we => `<div class="skip-line small" data-skipline="${we.id}" ${we.skipped_at ? '' : 'hidden'}><span>${skipText(we)}</span>${!day.completed_at && !preview ? `<button class="ghost sm" data-unskip="${we.id}">Undo</button>` : ''}</div>`;
   const cardioCard = we => {
     const n = Math.max(we.sets.length, we.target_sets || 0, 1);
-    // v1.28.0 (CAR-03): the machine's own numbers on each bout (treadmill: mph + incline; assault bike: RPM, with watts,
+    // v1.26.0 (CAR-03): the machine's own numbers on each bout (treadmill: mph + incline; assault bike: RPM, with watts,
     // calories and level optional …); RPE is optional, under the bout. Minutes still log the bout.
     const mk = cmMachine(we), m = CM.machine(mk), segs = cmActs['we:' + we.id]?.activity_segments || [], last = cmLastLine(mk);
     return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="Cardio" data-cm="${mk}">
@@ -868,7 +868,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const save = async (markDone, want) => {
       const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]');
       const duration = dIn.value === '' ? null : Number(dIn.value), rpe = rIn.value === '' ? null : Math.max(0, Math.min(10, Math.round(Number(rIn.value))));
-      // v1.28.0 (CAR-03): a machine number that's off (e.g. 40 mph) is caught here, before anything is sent
+      // v1.26.0 (CAR-03): a machine number that's off (e.g. 40 mph) is caught here, before anything is sent
       const cm = cmRead(row.closest('[data-we]').dataset.cm, row);
       row.querySelectorAll('[data-m]').forEach(i => i.dataset.m === cm.error ? i.setAttribute('aria-invalid', 'true') : i.removeAttribute('aria-invalid'));
       if (cm.error) { const bad = row.querySelector(`[data-m="${cm.error}"]`); bad?.closest('details')?.setAttribute('open', ''); return toast(cm.message, true); }
@@ -876,7 +876,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       // v1.21.16: the server only takes 0 < minutes ≤ 600 — say so here instead of sending a save it will refuse
       if (duration != null && !(duration > 0 && duration <= 600)) { dIn.setAttribute('aria-invalid', 'true'); return toast('Minutes must be more than 0 (up to 600)', true); }
       dIn.removeAttribute('aria-invalid');
-      if (markDone && done && !duration) return toast('Enter the minutes', true);   // v1.28.0 (CAR-03): RPE is optional
+      if (markDone && done && !duration) return toast('Enter the minutes', true);   // v1.26.0 (CAR-03): RPE is optional
       if (!markDone && want == null && duration == null && rpe == null) return saveMeasures(we, row);
       if (!markDone) saveMeasures(we, row);   // typed numbers are taken now: a redraw after the set's save can't lose them
       const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
@@ -905,7 +905,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     row.querySelector('.check').onclick = () => save(true);
     row.querySelectorAll('input').forEach(i => i.onchange = () => save(false));
   }
-  // v1.28.0 (CAR-03): the typed machine numbers of one bout → stored values (or the field that's off)
+  // v1.26.0 (CAR-03): the typed machine numbers of one bout → stored values (or the field that's off)
   function cmRead(mk, row) {
     const typed = Object.fromEntries([...row.querySelectorAll('[data-m]')].map(i => [i.dataset.m, i.value]));
     return CM.parse(mk, typed, cmUnits);

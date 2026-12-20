@@ -203,7 +203,7 @@ svg.chart { width: 100%; height: 160px; display: block; } svg.chart.h110 { heigh
   .grid2 { grid-template-columns: 1fr; }
   .set, .set-head { grid-template-columns: 22px 1fr 1fr 46px; }
 }
-/* v1.28.0 (CAR-03): cardio bouts show the machine's own numbers; RPE and extras are optional, under each bout */
+/* v1.26.0 (CAR-03): cardio bouts show the machine's own numbers; RPE and extras are optional, under each bout */
 .set.cm0, .set-head.cm0 { grid-template-columns: 26px 1fr 52px; }
 .set.cm2, .set-head.cm2 { grid-template-columns: 26px 1fr 1fr 1fr 52px; }
 .set .set-more { grid-column: 1 / -1; }

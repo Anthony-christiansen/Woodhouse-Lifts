@@ -1,4 +1,4 @@
-// v1.28.0 (CAR-03): machine numbers for steady cardio — fields per machine, units, ranges, the saved session.
+// v1.26.0 (CAR-03): machine numbers for steady cardio — fields per machine, units, ranges, the saved session.
 import * as CM from '../cardio-measures.js';
 let n = 0, bad = 0;
 const ok = (name, cond, extra = '') => { n++; if (!cond) { bad++; console.log('FAIL', name, extra); } else console.log('PASS', name); };

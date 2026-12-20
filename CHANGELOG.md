@@ -12,7 +12,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
-## 1.28.0 — 2026-12-20 · Cardio logs the machine's own numbers (CAR-03, owner decision 2026-12-20)
+## 1.26.0 — 2026-12-20 · Cardio logs the machine's own numbers (CAR-03, owner decision 2026-12-20)
 
 **For people using the app**
 - A workout's cardio exercise logs what the machine shows on each bout: treadmill = minutes, mph (km/h in metric) and incline %; assault bike = minutes and average RPM, with watts, calories and resistance level optional; stationary / spin / recumbent bike = RPM and level; rower = metres and watts; elliptical = level and RPM; stair climber = level; walk / run outdoors = distance. Generic cardio (Zone 2 Cardio, your own) asks which machine.
@@ -30,6 +30,39 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - Not in this release: the stand-alone Cardio page still asks RPE (its table requires one; changing that needs a migration).
 
 **Rollback:** revert the merge, bump the version and every `?v=`. Tier A, no DB change; saved machine numbers stay in activity_sessions, unused.
+
+## 1.25.1 — 2026-12-20 · Accessibility gate that really fails (A11Y-01)
+
+**For people using the app**
+- The Mesocycles list reads each program exactly as shown: name, dates, plan and status. Before, its spoken label left out the "Balanced · 5 wks · 4 days/wk" line (WCAG 2.5.3, Label in Name).
+
+**Underneath**
+- `screens/mesos.js`: the program button no longer has an `aria-label`, so its name is its visible text.
+- `test/e2e/a11y.py` now exits 1 on any serious or critical axe violation. Before, it printed FAILURES and still exited 0, so CI counted a real violation as a pass.
+- Audit of every browser test for the same kind of false pass:
+  - `auth.py` checked only page errors and the expired link. It now also asserts sign-up, resend, back-to-sign-in, unconfirmed sign-in and the confirmation redirect.
+  - `reset.py` now asserts the prefilled email, the reset-email call and the password update. Before, these were printed only.
+  - The other files already set their exit code from their results.
+- New `test/e2e-exit.check.mjs` (run in CI with the engine tests) fails if any browser test can't fail by its exit code.
+- `mesodates245.py`: the screen-reader check now checks the visible text and that no `aria-label` overrides it.
+- Regression: the new `a11y.py` exits 1 on the old Mesos screen and 0 on the fixed one. `e2e-exit.check` fails on the old `a11y.py`.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. No data change.
+
+## 1.25.0 — 2026-12-20 · Download my data (readiness plan PRIV-01, part 1)
+
+**For people using the app**
+- Settings → **Your data** → **Download my data**: one JSON file with every row your account holds (programs, days, exercises in them, every set, ratings, exercises you added, favourites/exclusions, templates, cardio, conditioning and activity logs, feedback you sent, deleted-set markers, profile). The shared exercise library and other accounts' data are never in it.
+- Read-only: nothing is written. All or nothing: if any read fails (no signal, a server error) no file is offered, and it says "Not downloaded". If changes on this phone are still waiting to sync, the note says they aren't in the file yet.
+
+**Underneath**
+- New `export.js`: `EXPORT_TABLES` (table, owner column, unique paging key), `collectExport` (every read filtered on the owner column on top of row-level security, ordered, paged 1000 at a time; refuses any row that isn't yours), `downloadJson`.
+- `test/export.check.mjs` (all migrations, PGlite): every public table with a `user_id`/`owner_id` column (and profiles) must be listed, with a unique paging key; as each of two accounts the exact page query returns all of its rows and none of the other's; signed out reads nothing. Mutation-checked (dropping a table from the list fails it).
+- `test/export.test.mjs` (paging past 1000, owner filter on every read, failure → no data, leaked row → refused; mutation-checked) and e2e `export256.py` (33 checks: the file, isolation, read-only, failures, unsynced note, keyboard, 44 px, 320 px).
+- Test mock: `.range()` paging honours `.eq()` (`__ranges`, `__LEAK`).
+- No database change, no new server function.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, nothing stored.
 
 ## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
 

@@ -1,4 +1,4 @@
-// Woodhouse Lifts — machine measurements for steady cardio (v1.28.0, CAR-03, owner decision 2026-12-20).
+// Woodhouse Lifts — machine measurements for steady cardio (v1.26.0, CAR-03, owner decision 2026-12-20).
 // Pure: no I/O. Treadmill = minutes, mph (or km/h) and incline %; Assault bike = minutes and average RPM, with watts,
 // calories and resistance level optional; other machines their own numbers. RPE stays available but optional.
 // A bike's "mph" is never a measure here: stationary-bike speed isn't comparable, so bikes use RPM / watts / level.

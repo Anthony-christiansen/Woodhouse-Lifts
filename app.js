@@ -32,7 +32,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.28.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.26.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.

@@ -113,7 +113,7 @@ export async function mesoBits(meso) {
 // ---------- the conditioning card on a hybrid workout ----------
 const FIELDS = {
   warmup: [['minutes', 'min']],
-  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],   // v1.28.0: drawn by aerobicHtml (machine numbers, RPE optional)
+  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],   // v1.26.0: drawn by aerobicHtml (machine numbers, RPE optional)
   walk_jog: [['minutes', 'min'], ['distance_m', 'miles', 'mi'], ['session_rpe', 'RPE 0–10']],
   accel: [['reps', 'reps'], ['distance_m', 'yd each', 'yd'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
   plyo: [['contacts', 'jump contacts'], ['session_rpe', 'RPE 0–10']],
@@ -148,7 +148,7 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
     .map(a => ({ id: a.id, src: 'activity', kind: 'sprint', next_day: a.next_day, performed_on: a.performed_on, created_at: a.completed_at }));
   const impact = [...logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id && H.hasActivity(l)), ...actImpact]
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-  // v1.28.0 (CAR-03): easy aerobic logs the machine's numbers (treadmill mph + incline, assault bike RPM …) in
+  // v1.26.0 (CAR-03): easy aerobic logs the machine's numbers (treadmill mph + incline, assault bike RPM …) in
   // activity_sessions (slot 'aerobic'); its minutes stay on the conditioning row, which is what the week counts.
   const units = unit() === 'kg' ? 'metric' : 'imperial';
   let aer = await sb.from('activity_sessions').select('id, client_key, modality, activity_segments(*)').eq('workout_day_id', day.id).eq('slot', 'aerobic').limit(1).then(r => r.data?.[0] || null, () => null);
@@ -228,7 +228,7 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
     toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); redraw();
   };
   [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave)));
-  // v1.28.0 (CAR-03): another machine → its own fields (minutes and RPE stay as typed)
+  // v1.26.0 (CAR-03): another machine → its own fields (minutes and RPE stay as typed)
   [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-cm-aer]').forEach(sel => sel.onchange = () => {
     const box = sel.closest('[data-kind]'), mk = sel.value, m = CM.machine(mk), title = items.find(x => x.kind === 'aerobic')?.title || '';
     box.dataset.cm = mk;

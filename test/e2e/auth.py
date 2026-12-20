@@ -56,7 +56,19 @@ async def main():
         await br.close()
     srv.terminate()
     for o in out: print(o)
-    bad=[o for o in out if (str(o[0]).startswith('errs') and o[1]) or (o[0]=='expired' and not o[1])]
+    # 1.23.5 (A11Y-01 audit): every step is asserted. Before, only page errors and the expired link could fail this file;
+    # the sign-up, resend, unconfirmed and redirect results were printed but never checked.
+    O={o[0]:o for o in out}; LINK=('https://anthony-christiansen.github.io/Woodhouse-Lifts/', BASE)   # BASE: a local copy (1.23.4+)
+    def resent(c): return c[0]=='resend' and c[1].get('type')=='signup' and c[1].get('email')=='new@example.com' and c[1]['options']['emailRedirectTo'] in LINK
+    checks=[('signup shows "check your email", link to the app, tabs hidden', O['signup'][1] and O['signup'][2] in LINK and O['signup'][4] is True),
+            ('resend sends a sign-up email and starts the cooldown', resent(O['resend'][1]) and 'Resend available' in O['resend'][2]),
+            ('back to sign-in keeps the email', O['back prefilled'][1]=='new@example.com'),
+            ('unconfirmed sign-in says confirm first, keeps the email', O['unconfirmed'][1] and O['unconfirmed'][2]=='new@example.com'),
+            ('resend from the unconfirmed screen', resent(O['resend2'][1])),
+            ('confirm link signs in: Home, tabs shown, welcome toast', O['redirect'][1].endswith('#/') and O['redirect'][2] is False and any('Email confirmed' in t for t in O['redirect'][3])),
+            ('expired link explains and offers resend', O['expired'][1] and O['expired'][3] is True)]
+    for n,okk in checks: print('PASS' if okk else 'FAIL', n)
+    bad=[o for o in out if str(o[0]).startswith('errs') and o[1]]+[n for n,okk in checks if not okk]
     print('AUTH TESTS:', 'FAILURES '+str(bad) if bad else 'ALL PASSED'); return bad
 import sys as _sys
 _sys.exit(1 if asyncio.run(main()) else 0)   # v1.15.1: CI goes by the exit code

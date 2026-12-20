@@ -115,7 +115,7 @@ async def main():
         box=both.locator(f'[data-kind="{k}"]')
         await box.locator('[data-hf="minutes"]').fill('25')
         if await box.locator('[data-hf="session_rpe"]').count():
-            if not await box.locator('[data-hf="session_rpe"]').is_visible(): await box.locator('details summary').first.click()   # v1.28.0: RPE optional, under "optional"
+            if not await box.locator('[data-hf="session_rpe"]').is_visible(): await box.locator('details summary').first.click()   # v1.26.0: RPE optional, under "optional"
             await box.locator('[data-hf="session_rpe"]').fill('4')
         await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(800)
         w=await writes(pg,'conditioning_logs')

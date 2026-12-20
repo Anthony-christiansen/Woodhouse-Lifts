@@ -1,4 +1,4 @@
-// 1.28.0 (CAR-03): the machine numbers the app sends fit the real save_activity_session function (no database change).
+// 1.26.0 (CAR-03): the machine numbers the app sends fit the real save_activity_session function (no database change).
 // Fresh database with every migration. Payloads are built by cardio-measures.js exactly as the screens build them.
 // - a workout cardio exercise (slot 'we:<uuid>', 39 characters) and the Hybrid 'aerobic' slot save, with their numbers;
 // - the same client key replayed (offline) or edited updates the one session, never a second;
