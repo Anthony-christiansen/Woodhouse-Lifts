@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.23.3 — 2026-12-20 · Cardio saves you can trust (audit 2026-12-20 CAR-01/02)
+
+**For people using the app**
+- **Save cardio** can't save the same session twice: the button shows "Saving…" and is disabled until the save finishes.
+- **No signal?** The session is kept on your phone ("Saved on this phone — it syncs automatically"), shown in Recent as **waiting to sync**, counted in this week's minutes, kept through a reload, and sent once when you're back online. Before, it showed "TypeError: Failed to fetch" and nothing was kept.
+- If the server refuses a session, it says so, keeps what you typed and lets you try again. Minutes (up to 600) and heart rate (30–230) are checked before sending. Deleting with no signal says so instead of failing silently.
+
+**Underneath**
+- `screens/workout.js` `renderCardio`: saves go through `durableWrite` (the offline queue) as an **upsert by an id made on the phone** (`onConflict: 'id'`), so a double tap, retry or offline replay can't create a second row; queued sessions are overlaid on the list and totals until they land; a session waiting to sync has no delete button. `screens/sprint.js` exports its `uuid()` helper.
+- Tests: e2e `cardio253.py` (28 checks; 6/25 pass on 1.23.1 — the two-phone case was added after).
+- No database change (`cardio_sessions.id` is the primary key, so the upsert needs no new column).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change; sessions saved by 1.23.3 are ordinary rows.
+
 ## 1.23.2 — 2026-12-20 · One program at a time (audit 2026-12-20 MESO-01/02/03)
 
 **For people using the app**
