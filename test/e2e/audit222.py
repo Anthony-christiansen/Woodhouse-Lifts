@@ -35,6 +35,7 @@ async def main():
         row=pg.locator('.card[data-we="w5"] .set').first
         await row.locator('[data-f="duration"]').fill('20'); await row.locator('[data-f="duration"]').dispatch_event('change')   # save 1 in flight
         await pg.wait_for_timeout(150)
+        await row.locator('.set-more summary').click()   # v1.26.0 (CAR-03): RPE is optional, under the bout
         await row.locator('[data-f="rpe"]').fill('7'); await row.locator('.check').click()                                    # during save 1
         await pg.wait_for_timeout(300)
         q=json.loads(await pg.evaluate(f"localStorage.getItem('{QK}')") or '{}').get('w5:1') or {}

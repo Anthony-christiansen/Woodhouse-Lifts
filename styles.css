@@ -203,6 +203,19 @@ svg.chart { width: 100%; height: 160px; display: block; } svg.chart.h110 { heigh
   .grid2 { grid-template-columns: 1fr; }
   .set, .set-head { grid-template-columns: 22px 1fr 1fr 46px; }
 }
+/* v1.26.0 (CAR-03): cardio bouts show the machine's own numbers; RPE and extras are optional, under each bout */
+.set.cm0, .set-head.cm0 { grid-template-columns: 26px 1fr 52px; }
+.set.cm2, .set-head.cm2 { grid-template-columns: 26px 1fr 1fr 1fr 52px; }
+.set .set-more { grid-column: 1 / -1; }
+.set .set-more summary { font-size: var(--fs-xs); color: var(--muted); padding: 10px 0; cursor: pointer; }
+.set .set-more .hyb-fields { margin-top: 0; }
+.cm-more { display: contents; }
+.cm-pick { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.cm-pick select { flex: 1; min-height: 44px; }
+@media (max-width: 340px) {
+  .set.cm0, .set-head.cm0 { grid-template-columns: 22px 1fr 46px; }
+  .set.cm2, .set-head.cm2 { grid-template-columns: 22px 1fr 1fr 1fr 46px; }
+}
 @supports not (inset: 0) { #sheet { top: 0; right: 0; bottom: 0; left: 0; } }
 .tabs2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; margin-bottom: 12px; }
 .tabs2 button { min-height: 38px; background: transparent; }

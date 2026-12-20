@@ -28,6 +28,7 @@ async def main():
         # 1) cardio: 0 minutes
         ctx, pg, errs = await page(br)
         row=pg.locator('.card[data-we="w5"] .set').first
+        await row.locator('.set-more summary').click()   # v1.26.0 (CAR-03): RPE is optional, under the bout
         await row.locator('[data-f="rpe"]').fill('6'); await row.locator('[data-f="duration"]').fill('0'); await row.locator('[data-f="duration"]').dispatch_event('change'); await pg.wait_for_timeout(300)
         t=await toast(pg)
         ok('0 minutes: a clear message', 'Minutes must be more than 0' in t, t)
