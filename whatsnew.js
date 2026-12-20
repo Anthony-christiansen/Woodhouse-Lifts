@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
+    '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
+  ] },
   { v: '1.23.3', title: 'Cardio saves you can trust', items: [
     '<b>No double entries:</b> Save cardio shows “Saving…” and can’t be tapped twice.',
     '<b>Works with no signal:</b> the session is kept on your phone, shown as “waiting to sync” and counted in this week’s minutes, then sent once when you’re back online.',
