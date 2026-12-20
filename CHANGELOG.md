@@ -24,7 +24,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - Migration `20261222000000_hybrid_fork_cardio.sql`: `fork_mesocycle` takes `keep_cardio` (default false) and the hybrid start week (`hybrid.start_week`, default 1); the dry run reports `extra_cardio` / `extra_cardio_names`; the result reports `extra_cardio_left_out`. Otherwise the same function as 20261217000000.
 - **Migration NOT applied to production.** Applying it needs separate approval. Until then the app works as before (the old function ignores `keep_cardio` and reports nothing, so no option is shown).
 - Programs already converted are unchanged (the owner's was cleaned up on 2026-12-20, separately approved).
-- Tests: `test/hybridcardio.check.mjs` (25, real function on a fresh database: what's left out and kept, keep option, original unchanged, other account refused, rollback and re-apply); e2e `cnv260.py` (14).
+- Tests: `test/hybridcardio.check.mjs` (26, real function on a fresh database: what's left out and kept (saved machine measures count as history), keep option, original unchanged, other account refused, rollback and re-apply); e2e `cnv260.py` (14).
 
 **Rollback:** run `supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql` (restores the previous function; converted programs keep what they were created with), then revert the merge and bump the version and every `?v=`.
 

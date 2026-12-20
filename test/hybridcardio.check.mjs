@@ -35,6 +35,8 @@ async function program(name) {
   const z = await we(w31, Z2, 1, 'w3d1 zone2 entered'); await as(db, A, `insert into public.sets (workout_exercise_id, set_index, duration_min) values ('${z}', 1, 15)`);
   const r = await we(w31, BIKE, 2, 'w3d1 bike rated'); await as(db, A, `insert into public.exercise_feedback (workout_exercise_id, workload) values ('${r}', 1)`);
   const w32 = await day(3, 2); await we(w32, LIFT, 0, 'w3d2 lift'); await we(w32, Z2, 1, 'w3d2 zone2 (drop)');
+  const m = await we(w32, BIKE, 2, 'w3d2 bike measures typed, no set');
+  await as(db, A, `insert into public.activity_sessions (client_key, mesocycle_id, workout_day_id, slot, category, modality, status, duration_s) values (gen_random_uuid(), '${meso}', '${w32}', 'we:${m}', 'cardio', 'assault_bike', 'planned', 600)`);
   const w33 = await day(3, 3, 'skipped_at=now()'); await we(w33, SPR, 0, 'w3 skipped day sprints');
   return { meso, rows };
 }

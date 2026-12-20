@@ -50,14 +50,16 @@ begin
   if n_bad > 0 then raise exception 'The plan may only lower sets (min 1, RIR 2+) on unstarted lifting days of this meso — nothing was changed' using errcode = '22023'; end if;
 
   -- Extra cardio = a cardio exercise (load type 'cardio': treadmill, bike, sprints …) on a day from the hybrid's start
-  -- week that isn't finished or skipped, with nothing logged against it (no set, entered or finished, and no rating).
+  -- week that isn't finished or skipped, with nothing logged against it (no set, entered or finished, no rating and no saved measures).
   -- Anything with history is always copied. The source keeps every row either way.
   drop table if exists _fk_drop;
   create temp table _fk_drop on commit drop as
     select we.id, e.name from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id join public.exercises e on e.id = we.exercise_id
      where d.mesocycle_id = src.id and e.load_type = 'cardio' and d.week >= sw and d.completed_at is null and d.skipped_at is null
        and not exists (select 1 from public.sets s where s.workout_exercise_id = we.id)
-       and not exists (select 1 from public.exercise_feedback f where f.workout_exercise_id = we.id);
+       and not exists (select 1 from public.exercise_feedback f where f.workout_exercise_id = we.id)
+       -- measures saved for this row (1.26.0 machine measures: an activity session in slot 'we:<row>') count as history too
+       and not exists (select 1 from public.activity_sessions a where a.workout_day_id = d.id and a.slot = 'we:' || we.id::text);
   select count(*) into n_drop from _fk_drop;
   select coalesce(jsonb_agg(jsonb_build_object('name', name, 'n', n) order by name), '[]'::jsonb) into extra
     from (select name, count(*)::int n from _fk_drop group by name) g;
