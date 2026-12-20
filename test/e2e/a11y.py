@@ -29,5 +29,8 @@ async def main():
         await br.close()
     srv.kill()
     for r in R: print(*r)
-    print('A11Y TESTS:', 'ALL PASSED' if all(r[0]=='PASS' for r in R) else 'FAILURES')
-asyncio.run(main())
+    print('A11Y TESTS:', 'ALL PASSED' if R and all(r[0]=='PASS' for r in R) else 'FAILURES')
+    return R
+# 1.23.5 (A11Y-01): fail by exit code. Before this, a serious violation printed FAIL but the file still exited 0, so CI passed it.
+R=asyncio.run(main())
+sys.exit(0 if R and all(r[0]=='PASS' for r in R) else 1)

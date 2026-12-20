@@ -12,6 +12,25 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+
+## 1.25.1 — 2026-12-20 · Accessibility gate that really fails (A11Y-01)
+
+**For people using the app**
+- The Mesocycles list reads each program exactly as shown: name, dates, plan and status. Before, its spoken label left out the "Balanced · 5 wks · 4 days/wk" line (WCAG 2.5.3, Label in Name).
+
+**Underneath**
+- `screens/mesos.js`: the program button no longer has an `aria-label`, so its name is its visible text.
+- `test/e2e/a11y.py` now exits 1 on any serious or critical axe violation. Before, it printed FAILURES and still exited 0, so CI counted a real violation as a pass.
+- Audit of every browser test for the same kind of false pass:
+  - `auth.py` checked only page errors and the expired link. It now also asserts sign-up, resend, back-to-sign-in, unconfirmed sign-in and the confirmation redirect.
+  - `reset.py` now asserts the prefilled email, the reset-email call and the password update. Before, these were printed only.
+  - The other files already set their exit code from their results.
+- New `test/e2e-exit.check.mjs` (run in CI with the engine tests) fails if any browser test can't fail by its exit code.
+- `mesodates245.py`: the screen-reader check now checks the visible text and that no `aria-label` overrides it.
+- Regression: the new `a11y.py` exits 1 on the old Mesos screen and 0 on the fixed one. `e2e-exit.check` fails on the old `a11y.py`.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. No data change.
+
 ## 1.25.0 — 2026-12-20 · Download my data (readiness plan PRIV-01, part 1)
 
 **For people using the app**
