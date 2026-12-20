@@ -1,12 +1,12 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=97';
-import { ic } from '../icons.js?v=97';
-import { esc } from '../format.js?v=97';
-import { toast, openSheet, closeSheet } from '../ui.js?v=97';
-import { sb, durableWrite, isNetErr } from '../net.js?v=97';
-import { check, go, unit } from '../app.js?v=97';
-import { sprintLogger } from './sprint.js?v=97';
+import * as H from '../hybrid.js?v=104';
+import { ic } from '../icons.js?v=104';
+import { esc } from '../format.js?v=104';
+import { toast, openSheet, closeSheet } from '../ui.js?v=104';
+import { sb, durableWrite, isNetErr } from '../net.js?v=104';
+import { check, go, unit } from '../app.js?v=104';
+import { sprintLogger } from './sprint.js?v=104';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -29,10 +29,15 @@ export async function forkSheet(meso, days) {
   const { rows, startWeek } = await futureRows(meso, days);
   if (!rows.length) return toast('There are no unstarted workouts left in this meso to make a hybrid version of', true);
   const key = crypto.randomUUID();
-  const dry = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, dry_run: true, plan: [] } });
+  const dry = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, dry_run: true, plan: [], hybrid: { start_week: startWeek } } });
   if (dry.error) return toast(/function|schema cache|Could not find/i.test(dry.error.message) ? 'This needs a database update first — ask the app owner' : isNetErr(dry.error) ? 'No signal — try again when you’re back online' : dry.error.message, true);
   if (dry.data.id) { toast('A hybrid version of this meso already exists'); return go('#/meso/' + dry.data.id); }
   const d = dry.data, exCount = new Set(rows.map(r => r.name)).size;
+  // v1.29.0 (CNV-01): the original's own cardio from the start week (nothing logged on it) is left out by default — the
+  // conditioning block replaces it. Ticking "keep" copies it too. Older databases don't report it: nothing changes then.
+  const extra = d.extra_cardio > 0 ? d.extra_cardio : 0;
+  const extraNames = (d.extra_cardio_names || []).map(c => `${c.name}${c.n > 1 ? ` ×${c.n}` : ''}`).join(', ');
+  let keep = false;
   const draw = mode => {
     const { plan, weeks } = H.hybridPlan(rows, { startWeek, weeks: meso.weeks, mode });
     const w1 = weeks[startWeek], wk = w1?.muscles || [];
@@ -42,7 +47,8 @@ export async function forkSheet(meso, days) {
       <div class="lw-sum"><div><span class="muted tiny">Copied up to</span><b>${esc(fmtWhen(d.cutoff))}</b></div><div><span class="muted tiny">Hybrid changes start</span><b>Week ${startWeek}</b></div></div>
       <ul class="small lw-list">
         <li><b>Copied as they are:</b> ${d.days} workouts, ${d.logged_sets} logged sets${d.partial_sets ? ` + ${d.partial_sets} entered but not finished` : ''}, ${d.exercise_ratings + d.muscle_ratings} ratings — including the workout in progress. They count once in your history.</li>
-        <li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>
+        ${extra && !keep ? `<li><b>Same lifts, same order, same days</b> (${exCount} different lifts). <b>Left out:</b> ${extra} planned cardio session${extra > 1 ? 's' : ''} from week ${startWeek} with nothing logged (${esc(extraNames)}) — the conditioning block below replaces ${extra > 1 ? 'them' : 'it'}. ${esc(meso.name)} keeps ${extra > 1 ? 'them' : 'it'}, and anything you’ve logged is always copied.</li>`
+          : `<li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>`}
         <li><b>Changed:</b> only the ${plan.length} unstarted lift prescriptions from week ${startWeek} — fewer sets (every lift keeps at least one), lower body 3 reps short, upper body 3 then 2 reps short, and sets never go up automatically.</li>
         <li><b>Hybrid Athlete mode</b> drives it from here on, like choosing Strength or Athletic: your ratings can hold or trim sets but never add them, and weights progress as usual.</li>
         <li><b>Conditioning</b> starts at phase 1: 25 min easy aerobic on upper days (75 min a week), a sport warm-up on leg days. Walk-jog, sprints and jumps stay off until you confirm clearance.</li>
@@ -55,6 +61,7 @@ export async function forkSheet(meso, days) {
       </tbody></table>
       <p class="muted tiny">Weekly effective sets for week ${startWeek} (secondary muscles count half). ⚠ = outside the starting guide — usually because every exercise keeps at least one set. You can change any day's sets later.</p>
       <p class="muted tiny">${esc(H.CLEARANCE)}</p>
+      ${extra ? `<label class="switch small mb6"><input type="checkbox" id="fkKeep"${keep ? ' checked' : ''}> <span>Keep my other cardio too (${esc(extraNames)}), on top of the conditioning block</span></label>` : ''}
       <button class="primary block" id="fkGo">Create the hybrid version</button><button class="block mt6" id="fkNo">Cancel</button>` };
   };
   let mode = 'retain';
@@ -62,9 +69,10 @@ export async function forkSheet(meso, days) {
     openSheet(v.html, panel => {
       panel.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; open(); });
       panel.querySelector('#fkNo').onclick = closeSheet;
+      const kp = panel.querySelector('#fkKeep'); if (kp) kp.onchange = () => { keep = kp.checked; open(); document.getElementById('fkKeep')?.focus(); };
       panel.querySelector('#fkGo').onclick = async e => {
         e.target.disabled = true; e.target.textContent = 'Creating…';
-        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`,
+        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`, keep_cardio: keep,
           hybrid: { start_week: startWeek, phase_offset: 0, impact_cleared: false, volume_mode: mode } } });
         if (r.error) { e.target.disabled = false; e.target.textContent = 'Create the hybrid version';
           return toast(isNetErr(r.error) ? 'No signal — nothing was created. Try again when you’re back online.' : r.error.message, true); }

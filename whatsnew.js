@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.29.0', title: 'Hybrid Athlete without doubled-up cardio', items: [
+    '<b>Making a Hybrid Athlete version no longer copies your program’s own cardio on top of the conditioning block.</b> The preview names what’s left out (e.g. Sprints, Zone 2 Cardio) before you create it.',
+    '<b>Want them anyway?</b> Tick “Keep my other cardio too”.',
+    '<b>Nothing you’ve logged is ever left out,</b> and your original program keeps everything.',
+  ] },
   { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
     '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
   ] },
