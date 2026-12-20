@@ -1,4 +1,4 @@
-// 1.24.0 (readiness plan O1): the detail level is display only. Run: node test/detail.test.mjs
+// 1.27.0 (readiness plan O1): the detail level is display only. Run: node test/detail.test.mjs
 //   - the training engine never reads it: no engine module imports detail.js or user metadata, directly or through
 //     anything it imports;
 //   - missing or unknown values mean Balanced (existing accounts see what they saw before).

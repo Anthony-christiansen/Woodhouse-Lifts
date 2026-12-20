@@ -1,4 +1,4 @@
-// Woodhouse Lifts — how much the app explains: Guided, Balanced or Detailed (1.24.0, readiness plan O1).
+// Woodhouse Lifts — how much the app explains: Guided, Balanced or Detailed (1.27.0, readiness plan O1).
 // DISPLAY ONLY. Screens may read it to choose wording and how much to show; the training engine (logic.js, hybrid.js,
 // activity.js) never does, so every level gets identical plans, weights, sets and RIR (test/detail.test.mjs guards it).
 // Saved with the account (auth user metadata), so it follows you to another phone. No setting yet means Balanced:
