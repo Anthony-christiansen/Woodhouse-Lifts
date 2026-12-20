@@ -1,14 +1,15 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=96';
-import * as LEARN from '../learn.js?v=96';
-import * as MD from '../md.js?v=96';
-import { ic } from '../icons.js?v=96';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=96';
-import { toast } from '../ui.js?v=96';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=96';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=96';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=96';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=96';
+import * as L from '../logic.js?v=98';
+import * as LEARN from '../learn.js?v=98';
+import * as MD from '../md.js?v=98';
+import { ic } from '../icons.js?v=98';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=98';
+import { toast } from '../ui.js?v=98';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=98';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=98';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=98';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=98';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=98';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -362,6 +363,11 @@ export async function renderSettings() {
       <div class="seg c3 theme-seg" role="radiogroup" aria-label="Theme">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Normal']].map(([v, l]) =>
         `<button type="button" role="radio" data-theme-pick="${v}" aria-checked="${themePref() === v}" class="${themePref() === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="muted tiny mt6">Saved on this phone. The sun / moon button at the top of every screen switches between Dark and Normal in one tap.</div></div>
+    <div class="card" id="detailCard"><h3>How much the app explains</h3>
+      <div class="seg c3" role="radiogroup" aria-label="How much the app explains">${DETAIL_LEVELS.map(v =>
+        `<button type="button" role="radio" data-detail-pick="${v}" aria-checked="${detailOf(session) === v}" class="${detailOf(session) === v ? 'on' : ''}">${DETAIL_LABELS[v].name}</button>`).join('')}</div>
+      <div class="muted small mt6" id="detailBlurb">${DETAIL_LABELS[detailOf(session)].blurb}</div>
+      <div class="muted tiny mt6">Only changes how much is shown. Your plan, weights, sets and reps-in-reserve are exactly the same in every view. Saved to your account; change it any time.</div></div>
     <div class="card"><h3>Training preferences</h3>
       <div class="muted small">Used when the app builds a mesocycle for you. These are your choices; you can still add any exercise by hand.</div>
       <fieldset class="plain"><legend class="small">Equipment I have</legend>
@@ -404,6 +410,17 @@ export async function renderSettings() {
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('#out').onclick = async () => { await sb.auth.signOut(); go('#/'); };
   $$('[data-theme-pick]').forEach(b => b.onclick = () => setTheme(b.dataset.themePick));
+  // 1.24.0 (readiness plan O1): display preference, saved to the account; never read by the training engine.
+  $$('[data-detail-pick]').forEach(b => b.onclick = async () => {
+    const v = b.dataset.detailPick; if (v === detailOf(session)) return;
+    $$('[data-detail-pick]').forEach(x => { x.disabled = true; });
+    try {
+      const user = await saveDetail(sb, v);
+      setSession({ ...session, user: user || { ...session.user, user_metadata: { ...(session.user.user_metadata || {}), detail: v } } });
+      markDetail(v); toast(`${DETAIL_LABELS[v].name} view — saved`);
+    } catch (e) { toast(isNetErr(e) ? 'Not saved — check your signal and try again' : 'Not saved — please try again', true); }
+    const y = window.scrollY; await renderSettings(); window.scrollTo(0, y);
+  });
   // v1.14.0: tapping an area saves at once (no separate Save), keeping any other avoid tags the account has.
   $$('[data-area]').forEach(b => b.onclick = async () => { if (await toggleArea(b.dataset.area, b)) { const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } });
   $$('[data-unallow]').forEach(b => b.onclick = async () => { b.disabled = true; if (await setAllowed(b.dataset.unallow, false)) { toast('Taken back'); const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } else b.disabled = false; });

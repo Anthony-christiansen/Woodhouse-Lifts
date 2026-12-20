@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.24.0', title: 'Choose how much the app explains', items: [
+    '<b>New in Settings: Guided, Balanced or Detailed.</b> It only changes how much is explained on screen; your plan, weights, sets and reps-in-reserve stay exactly the same in every view. The Guided and Detailed screens arrive in the next updates, so for now all three look the same.',
+    '<b>Nothing changes until you choose:</b> everyone starts on Balanced, which is the screen you know. Your choice is saved to your account, so it follows you to another phone.',
+  ] },
   { v: '1.23.3', title: 'Cardio saves you can trust', items: [
     '<b>No double entries:</b> Save cardio shows “Saving…” and can’t be tapped twice.',
     '<b>Works with no signal:</b> the session is kept on your phone, shown as “waiting to sync” and counted in this week’s minutes, then sent once when you’re back online.',

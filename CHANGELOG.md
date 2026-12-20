@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.24.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
+
+**For people using the app**
+- Settings → **How much the app explains**: Guided, Balanced or Detailed. Display only: your plan, weights, sets and RIR are identical in every view. This release adds the setting; the Guided and Detailed workout views come in later releases, so for now all three look the same.
+- Everyone starts on **Balanced** (what you see today). The choice is saved to your account (it follows you to another phone). No signal or a refused save says "Not saved" and keeps your previous choice.
+
+**Underneath**
+- New `detail.js`: `detailOf(session)` (missing/unknown → balanced), `saveDetail` (`sb.auth.updateUser({ data: { detail } })`, which merges into the existing metadata), `markDetail` (`<body data-detail>`). No database change: auth user metadata, as the plan proposed (no new column).
+- Engine invariance: `test/detail.test.mjs` fails if logic.js, hybrid.js or activity.js, or anything they import, reads the setting (mutation-checked); e2e `detail255.py` (22 checks) compares the same workout's targets under all three levels.
+- Test mock: `auth.updateUser` and `user_metadata` (`__META`, `__metaWrites`, `__UPDATE_ERR`).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change; a saved `detail` key in user metadata is simply ignored.
+
 ## 1.23.3 — 2026-12-20 · Cardio saves you can trust (audit 2026-12-20 CAR-01/02)
 
 **For people using the app**
