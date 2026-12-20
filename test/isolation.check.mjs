@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { randomUUID as uuid } from 'node:crypto';
 import { freshDb, as } from './dbkit.mjs';
 
-const V = 'aaaaaaaa-0000-4000-8000-000000000001';   // victim
-const X = 'bbbbbbbb-0000-4000-8000-000000000002';   // other signed-in account
+const V = 'aaaaaaaa-0000-0000-0000-000000000001';   // victim
+const X = 'bbbbbbbb-0000-0000-0000-000000000002';   // other signed-in account
 const db = await freshDb();
 const q = async (sql, p) => (await db.query(sql, p)).rows;
 await db.exec(`insert into auth.users (id, email) values ('${V}', 'v@example.com'), ('${X}', 'x@example.com');
