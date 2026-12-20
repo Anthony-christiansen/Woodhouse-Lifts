@@ -1,14 +1,14 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=96';
-import { ic } from '../icons.js?v=96';
-import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=96';
-import { toast, openSheet, closeSheet } from '../ui.js?v=96';
-import { profile, builder, setBuilder } from '../state.js?v=96';
-import { sb } from '../net.js?v=96';
-import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=96';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=96';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=96';
-import { isHybrid } from '../hybrid.js?v=96';
+import * as L from '../logic.js?v=101';
+import { ic } from '../icons.js?v=101';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=101';
+import { toast, openSheet, closeSheet } from '../ui.js?v=101';
+import { profile, builder, setBuilder } from '../state.js?v=101';
+import { sb } from '../net.js?v=101';
+import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=101';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=101';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=101';
+import { isHybrid } from '../hybrid.js?v=101';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -18,8 +18,10 @@ export async function renderMesos() {
   // started and was last done (actual workouts), or when it was created if it hasn't started. Inside each status group the
   // newest start comes first; ties (imported mesos share created_at) go by latest training.
   const by = s => mesos.filter(m => s.includes(m.status)).sort(mesoOrder(ranges));
+  // 1.23.5 (A11Y-01): no aria-label. The button's name is its own visible text (name, dates, plan, status), so what a
+  // screen reader or voice control hears always matches what is on screen (WCAG 2.5.3 Label in Name).
   const item = m => { const dates = mesoDates(m, ranges[m.id]);
-    return `<button class="list-btn" data-meso="${m.id}" aria-label="${esc(`${m.name}, ${m.status}, ${dates}`)}"><div class="grow"><b>${esc(m.name)}</b>
+    return `<button class="list-btn" data-meso="${m.id}"><div class="grow"><b>${esc(m.name)}</b>
       <div class="small meso-dates">${esc(dates)}</div>
       <div class="muted small">${m.source === 'rp_import' ? 'RP import · ' : ''}${esc(L.TEMPLATES[m.focus]?.name || '')} · ${m.weeks} wks · ${m.days_per_week} days/wk${isHybrid(m) ? ' · Hybrid Athlete' : ''}</div></div>
       <span class="pill ${m.status === 'active' ? 'on' : ''}">${esc(m.status)}</span></button>`; };

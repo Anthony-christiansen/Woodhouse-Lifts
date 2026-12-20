@@ -3,6 +3,9 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.23.5', title: 'Clearer for screen readers', items: [
+    '<b>Mesocycles list:</b> each program is now read out exactly as it appears on screen — name, dates, plan and status — so voice control and screen readers match what you see.',
+  ] },
   { v: '1.23.3', title: 'Cardio saves you can trust', items: [
     '<b>No double entries:</b> Save cardio shows “Saving…” and can’t be tapped twice.',
     '<b>Works with no signal:</b> the session is kept on your phone, shown as “waiting to sync” and counted in this week’s minutes, then sent once when you’re back online.',

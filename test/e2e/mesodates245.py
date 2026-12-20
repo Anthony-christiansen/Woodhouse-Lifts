@@ -30,7 +30,7 @@ async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox'])
         ctx,pg,errs=await page(br); await pg.goto(B+'#/mesos'); await pg.wait_for_timeout(1400)
-        rows=await pg.evaluate("[...document.querySelectorAll('[data-meso]')].map(b => ({ id: b.dataset.meso, name: b.querySelector('b').textContent, dates: b.querySelector('.meso-dates')?.textContent, label: b.getAttribute('aria-label') }))")
+        rows=await pg.evaluate("[...document.querySelectorAll('[data-meso]')].map(b => ({ id: b.dataset.meso, name: b.querySelector('b').textContent, dates: b.querySelector('.meso-dates')?.textContent, label: b.getAttribute('aria-label'), text: b.innerText }))")
         d={r['id']:r for r in rows}
         ok('every meso row has a date line', rows and all(r['dates'] for r in rows), rows)
         ok('current meso: first and last actual workouts (evening Dec 12 in Denver stays Dec 12)', d.get('m1',{}).get('dates')=='Started Dec 3, 2026 · Last trained Dec 12', d.get('m1'))
@@ -40,7 +40,7 @@ async def main():
         ok('no projected end dates anywhere', not any(re.search(r'\bend', r['dates'] or '', re.I) for r in rows))
         hs=[h.lower() for h in await pg.locator('h2').all_inner_texts()]
         ok('status groups kept: Current, Past', 'current' in hs and 'past' in hs, hs)
-        ok('screen reader hears name, status and dates', all(r['label'] and r['name'] in r['label'] and r['dates'] in r['label'] for r in rows), rows[0])
+        ok('screen reader hears name, status and dates (from the visible text, no aria-label override)', all(r['label'] is None and r['name'] in r['text'] and r['dates'] in r['text'] for r in rows), rows[0])
         ok('no page errors (list)', not errs, errs[:2])
         # meso page
         await pg.locator('[data-meso="m1"]').click(); await pg.wait_for_timeout(1200)
