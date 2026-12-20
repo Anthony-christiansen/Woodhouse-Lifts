@@ -12,6 +12,21 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.23.2 — 2026-12-20 · One program at a time (audit 2026-12-20 MESO-01/02/03)
+
+**For people using the app**
+- A day in a **paused** program, or in a **planned** program while another one is running, opens read-only with "Switch to …". Switching pauses the running program, exactly as it is, then the day opens to log. Before, the planned program was made active next to the running one (two current programs), and a paused program's day started and took sets with no notice.
+- This is checked on the workout screen itself, so a saved link or the browser's back button can't get round it. Nothing is written when such a day opens: a workout already in progress in a paused program, and its sets, stay exactly as they are.
+- **Mark complete** asks first (a completed program can't be switched back to).
+
+**Underneath**
+- `screens/workout.js` `renderWorkout`: the gate runs before any write; a planned program with nothing else running starts through `switch_mesocycle` (was a direct `status: 'active'` update). The switch button calls `switch_mesocycle` (pauses the other active program in one transaction); no signal → nothing changes and it says so.
+- `screens/mesos.js`: confirm on Mark complete.
+- Tests: e2e `meso252.py` (31 checks; 13 fail on 1.23.1, including the double-active write, the paused start and the unconfirmed complete).
+- No database change. Production check (read-only): no account has two active programs.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2); back to `release/v1.23.1`. Tier A, no DB change.
+
 ## 1.23.1 — 2026-12-19 · Audit 2026-12-19 P0 (training logic + UI/UX)
 
 Two audits (Drive: "QA audit & adaptive progression specification", "UI/UX audit"); P0 items. No database change.

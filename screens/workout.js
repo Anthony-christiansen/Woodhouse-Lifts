@@ -1,14 +1,14 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=94';
-import { ic } from '../icons.js?v=94';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=94';
-import { toast, openSheet, closeSheet } from '../ui.js?v=94';
-import { conditioningCard } from '../screens/hybrid.js?v=94';
-import { sprintLogger } from '../screens/sprint.js?v=94';
-import { isHybrid } from '../hybrid.js?v=94';
-import { profile, setBuilder } from '../state.js?v=94';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=94';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=94';
+import * as L from '../logic.js?v=95';
+import { ic } from '../icons.js?v=95';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=95';
+import { toast, openSheet, closeSheet } from '../ui.js?v=95';
+import { conditioningCard } from '../screens/hybrid.js?v=95';
+import { sprintLogger } from '../screens/sprint.js?v=95';
+import { isHybrid } from '../hybrid.js?v=95';
+import { profile, setBuilder } from '../state.js?v=95';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=95';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=95';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -115,6 +115,15 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     return renderWorkout(dayId, 'view');
   }
   setHeader(`Wk ${day.week} · ${dayName(day)}`, '#/meso/' + meso.id, 'workout');
+  // Audit 2026-12-20 MESO-01/02: one program at a time. A paused program's day — or a planned program's while another
+  // one is running — opens read-only until you switch; the switch is switch_mesocycle, which pauses the running program
+  // in the same transaction. This lives here, not in the pickers, so a direct #/workout/<id> link can't skip it.
+  // Nothing is written on the way in: a workout already in progress in a paused program stays exactly as it is.
+  if (!preview && !day.completed_at && !day.skipped_at && ['paused', 'planned'].includes(meso.status)) {
+    let cur = null; try { cur = await activeMeso(); } catch {}
+    const other = cur && cur.status === 'active' && cur.id !== meso.id ? cur : null;
+    if (meso.status === 'paused' || other) return renderWorkout(dayId, 'view', { gate: { other } });
+  }
   const all = await mesoDays(meso.id);
 
   // Guards (in progress elsewhere / an earlier WEEK not done). Days inside a week can be done in any order —
@@ -291,7 +300,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     for (const o of pendingOps('exercise_feedback', o => liftIds.includes(o.values?.workout_exercise_id))) exFb[o.values.workout_exercise_id] = { ...(exFb[o.values.workout_exercise_id] || {}), ...o.values, _queued: true }; }
   if (!day.started_at && !day.completed_at && !preview) {
     await sb.from('workout_days').update({ started_at: new Date().toISOString() }).eq('id', dayId);
-    if (meso.status === 'planned') await sb.from('mesocycles').update({ status: 'active' }).eq('id', meso.id);
+    if (meso.status === 'planned') await sb.rpc('switch_mesocycle', { p_to: meso.id });   // MESO-01: never a second active program
   }
 
   // v1.21.4 (owner's rule): the light week goes by DAY. A day that mostly repeats muscles from earlier days this week
@@ -364,6 +373,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     ${exFbFailed ? `<div class="card warn small" id="exFbProblem" role="alert"><b>Couldn’t load this workout’s exercise ratings</b>${isNetErr(exFbFailed) ? ' (no signal)' : ''}. You may be asked again about an exercise you already rated — your latest answer replaces the earlier one. <button class="sm mt6" type="button">Try again</button></div>` : ''}${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
       ${loggedHere ? `<div class="mt6" id="lateHere"><b>${loggedHere} set${loggedHere > 1 ? 's are' : ' is'} already logged on this day</b> — probably from another phone that synced after the switch. ${lookCtx.loggedAny ? `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Finish or skip ${esc(dayName(lookCtx.live))} to carry on here.` : `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Start this day instead to carry on where ${loggedHere > 1 ? 'they' : 'it'} left off.`}</div>` : ''}
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${lookCtx.live.id}">Back to ${esc(dayName(lookCtx.live))}</button>${lookCtx.loggedAny ? `<button class="sm" data-go="#/meso/${meso.id}">All days</button>` : `<button class="sm" id="startInstead">Start ${esc(dayName(day))} instead</button>`}</div></div>`
+    : preview && lookCtx?.gate ? `<div class="card info small preview-banner" id="switchGate" role="status"><b>${ic('eye')} ${meso.status === 'paused' ? 'Paused program' : 'Not your current program'}</b> — <b>${esc(meso.name)}</b> is ${meso.status === 'paused' ? 'paused' : 'not started'}, so nothing can be logged here yet.
+      ${lookCtx.gate.other ? `<b>${esc(lookCtx.gate.other.name)}</b> is your current program; switching pauses it, kept exactly as it is.` : 'Switch to it to log this day.'}${day.started_at ? ' Sets already logged on this day are kept.' : ''}
+      <div class="grid2 mt8"><button class="primary sm" id="switchProg">Switch to ${esc(meso.name)}</button><button class="sm" data-go="#/meso/${meso.id}">All days</button></div></div>`
     : preview ? `<div class="card info small preview-banner"><b>${ic('eye')} Preview</b> — not started, nothing can be logged here.
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${day.id}">Start this day</button><button class="sm" data-go="#/meso/${meso.id}">All days</button></div></div>` : ''}
     ${day.completed_at ? '<div class="card good small">Finished ✓ — you can still edit sets and ratings.</div>' : ''}
@@ -1147,6 +1159,14 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   if (preview) {   // look, don't touch: nothing can be logged until the day is started
     $$('.card[data-we] input, .card[data-we] button:not([data-info]):not(.lift-flag), #finish, #skipDay, [data-edit]').forEach(el => { el.disabled = true; });
     $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+    // MESO-01/02: switch programs on purpose, then open the day to log it
+    $('#switchProg') && ($('#switchProg').onclick = async e => {
+      const btn = e.currentTarget; btn.disabled = true;
+      const r = await sb.rpc('switch_mesocycle', { p_to: meso.id });
+      if (r.error) { btn.disabled = false; return toast(isNetErr(r.error) ? 'No signal — nothing changed. Switch when you’re back online.' : `Couldn’t switch: ${r.error.message}`, true); }
+      toast(`${meso.name} is now your current program`);
+      if (location.hash !== '#/workout/' + dayId) location.hash = '#/workout/' + dayId; else renderWorkout(dayId);
+    });
     // v1.21.1: nothing logged on the workout in progress → you may start this day instead (your choice, never forced)
     // v1.21.9 (QA audit F03): the server re-checks at the moment you tap — the workout in progress must still have no
     // logged sets (another phone may have logged one since this page loaded) — and switches both days in one step.
