@@ -7,6 +7,9 @@ export const NOTES = [
     '<b>New in Settings → Your data:</b> “Download my data” saves one file with everything in your account — programs, workouts, every set, cardio, ratings and settings.',
     '<b>Only yours, and nothing changes:</b> the file holds just your own account, and downloading it doesn’t change anything in the app.',
   ] },
+  { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
+    '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
+  ] },
   { v: '1.23.3', title: 'Cardio saves you can trust', items: [
     '<b>No double entries:</b> Save cardio shows “Saving…” and can’t be tapped twice.',
     '<b>Works with no signal:</b> the session is kept on your phone, shown as “waiting to sync” and counted in this week’s minutes, then sent once when you’re back online.',

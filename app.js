@@ -1,4 +1,5 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
+import { ENV } from './env.js?v=99';
 import * as L from './logic.js?v=99';
 import * as LEARN from './learn.js?v=99';
 import * as MD from './md.js?v=99';
@@ -14,7 +15,13 @@ import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=99';
 import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=99';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
-export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
+export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)
+// 1.23.4: a staging copy says so on every screen, so nobody mistakes it for their real training log.
+if (ENV.test) {
+  document.title = 'TEST — ' + document.title;
+  const t = document.createElement('div'); t.className = 'test-banner'; t.setAttribute('role', 'note');
+  t.textContent = 'TEST SITE — not your real training log'; document.body.prepend(t);
+}
 // Capture what the confirmation link put in the URL before the router or supabase-js touch it.
 // Implicit flow (not PKCE) on purpose: the link then works even when opened on a different device than sign-up.
 export let authReturn = (() => {

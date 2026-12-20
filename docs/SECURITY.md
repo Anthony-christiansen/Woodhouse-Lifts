@@ -12,6 +12,7 @@ Last reviewed 2026-11-23 against the outside audit of 1.11.5 (2026-11-22).
 | 6 | No Content-Security-Policy | **Fixed 1.12.1.** Meta CSP: self, jsDelivr, this project's Supabase. No inline scripts; the theme script is `theme.js` since 1.13.0. HTML templates checked for unescaped user text. |
 | — | History privacy | Current files are clean, guarded by `test/privacy.check.mjs`. Old commits and PR texts keep earlier text; the owner chose to leave them, because a rewrite can't remove GitHub's PR copies. No secrets were ever committed; only the publishable key, which is public by design. |
 | — | Quality gates | CI runs every suite on each PR (since 2026-11-23), including accessibility. |
+| SEC-01 | Account isolation (audit 2026-12-20) | **Tested.** `test/isolation.check.mjs` (CI): a second account and a signed-out visitor try to read, change, delete, forge and attach to another account's rows in every table, and call every database function with that account's ids; the victim's data must stay byte-identical. The table and function lists are read from the database, so a new one fails the test until it is covered. Proven to catch a leaking policy, an over-broad policy and a leaking `security definer` function. Known reference-only link: `exercise_prefs.exercise_id` can store another account's private exercise id, but never reveals the row. |
 | — | Backups | Weekly off-project backup to the owner's private storage; restore tested from a real backup (Playbook §6.5). |
 
 ## Sign-in review (finding 5)

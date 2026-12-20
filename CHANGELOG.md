@@ -27,6 +27,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 **Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, nothing stored.
 
+## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
+
+**For people using the app**
+- Nothing changes on the real site. The app now refuses to start at any address other than the official one, so a copy of it can never send a sign-in or a set to the wrong place.
+
+**Underneath**
+- New `env.js` chooses the backend from the page address when the database client is created (`startEnv()` in net.js): the real site uses production exactly as before; **localhost never uses production** (owner review): it needs an explicit test project (the test suite's mock declares a fake one, `globalThis.__WL_TEST_ENV`, honoured only on localhost; a configuration naming the production project or key is refused), else the staging project once configured, else it refuses to start; a staging host uses the staging project (empty until the owner approves creating it, so staging refuses to start); any other host shows "can't start here" and stops loading, so no database client is created.
+- `net.js` and `app.js` read the project URL, publishable key and `SITE_URL` from it (same values in production). A staging copy shows a "TEST SITE" bar and "TEST —" in the title.
+- Tests: `test/env.test.mjs` (address → backend table, staging guards); e2e `env254.py` (an unknown address doesn't start and makes no network call; the real address starts; staging banner). Setup plan: `docs/STAGING.md`.
+- No database change.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change.
+
 ## 1.23.3 — 2026-12-20 · Cardio saves you can trust (audit 2026-12-20 CAR-01/02)
 
 **For people using the app**

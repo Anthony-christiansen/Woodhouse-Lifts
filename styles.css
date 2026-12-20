@@ -584,3 +584,6 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .sprint-log [data-out] { flex-basis: 100%; }
 .sprint-log .sp-f { display: inline-flex; flex-direction: column; gap: 2px; }
 .sprint-log .sp-f span { line-height: 1; }
+/* 1.23.4: staging copies only (env.js); never shown on the real site */
+.test-banner { position: sticky; top: 0; z-index: 1000; padding: 6px 12px; text-align: center; font-weight: 700; font-size: 14px;
+  background: var(--warn-bg); color: var(--warn); border-bottom: 2px solid var(--warn-border); }
