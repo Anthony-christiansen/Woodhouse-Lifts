@@ -16,10 +16,10 @@ import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=100';
 
 // Plain-language labels (draft for the owner's review). Keys are the app's existing goal / experience ids.
 export const GOAL_CHOICES = [
-  ['hypertrophy', 'Build muscle', 'Get bigger and fitter. The most common choice.'],
-  ['strength', 'Get stronger', 'Lift heavier on the main lifts, with fewer sets.'],
-  ['hybrid', 'Muscle and a sport', 'Lifting for muscle alongside conditioning for a sport you play.'],
-  ['athletic', 'Power and speed (experimental)', 'Explosive lifting for sport. The app can’t measure speed or jumps, so treat it as an experiment.'],
+  ['hypertrophy', 'Build muscle', 'Get bigger and fitter with moderate weights and moderate reps, working harder as the weeks go on. The most common choice, and a good place to start.'],
+  ['strength', 'Get stronger', 'Lift heavier on the main lifts (like squats, presses and deadlifts) in sets of 3–6 reps, with fewer sets. Sets never go all the way to failure.'],
+  ['hybrid', 'Build muscle and improve athletic performance', 'Lifting to build muscle, plus short conditioning sessions for a sport: walking, running, sprints and jumps that build up over the weeks. Fewer leg sets, so your legs have energy left for the conditioning.'],
+  ['athletic', 'Improve power and speed (experimental)', 'Fast, explosive lifting for sport: the main lifts in sets of 3–5 reps, lifted as quickly as you can with good form and well short of your limit, plus lighter accessory work. Experimental: the app can’t measure speed or jump height, so it can’t tell you whether your power is improving. Pair it with your sport’s own training.'],
 ];
 export const BACKGROUND_CHOICES = [
   ['new', 'New to lifting', 'Less than a year of regular lifting. The plan starts easier: every set stops a couple of reps before you couldn’t do another.'],
