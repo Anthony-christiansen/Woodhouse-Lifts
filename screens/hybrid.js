@@ -1,12 +1,12 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=96';
-import { ic } from '../icons.js?v=96';
-import { esc } from '../format.js?v=96';
-import { toast, openSheet, closeSheet } from '../ui.js?v=96';
-import { sb, durableWrite, isNetErr } from '../net.js?v=96';
-import { check, go, unit } from '../app.js?v=96';
-import { sprintLogger } from './sprint.js?v=96';
+import * as H from '../hybrid.js?v=99';
+import { ic } from '../icons.js?v=99';
+import { esc } from '../format.js?v=99';
+import { toast, openSheet, closeSheet } from '../ui.js?v=99';
+import { sb, durableWrite, isNetErr } from '../net.js?v=99';
+import { check, go, unit } from '../app.js?v=99';
+import { sprintLogger } from './sprint.js?v=99';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
