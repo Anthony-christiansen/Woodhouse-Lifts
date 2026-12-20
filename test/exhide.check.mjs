@@ -26,10 +26,10 @@ ok('another account can\'t change or delete it', (await as(db, A, `select pref f
 ok('restore = remove the preference', (await tryq(A, `delete from public.exercise_prefs where exercise_id = 'cccccccc-0000-0000-0000-00000000000c'`)) === null && (await as(db, A, `select * from public.exercise_prefs`)).length === 0);
 // rollback both ways
 await as(db, A, `insert into public.exercise_prefs (exercise_id, pref) values ('cccccccc-0000-0000-0000-00000000000c', 'hidden')`);
-await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261221000000_exercise_hide.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261221010000_exercise_hide.sql', import.meta.url), 'utf8'));
 ok('rollback: hidden becomes exclude (still never suggested)', (await as(db, A, `select pref from public.exercise_prefs`))[0]?.pref === 'exclude');
 ok('rollback: hidden refused again', (await tryq(A, `update public.exercise_prefs set pref = 'hidden'`)) !== null);
-await db.exec(readFileSync(new URL('../supabase/migrations/20261221000000_exercise_hide.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261221010000_exercise_hide.sql', import.meta.url), 'utf8'));
 ok('re-applied: hidden accepted', (await tryq(A, `update public.exercise_prefs set pref = 'hidden'`)) === null);
 ok('RLS still on', (await db.query(`select relrowsecurity r from pg_class where oid = 'public.exercise_prefs'::regclass`)).rows[0].r === true);
 for (const r of R) console.log(...r);

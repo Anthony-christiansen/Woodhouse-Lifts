@@ -1,4 +1,4 @@
--- Rollback for 20261221000000_exercise_hide. Hidden exercises become "Never" (exclude), so they stay out of
+-- Rollback for 20261221010000_exercise_hide. Hidden exercises become "Never" (exclude), so they stay out of
 -- suggestions and swaps; they only reappear in the Library list. Nothing in training history changes.
 begin;
 update public.exercise_prefs set pref = 'exclude', substitute_id = null where pref = 'hidden';
