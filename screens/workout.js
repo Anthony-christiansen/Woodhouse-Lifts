@@ -1,14 +1,14 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=95';
-import { ic } from '../icons.js?v=95';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=95';
-import { toast, openSheet, closeSheet } from '../ui.js?v=95';
-import { conditioningCard } from '../screens/hybrid.js?v=95';
-import { sprintLogger } from '../screens/sprint.js?v=95';
-import { isHybrid } from '../hybrid.js?v=95';
-import { profile, setBuilder } from '../state.js?v=95';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=95';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=95';
+import * as L from '../logic.js?v=96';
+import { ic } from '../icons.js?v=96';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=96';
+import { toast, openSheet, closeSheet } from '../ui.js?v=96';
+import { conditioningCard } from '../screens/hybrid.js?v=96';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=96';
+import { isHybrid } from '../hybrid.js?v=96';
+import { profile, setBuilder } from '../state.js?v=96';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=96';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=96';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -1305,7 +1305,10 @@ export async function renderCardio() {
   setHeader('Cardio', '#/explore', 'explore');
   const since = new Date(); since.setDate(since.getDate() - 8 * 7);
   const from = weekStart(since);
-  const [list, wsets] = await Promise.all([cardioSince(isoDay(from)), workoutCardioSince(from.toISOString())]);
+  const [served, wsets] = await Promise.all([cardioSince(isoDay(from)), workoutCardioSince(from.toISOString())]);
+  // Audit 2026-12-20 CAR-02: a session saved on this phone and not yet synced is shown (and counted) until it lands
+  const pend = pendingOps('cardio_sessions', o => o.kind === 'upsert' && o.values?.id && !served.some(c => c.id === o.values.id)).map(o => ({ ...o.values, _queued: true }));
+  const list = [...pend, ...served].sort((a, b) => String(b.performed_on).localeCompare(String(a.performed_on)));
   const all = cardioItems(list, wsets);
   const ws = weekStart();
   const weeks = Array.from({ length: 8 }, (_, i) => { const s = new Date(ws); s.setDate(s.getDate() - (7 - i) * 7); return s; });
@@ -1340,17 +1343,34 @@ export async function renderCardio() {
           <text x="${i * 40 + 20}" y="119" font-size="9" text-anchor="middle">${w.s.getMonth() + 1}/${w.s.getDate()}</text>`; }).join('')}</svg></div>
     <h2>Recent</h2>
     ${list.length ? `<div class="card"><table><tr><th>Date</th><th>Activity</th><th>Min</th><th>RPE</th><th>Load</th><th></th></tr>
-      ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}</td>
-        <td>${fmt(c.minutes)}</td><td>${c.rpe}</td><td>${fmt(L.cardioLoad(c))}</td><td><button class="ghost sm danger" data-del="${c.id}" aria-label="Delete this cardio session">${ic('x')}</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No cardio logged yet.</p>'}`;
+      ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}${c._queued ? ' <span class="pill tiny-pill">waiting to sync</span>' : ''}</td>
+        <td>${fmt(c.minutes)}</td><td>${c.rpe}</td><td>${fmt(L.cardioLoad(c))}</td><td>${c._queued ? '' : `<button class="ghost sm danger" data-del="${c.id}" aria-label="Delete this cardio session">${ic('x')}</button>`}</td></tr>`).join('')}</table></div>` : '<p class="muted">No cardio logged yet.</p>'}`;
   $$('[data-rpe]').forEach(b => b.onclick = () => { rpe = +b.dataset.rpe; $$('[data-rpe]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('#rpeLbl').textContent = `${rpe} · ${RPE_WORDS[rpe]}`; });
   $('#sprintCard')?.addEventListener('toggle', function once() { sprintLogger($('#sprintMount'), { slot: 'sprint', units: unit() === 'kg' ? 'metric' : 'imperial' }).catch(e => { console.error(e); $('#sprintMount').innerHTML = '<div class="muted small">Couldn’t load the sprint log.</div>'; }); this.removeEventListener('toggle', once); });
+  // Audit 2026-12-20 CAR-01/02: one save at a time (the button is disabled while saving), through the offline queue,
+  // as an upsert by an id made here — a double tap, a retry or an offline replay can never add a second session.
+  let saveId = uuid(), saving = false;
   $('#f').onsubmit = async e => {
-    e.preventDefault(); const fd = new FormData(e.target);
-    check(await sb.from('cardio_sessions').insert({ activity: fd.get('activity'), performed_on: fd.get('date') || today(), minutes: Number(fd.get('minutes')), rpe,
-      avg_hr: fd.get('hr') ? Number(fd.get('hr')) : null, distance: fd.get('dist') ? Number(fd.get('dist')) : null,
-      distance_unit: fd.get('dist') ? fd.get('du') : null, notes: fd.get('notes') || null }));
-    toast('Cardio saved'); renderCardio();
+    e.preventDefault(); if (saving) return;
+    const fd = new FormData(e.target), btn = e.target.querySelector('button.primary');
+    const minutes = Number(fd.get('minutes')), hr = fd.get('hr') ? Number(fd.get('hr')) : null, dist = fd.get('dist') ? Number(fd.get('dist')) : null;
+    if (!(minutes > 0 && minutes <= 600)) return toast('Minutes: more than 0, up to 600', true);   // the database's own limits
+    if (hr != null && !(hr >= 30 && hr <= 230)) return toast('Avg heart rate: 30–230, or leave it empty', true);
+    if (dist != null && !(dist >= 0)) return toast('Distance can’t be negative', true);
+    saving = true; btn.disabled = true; btn.textContent = 'Saving…';
+    const res = await durableWrite({ kind: 'upsert', table: 'cardio_sessions', onConflict: 'id', values: { id: saveId, activity: fd.get('activity'), performed_on: fd.get('date') || today(),
+      minutes, rpe, avg_hr: hr, distance: dist, distance_unit: dist != null ? fd.get('du') : null, notes: fd.get('notes') || null } });
+    saving = false;
+    if (res === 'failed') { saveId = uuid(); btn.disabled = false; btn.textContent = 'Save cardio';
+      return toast('Couldn’t save this cardio — the server refused it. Your entry is still here; the refused copy is in Settings → Sync problems.', true, 7000); }
+    toast(res === 'queued' ? 'Saved on this phone — it syncs automatically' : 'Cardio saved'); renderCardio();
   };
-  $$('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Delete this cardio entry?')) return; check(await sb.from('cardio_sessions').delete().eq('id', b.dataset.del)); renderCardio(); });
+  $$('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete this cardio entry?')) return;
+    b.disabled = true;
+    const { error } = await sb.from('cardio_sessions').delete().eq('id', b.dataset.del);
+    if (error) { b.disabled = false; return toast(isNetErr(error) ? 'No signal — nothing was deleted. Try again when you’re back online.' : `Couldn’t delete: ${error.message}`, true); }
+    renderCardio();
+  });
 }
 
