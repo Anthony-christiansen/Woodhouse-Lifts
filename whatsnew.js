@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.26.0', title: 'A simpler way to set up your first plan', items: [
+    '<b>New accounts get five quick questions:</b> your goal, how much lifting you’ve done, your equipment, your week and any sore spots. The plan builder then opens with your answers filled in.',
+    '<b>Your experience and workout length now follow your account</b>, so a second phone starts with them too. Anything already set on a phone stays as it is.',
+  ] },
   { v: '1.24.0', title: 'Choose how much the app explains', items: [
     '<b>New in Settings: Guided, Balanced or Detailed.</b> It only changes how much is explained on screen; your plan, weights, sets and reps-in-reserve stay exactly the same in every view. The Guided and Detailed screens arrive in the next updates, so for now all three look the same.',
     '<b>Nothing changes until you choose:</b> everyone starts on Balanced, which is the screen you know. Your choice is saved to your account, so it follows you to another phone.',

@@ -12,6 +12,22 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.26.0 — 2026-12-20 · First-run setup: five plain questions (readiness plan O2; ONB-01, ONB-02)
+
+**For people using the app**
+- A new account's **Build my first plan** now opens a short setup, one topic per screen: your goal (Build muscle, Get stronger, Muscle and a sport, Power and speed), how much lifting you've done (plus how much the app should explain, suggested from that), equipment, your week (days, minutes, sore spots), then a plain summary. **Build my plan** opens the plan builder with everything filled in; nothing is created until you start the plan there, exactly as before. **Skip, I'll set it up myself** goes straight to the builder.
+- Every answer is a setting the app already had, so nothing is asked twice: equipment and sore spots are the ones in Settings; experience, workout length and the detail level are saved to your account.
+- Experience, workout length and effort mode now follow the account (ONB-01): a phone that has none takes them from the account; a phone that has its own keeps it. The builder's own taps also save them to the account.
+- No signal on **Build my plan**: "Not saved", nothing changes, your answers stay.
+- Existing accounts with a plan see no change.
+
+**Underneath**
+- New `screens/setup.js` (route `#/setup`) and `account-prefs.js` (`hydrateFromAccount`, `saveToAccount`, `syncQuietly`; auth user metadata keys `experience`, `session_minutes`, `effort_mode`). No database change.
+- The plan still comes from the existing builder and engine; setup calculates nothing. Goal and day labels are a draft for the owner's review.
+- Tests: `test/setup.test.mjs` (the engine reaches neither module; account values fill gaps only and are validated; setup writes only existing settings, the same way Settings does) and e2e `setup257.py` (46 checks).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. Saved metadata keys are simply ignored; the welcome button goes back to the builder.
+
 ## 1.24.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
 
 **For people using the app**

@@ -1,18 +1,20 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { detailOf, markDetail } from './detail.js?v=98';
-import * as L from './logic.js?v=98';
-import * as LEARN from './learn.js?v=98';
-import * as MD from './md.js?v=98';
-import { ICONS, ic } from './icons.js?v=98';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=98';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=98';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=98';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=98';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=98';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=98';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=98';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=98';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=98';
+import { detailOf, markDetail } from './detail.js?v=100';
+import { hydrateFromAccount } from './account-prefs.js?v=100';
+import { renderSetup } from './screens/setup.js?v=100';
+import * as L from './logic.js?v=100';
+import * as LEARN from './learn.js?v=100';
+import * as MD from './md.js?v=100';
+import { ICONS, ic } from './icons.js?v=100';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=100';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=100';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=100';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=100';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=100';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=100';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=100';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=100';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=100';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = 'https://anthony-christiansen.github.io/Woodhouse-Lifts/';
@@ -26,7 +28,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.24.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.26.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -188,7 +190,7 @@ export const routes = {
   '': renderHome, mesos: renderMesos, train: renderMesos, new: renderBuilder, meso: renderMeso, workout: renderWorkout,
   explore: renderExplore, history: renderHistory, progress: renderProgress, volume: renderVolume,
   cardio: renderCardio, library: renderLibrary, exercises: () => renderLibrary('exercises'), templates: () => renderLibrary('templates'),
-  settings: renderSettings, learn: renderLearn, stats: renderStats, logic: renderLogic, feedback: renderFeedback, summary: renderSummary,
+  settings: renderSettings, setup: renderSetup, learn: renderLearn, stats: renderStats, logic: renderLogic, feedback: renderFeedback, summary: renderSummary,
 };
 export async function route() {
   closeSheet(); document.body.classList.remove('has-next');
@@ -202,6 +204,7 @@ export async function route() {
   }
   if (!session) { tabs.hidden = true; return renderAuth(); }
   markDetail(detailOf(session));   // 1.24.0: display preference only (detail.js)
+  hydrateFromAccount(session);     // 1.26.0 (ONB-01): experience, session length, effort mode from the account, if this phone has none
   if (awaitingNewPassword) return renderNewPassword(true);
   qMigrateLegacy();
   if (Object.keys(qLoad()).length || oLoad().length) { syncBadge(); syncAll(); }
