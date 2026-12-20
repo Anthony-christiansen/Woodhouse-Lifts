@@ -13,7 +13,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 ---
 
 
-## 1.23.5 — 2026-12-20 · Accessibility gate that really fails (A11Y-01)
+## 1.25.1 — 2026-12-20 · Accessibility gate that really fails (A11Y-01)
 
 **For people using the app**
 - The Mesocycles list reads each program exactly as shown: name, dates, plan and status. Before, its spoken label left out the "Balanced · 5 wks · 4 days/wk" line (WCAG 2.5.3, Label in Name).
@@ -30,6 +30,34 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - Regression: the new `a11y.py` exits 1 on the old Mesos screen and 0 on the fixed one. `e2e-exit.check` fails on the old `a11y.py`.
 
 **Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. No data change.
+
+## 1.25.0 — 2026-12-20 · Download my data (readiness plan PRIV-01, part 1)
+
+**For people using the app**
+- Settings → **Your data** → **Download my data**: one JSON file with every row your account holds (programs, days, exercises in them, every set, ratings, exercises you added, favourites/exclusions, templates, cardio, conditioning and activity logs, feedback you sent, deleted-set markers, profile). The shared exercise library and other accounts' data are never in it.
+- Read-only: nothing is written. All or nothing: if any read fails (no signal, a server error) no file is offered, and it says "Not downloaded". If changes on this phone are still waiting to sync, the note says they aren't in the file yet.
+
+**Underneath**
+- New `export.js`: `EXPORT_TABLES` (table, owner column, unique paging key), `collectExport` (every read filtered on the owner column on top of row-level security, ordered, paged 1000 at a time; refuses any row that isn't yours), `downloadJson`.
+- `test/export.check.mjs` (all migrations, PGlite): every public table with a `user_id`/`owner_id` column (and profiles) must be listed, with a unique paging key; as each of two accounts the exact page query returns all of its rows and none of the other's; signed out reads nothing. Mutation-checked (dropping a table from the list fails it).
+- `test/export.test.mjs` (paging past 1000, owner filter on every read, failure → no data, leaked row → refused; mutation-checked) and e2e `export256.py` (33 checks: the file, isolation, read-only, failures, unsynced note, keyboard, 44 px, 320 px).
+- Test mock: `.range()` paging honours `.eq()` (`__ranges`, `__LEAK`).
+- No database change, no new server function.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, nothing stored.
+
+## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
+
+**For people using the app**
+- Nothing changes on the real site. The app now refuses to start at any address other than the official one, so a copy of it can never send a sign-in or a set to the wrong place.
+
+**Underneath**
+- New `env.js` chooses the backend from the page address when the database client is created (`startEnv()` in net.js): the real site uses production exactly as before; **localhost never uses production** (owner review): it needs an explicit test project (the test suite's mock declares a fake one, `globalThis.__WL_TEST_ENV`, honoured only on localhost; a configuration naming the production project or key is refused), else the staging project once configured, else it refuses to start; a staging host uses the staging project (empty until the owner approves creating it, so staging refuses to start); any other host shows "can't start here" and stops loading, so no database client is created.
+- `net.js` and `app.js` read the project URL, publishable key and `SITE_URL` from it (same values in production). A staging copy shows a "TEST SITE" bar and "TEST —" in the title.
+- Tests: `test/env.test.mjs` (address → backend table, staging guards); e2e `env254.py` (an unknown address doesn't start and makes no network call; the real address starts; staging banner). Setup plan: `docs/STAGING.md`.
+- No database change.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change.
 
 ## 1.23.3 — 2026-12-20 · Cardio saves you can trust (audit 2026-12-20 CAR-01/02)
 

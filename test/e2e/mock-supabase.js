@@ -1,3 +1,5 @@
+// 1.23.4: the explicit local test configuration (env.js): this suite talks to a fake project, never to the real database.
+globalThis.__WL_TEST_ENV = { supabaseUrl: 'https://localtest000.supabase.co', supabaseKey: 'sb_publishable_LOCALTEST' };
 // v1.21.19: other suites never see the What's new card (it would cover Home); whatsnew233 opts in with window.__WHATSNEW.
 try { if (!window.__WHATSNEW && !localStorage.getItem('wl_whatsnew_seen:u1')) localStorage.setItem('wl_whatsnew_seen:u1', '999.0.0'); } catch {}
 const meso = { id: 'm1', name: 'Whole Body Meso A', weeks: 5, days_per_week: 4, status: 'active', focus: 'whole', priorities: {} };
@@ -44,7 +46,7 @@ const fixtures = {
     plan: [{ label: 'Workout 1', slots: [{ muscle: 'Quads', exerciseId: 'e5', sets: 2 }, { muscle: 'Cardio', exerciseId: 'c1', sets: 1 }] }, { label: 'Workout 2', slots: [{ muscle: 'Chest', exerciseId: 'e1', sets: 2 }] }] }],
 };
 function builder(table) {
-  let notIn = null, inDays = null, sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
+  let rng = null, notIn = null, inDays = null, sel = '', single = false, maybe = false, payload = null, inIds = null, statusIn = null, lim = null, del = false, eqs = [], notSup = false;
   const b = new Proxy({}, { get(_, k) {
     if (k === 'then') return (res, rej) => {
       let data = fixtures[table] || [];
@@ -74,6 +76,9 @@ function builder(table) {
       if (table === 'mesocycles' && lim) data = data.slice(0, lim);
       if (table === 'workout_exercises' && inIds && inIds.some(id => /s\d+$/.test(id))) data = inIds.map(id => ({ id, exercises: { load_type: 'weighted' }, workout_days: { week: +id.match(/s(\d+)$/)[1] + 1, mesocycle_id: 'm0', mesocycles: { name: 'Test Meso', weeks: 8 } } }));
       if (table === 'workout_exercises' && window.__INSIGHT_MESO && inIds && inIds.some(id => /s\d+$/.test(id))) data = data.map(w => ({ ...w, workout_days: { ...w.workout_days, mesocycle_id: window.__INSIGHT_MESO } }));   // test hook: whose meso those sessions were in
+      if (rng && !payload && !del) { (window.__ranges = window.__ranges || []).push([table, eqs.slice(), rng]);   // v1.25.0: paged reads ("Download my data") honour .eq() and .range()
+        if (!window.__LEAK) data = data.filter(r => eqs.every(([c, v]) => r[c] === v));   // test hook: __LEAK = a server that ignores the owner filter
+        data = data.slice(rng[0], rng[1] + 1); }
       if (!payload && !del && window.__READ_ERR) { const e = window.__READ_ERR(table); if (e) return Promise.resolve({ data: null, error: e }).then(res, rej); }   // test hook: a read of this table fails (return an error object, or null to let it through)
       if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);   // test hook: no signal at all
       if (payload && window.__FAIL_NET) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
@@ -104,6 +109,7 @@ function builder(table) {
     if (k === 'select') return (cols) => { sel = cols || ''; return b; };
     if (k === 'eq') return (col, v) => { eqs.push([col, v]); return b; };
     if (k === 'limit') return n => { lim = n; return b; };
+    if (k === 'range') return (from, to) => { rng = [from, to]; return b; };
     if (k === 'not') return (col, op, val) => { if (col === 'superseded_at') notSup = true; if (col === 'mesocycle_id' && op === 'in') notIn = String(val).replace(/[()]/g, '').split(','); return b; };
     if (k === 'maybeSingle') return () => { maybe = true; return b; };
     if (k === 'in') return (col, vals) => { if (col === 'id') inIds = vals; if (col === 'status') statusIn = vals; if (col === 'workout_day_id') inDays = vals; return b; };

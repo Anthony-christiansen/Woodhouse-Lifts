@@ -3,8 +3,15 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
-  { v: '1.23.5', title: 'Clearer for screen readers', items: [
+  { v: '1.25.1', title: 'Clearer for screen readers', items: [
     '<b>Mesocycles list:</b> each program is now read out exactly as it appears on screen — name, dates, plan and status — so voice control and screen readers match what you see.',
+  ] },
+  { v: '1.25.0', title: 'Download your data', items: [
+    '<b>New in Settings → Your data:</b> “Download my data” saves one file with everything in your account — programs, workouts, every set, cardio, ratings and settings.',
+    '<b>Only yours, and nothing changes:</b> the file holds just your own account, and downloading it doesn’t change anything in the app.',
+  ] },
+  { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
+    '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
   ] },
   { v: '1.23.3', title: 'Cardio saves you can trust', items: [
     '<b>No double entries:</b> Save cardio shows “Saving…” and can’t be tapped twice.',

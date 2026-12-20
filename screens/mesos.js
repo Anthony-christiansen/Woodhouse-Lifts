@@ -18,7 +18,7 @@ export async function renderMesos() {
   // started and was last done (actual workouts), or when it was created if it hasn't started. Inside each status group the
   // newest start comes first; ties (imported mesos share created_at) go by latest training.
   const by = s => mesos.filter(m => s.includes(m.status)).sort(mesoOrder(ranges));
-  // 1.23.5 (A11Y-01): no aria-label. The button's name is its own visible text (name, dates, plan, status), so what a
+  // 1.25.1 (A11Y-01): no aria-label. The button's name is its own visible text (name, dates, plan, status), so what a
   // screen reader or voice control hears always matches what is on screen (WCAG 2.5.3 Label in Name).
   const item = m => { const dates = mesoDates(m, ranges[m.id]);
     return `<button class="list-btn" data-meso="${m.id}"><div class="grow"><b>${esc(m.name)}</b>
