@@ -1,4 +1,5 @@
-# 1.26.0 (readiness plan O2, ONB-01/02): five-question setup, then the builder with the answers filled in. Synthetic data.
+# 1.26.0 (readiness plan O2, ONB-01/02): five-question setup, then the suggested plan (O3) and, through Customize, the
+# builder with the answers filled in. Synthetic data.
 #  - a new account's "Build my first plan" opens the setup; Skip goes straight to today's builder;
 #  - the answers write the existing settings only (profile equipment, sore spots, account experience / session length /
 #    detail) and nothing else; the builder opens with goal, days, time, experience and starting effort filled in;
@@ -83,7 +84,8 @@ async def main():
         ok('build: nothing created (no RPC)', rp==[], rp)
         ls=await pg.evaluate("[localStorage.getItem('wl_experience'), localStorage.getItem('wl_session_minutes')]")
         ok('build: this phone has the same values', ls==['new','60'], ls)
-        ok('build: opens the builder', pg.url.endswith('#/new'), pg.url)
+        ok('build: shows the suggested plan, ready to start (O3)', pg.url.endswith('#/new') and await pg.is_visible('#create') and await pg.is_visible('#customize'), pg.url)
+        await pg.click('#customize'); await pg.wait_for_timeout(500); await pg.click('#back1'); await pg.wait_for_timeout(500)   # the builder's first step
         ok('builder: goal Get stronger filled in', await checked(pg,'[data-goal]')==['strength'])
         ok('builder: 3 days and 60 min filled in', await checked(pg,'[data-days]')==['3'] and await checked(pg,'[data-min]')==['60'])
         ok('builder: experience New filled in', await checked(pg,'[data-exp]')==['new'])
@@ -99,7 +101,7 @@ async def main():
         ok('no signal: account not changed, phone not changed', (await pg.evaluate('window.__META')).get('experience') is None and await pg.evaluate("localStorage.getItem('wl_experience')") is None)
         ok('no signal: button usable again', await pg.is_enabled('#next') and (await pg.inner_text('#next')).strip()=='Build my plan')
         await pg.evaluate('window.__FAIL_NET=false'); await pg.click('#next'); await pg.wait_for_timeout(1200)
-        ok('signal back: the same answers save and the builder opens', pg.url.endswith('#/new') and (await pg.evaluate('window.__META')).get('experience')=='some')
+        ok('signal back: the same answers save and the plan opens', pg.url.endswith('#/new') and (await pg.evaluate('window.__META')).get('experience')=='some')
         ok('no page errors (no signal)', not errs, errs[:2]); await ctx.close()
         # 3. Skip: today's builder, nothing saved
         ctx,pg,errs=await page(br, NEW, hash='#/setup')

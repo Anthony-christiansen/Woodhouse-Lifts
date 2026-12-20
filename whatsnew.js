@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.30.0', title: 'Start your first plan in one tap', items: [
+    '<b>After the setup questions you see your plan in plain words:</b> each day, its exercises and how many sets, fitted to the time you have.',
+    '<b>Start this plan</b> and you’re ready for your first workout. Want to change something first? <b>Customize</b> opens the full editor, but you never have to use it.',
+  ] },
   { v: '1.26.0', title: 'A simpler way to set up your first plan', items: [
     '<b>New accounts get five quick questions:</b> your goal, how much lifting you’ve done, your equipment, your week and any sore spots. The plan builder then opens with your answers filled in.',
     '<b>Your experience and workout length now follow your account</b>, so a second phone starts with them too. Anything already set on a phone stays as it is.',
