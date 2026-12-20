@@ -12,6 +12,29 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.27.0 — 2026-12-21 · Remove exercises you no longer want (EX-DEL)
+
+**For people using the app**
+- Every exercise in the Library has **Remove**, built-in ones included.
+  - One of your own that no workout has used: removed for good.
+  - One your past workouts use, or a built-in one: **hidden**. It's no longer listed, suggested by the builder, or offered in Replace and Add exercise. Your past workouts and progress keep it.
+- **Library → Hidden (n) → Restore** brings a hidden exercise back.
+- An exercise already in a planned workout stays there until you replace it (the dialog says so).
+- Before this, deleting your own exercise failed with "In use by a workout — can't delete", and built-in exercises couldn't be removed at all (owner report, 2026-12-20).
+
+**Underneath**
+- Migration `20261221000000_exercise_hide.sql` (additive): `exercise_prefs.pref` also accepts `hidden`. No row changes; row-level security unchanged.
+  - Rollback: `supabase/ops/rollback_20261221000000_exercise_hide.sql` turns hidden back into exclude, so the exercise is still never suggested.
+  - **Not applied to production**: this needs the owner's separate approval.
+- `loadPrefs` hands a hidden exercise to the engine as `exclude`, so the training engine is unchanged.
+- History can't lose its exercise: `workout_exercises.exercise_id` stays `ON DELETE RESTRICT`. The app only removes your own exercise when the database allows it. A refusal (23503) means hidden instead.
+- Tests:
+  - `test/exhide.check.mjs`, run in CI: used exercises can't be deleted but can be hidden; values are validated; another account can't see or change your list; the rollback works both ways.
+  - `test/e2e/exdel258.py` (25 checks).
+  - The mock gained a `__DEL_ERR` hook.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. If the migration was applied, run the rollback file.
+
 ## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
 
 **For people using the app**

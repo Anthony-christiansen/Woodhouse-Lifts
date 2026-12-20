@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.27.0', title: 'Remove exercises you don’t want', items: [
+    '<b>Every exercise in the Library now has Remove.</b> One you made and never used is removed for good. One your past workouts use, or a built-in one, is <b>hidden</b>: it’s no longer listed, suggested or offered as a swap, and your history keeps it.',
+    '<b>Changed your mind?</b> Library → <b>Hidden</b> → Restore.',
+  ] },
   { v: '1.23.4', title: 'Only the real Woodhouse Lifts', items: [
     '<b>The app only starts at its official address.</b> A copy opened anywhere else won’t start, so your sign-in and your sets can only ever go to your real account.',
   ] },

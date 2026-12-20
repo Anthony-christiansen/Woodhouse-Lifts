@@ -1,14 +1,14 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=97';
-import * as LEARN from '../learn.js?v=97';
-import * as MD from '../md.js?v=97';
-import { ic } from '../icons.js?v=97';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=97';
-import { toast } from '../ui.js?v=97';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=97';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=97';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=97';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=97';
+import * as L from '../logic.js?v=102';
+import * as LEARN from '../learn.js?v=102';
+import * as MD from '../md.js?v=102';
+import { ic } from '../icons.js?v=102';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=102';
+import { toast, openSheet, closeSheet } from '../ui.js?v=102';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=102';
+import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=102';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=102';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=102';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -250,9 +250,11 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
   const prefs = new Map(prefList.map(p => [p.exercise_id, p]));
   let mf = decodeURIComponent(filter || ''), q = '';
   const draw = () => {
-    const shown = list.filter(e => (!mf || e.muscle_group === mf) && (!q || e.name.toLowerCase().includes(q)));
+    // 1.27.0 (EX-DEL): exercises you removed but your history uses are hidden: not listed here, never suggested.
+    const hiddenIds = new Set(prefList.filter(p => p.hidden).map(p => p.exercise_id)), hidden = list.filter(e => hiddenIds.has(e.id));
+    const shown = list.filter(e => !hiddenIds.has(e.id) && (!mf || e.muscle_group === mf) && (!q || e.name.toLowerCase().includes(q)));
     app.innerHTML = head + `
-      <input id="q" placeholder="Search ${list.length} exercises" value="${esc(q)}"><div class="spacer"></div>
+      <input id="q" placeholder="Search ${list.length - hidden.length} exercises" value="${esc(q)}"><div class="spacer"></div>
       <div class="chips">${['', ...L.MUSCLES, 'Cardio'].map(m => `<button class="chip ${m === mf ? 'sel' : ''}" data-mf="${m}">${m || 'All'}</button>`).join('')}</div>
       <div class="spacer"></div>
       <div class="muted tiny">${ic('star')} <b>Favorite</b> = the builder picks it first · ${ic('ban')} <b>Never</b> = the builder and swaps never pick it (you choose what to use instead). Tap again to undo. Your choices only.</div>
@@ -262,7 +264,10 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
         ${pf?.pref === 'exclude' ? `<div class="sub"><label for="sub-${e.id}" class="tiny">Use instead</label><select id="sub-${e.id}" data-sub="${e.id}"><option value="">— autofill decides —</option>${list.filter(x => x.muscle_group === e.muscle_group && x.id !== e.id).map(x => `<option value="${x.id}" ${pf.substitute_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}</div>
         <button class="ghost sm pref ${pf?.pref === 'favorite' ? 'on' : ''}" data-fav="${e.id}" aria-pressed="${pf?.pref === 'favorite'}" aria-label="${pf?.pref === 'favorite' ? 'Remove from favorites' : 'Mark as favorite'}: ${esc(e.name)}">${ic('star', pf?.pref === 'favorite' ? 'fill' : '')}<span class="pref-lbl" aria-hidden="true">Favorite</span></button>
         <button class="ghost sm pref ${pf?.pref === 'exclude' ? 'bad' : ''}" data-excl="${e.id}" aria-pressed="${pf?.pref === 'exclude'}" aria-label="${pf?.pref === 'exclude' ? 'Allow again' : 'Never pick'}: ${esc(e.name)}">${ic('ban')}<span class="pref-lbl" aria-hidden="true">Never</span></button>
-        ${e.owner_id ? `<button class="ghost sm danger" data-del="${e.id}" aria-label="Delete ${esc(e.name)}">${ic('x')}</button>` : ''}</div>`; }).join('') || '<p class="muted">No matches.</p>'}</div>
+        <button class="ghost sm pref danger" data-rm="${e.id}" aria-label="Remove: ${esc(e.name)}">${ic('x')}<span class="pref-lbl" aria-hidden="true">Remove</span></button></div>`; }).join('') || '<p class="muted">No matches.</p>'}</div>
+      ${hidden.length ? `<details class="card" id="hiddenEx"><summary><b>Hidden (${hidden.length})</b> <span class="muted tiny">— removed by you; your past workouts keep them</span></summary>
+        ${hidden.map(e => `<div class="row exrow"><div class="grow">${esc(e.name)}<div class="muted tiny">${esc(e.muscle_group)} · ${esc(e.equipment || '')}</div></div>
+          <button class="ghost sm" data-restore="${e.id}" aria-label="Restore: ${esc(e.name)}">Restore</button></div>`).join('')}</details>` : ''}
       <div class="card"><h3>Add your own</h3><form id="f">
         <label>Name</label><input name="name" required>
         <div class="row"><div class="grow"><label>Muscle</label><select name="mg">${[...L.MUSCLES, 'Cardio'].map(m => `<option ${m === mf ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
@@ -285,14 +290,40 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
     $$('[data-fav]').forEach(b => b.onclick = async () => { const id = b.dataset.fav; await setPref(id, prefs.get(id)?.pref === 'favorite' ? null : 'favorite'); refresh(); });
     $$('[data-excl]').forEach(b => b.onclick = async () => { const id = b.dataset.excl; await setPref(id, prefs.get(id)?.pref === 'exclude' ? null : 'exclude'); refresh(); });
     $$('[data-sub]').forEach(sel => sel.onchange = async () => { await setPref(sel.dataset.sub, 'exclude', sel.value || null); toast('Saved'); refresh(); });
-    $$('[data-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('Delete this exercise?')) return;
-      const r = await sb.from('exercises').delete().eq('id', b.dataset.del);
-      if (r.error) toast('In use by a workout — can’t delete', true); else { setExCache(null); renderLibrary('exercises'); }
+    // 1.27.0 (EX-DEL, owner request): Remove works on every exercise. Your own, never used: removed for good. Used by any
+    // workout (the database keeps history pointing at it) or built in: hidden. It leaves this list, the builder and swaps;
+    // past workouts and progress keep it; Hidden, Restore brings it back. Nothing in your training history changes.
+    $$('[data-rm]').forEach(b => b.onclick = () => {
+      const e = list.find(x => x.id === b.dataset.rm); if (!e) return;
+      const own = !!e.owner_id;
+      openSheet(`<h3>Remove ${esc(e.name)}?</h3>
+        <p class="small">${own ? 'If you’ve never used it, it’s removed for good. If any workout used it, it’s <b>hidden</b> instead, so your past workouts keep it.'
+          : 'Built-in exercises stay in the app, so it’s <b>hidden</b>.'} A hidden exercise isn’t listed or suggested any more. You can bring it back any time under <b>Hidden</b>.</p>
+        <p class="muted tiny">Already in a planned workout? It stays there until you replace it.</p>
+        <div class="grid2 mt10"><button class="sm" data-rmno>Cancel</button><button class="sm danger" data-rmyes>${own ? 'Remove' : 'Hide'}</button></div>`, panel => {
+        panel.querySelector('[data-rmno]').onclick = () => closeSheet();
+        panel.querySelector('[data-rmyes]').onclick = async ev => {
+          ev.target.disabled = true;
+          if (own) {
+            const r = await removeOwnExercise(e.id);
+            if (!r.error) { closeSheet(); toast('Removed'); setExCache(null); renderLibrary('exercises'); return; }
+            if (r.error.code !== '23503') { ev.target.disabled = false; toast(isNetErr(r.error) ? 'Not saved: no signal' : 'Not saved', true); return; }   // 23503: a workout uses it
+          }
+          try { await setPref(e.id, 'hidden'); } catch (err) { ev.target.disabled = false; toast('Not saved', true); return; }
+          closeSheet(); toast('Hidden: your past workouts keep it'); refresh();
+        };
+      });
+    });
+    $$('[data-restore]').forEach(b => b.onclick = async () => {
+      try { await setPref(b.dataset.restore, null); } catch (err) { toast('Not saved', true); return; }
+      toast('Restored'); refresh();
     });
   };
   draw();
 }
+
+// 1.27.0 (EX-DEL): remove one of your own exercises. The database refuses (23503) when any workout uses it.
+const removeOwnExercise = id => sb.from('exercises').delete().eq('id', id);
 
 // ---------- injuries & sore spots (shared by Settings and the meso builder) ----------
 export const myAreas = () => L.avoidedAreas(profile?.avoid_tags || []);
