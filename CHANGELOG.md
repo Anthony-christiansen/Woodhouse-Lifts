@@ -43,6 +43,8 @@ Two audits (Drive: "QA audit & adaptive progression specification", "UI/UX audit
 
 Tests: logic (updated for the new step rule + audit block + R75 block with 374,400 property cases; older assertions that relied on a null RIR raising the load or on reps above the range were updated to the new contract), activity rules (SPR-01, completeness), e2e `audit249.py` (14), `logset250.py`, new `r75_251.py` (skipped-slot matching, range clamp, 25 reps saved untruncated); `rel18`, `rel19`, `midmeso150`, `workout200`, `forkcarry243`, `sprint248` updated.
 
+**Rollback:** `git revert d644236` (squash merge of PR #75, so no `-m 1`), bump the patch version and every `?v=`, push (§6.2); rollback point `release/v1.23.0` = `e16881d`. Tier A, no DB changes: sets saved by 1.23.1 (reps at the prescribed RIR) stay valid in 1.23.0.
+
 ## 1.23.0 — 2026-12-19 · Sprints & HIIT logger (owner request)
 
 - `activity.js`: new **Sprints & HIIT** group — 17 options, each `objective` (no RPE / % effort fields) with an `output` rule: treadmill sprints (speed + seconds held), accelerations / open (turf, field, track) / flying / hill sprints and track repeats (distance + time → speed), shuttles / change of direction / stairs (time, lower better), sled (load + distance + time), deceleration (stop distance + landing), assault bike / spin sprints (watts, RPM, calories), rower / SkiErg sprints (500 m split, watts), jump rope / burpee intervals (reps per interval). `repOutput`, `dropOff` (stop at ≥ 10 % below today's best rep), per-rep speed in `summarize`, and comparisons only at the same rep distance / length.
