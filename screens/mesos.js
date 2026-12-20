@@ -1,14 +1,14 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=94';
-import { ic } from '../icons.js?v=94';
-import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=94';
-import { toast, openSheet, closeSheet } from '../ui.js?v=94';
-import { profile, builder, setBuilder } from '../state.js?v=94';
-import { sb } from '../net.js?v=94';
-import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=94';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=94';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=94';
-import { isHybrid } from '../hybrid.js?v=94';
+import * as L from '../logic.js?v=95';
+import { ic } from '../icons.js?v=95';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=95';
+import { toast, openSheet, closeSheet } from '../ui.js?v=95';
+import { profile, builder, setBuilder } from '../state.js?v=95';
+import { sb } from '../net.js?v=95';
+import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=95';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=95';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=95';
+import { isHybrid } from '../hybrid.js?v=95';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -429,7 +429,9 @@ export async function renderMeso(id) {
     check(await sb.from('templates').insert({ name, focus: meso.focus, goal: L.goalOf(meso.goal), priorities: meso.priorities, weeks: meso.weeks, days_per_week: meso.days_per_week, plan: await planFromMeso() }));
     toast('Saved to Library › Templates');
   };
-  const c = $('#complete'); if (c) c.onclick = async () => { check(await sb.from('mesocycles').update({ status: 'completed' }).eq('id', id)); renderMeso(id); };
+  const c = $('#complete'); if (c) c.onclick = async () => {   // audit 2026-12-20 MESO-03: a completed program can't be switched back to
+    if (!confirm(`Mark ${meso.name} complete?\n\nIt moves to Past and can’t be made your current program again. Logged workouts are kept.`)) return;
+    check(await sb.from('mesocycles').update({ status: 'completed' }).eq('id', id)); renderMeso(id); };
   $('#del').onclick = async () => {
     if (!confirm('Delete this mesocycle and every workout, set and rating in it? This can’t be undone.')) return;
     check(await sb.from('mesocycles').delete().eq('id', id)); go('#/mesos');

@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.23.2', title: 'One program at a time', items: [
+    '<b>Switching programs is always on purpose.</b> Opening a day in a paused program, or in a new one while another is running, shows “Switch to …” first — your current program is paused exactly as it is, never left running alongside.',
+    '<b>Mark complete asks first</b>, because a finished program can’t be made current again.',
+  ] },
   { v: '1.23.1', title: 'Smarter weight steps, and logs that match what you did', items: [
     '<b>Weight steps scale with the lift:</b> about 2.5% (up to 5% on an easy week) instead of a flat 5 lb — e.g. leg press 300 → 307.5. When the next dumbbell is more than 5% heavier, you add reps and step up by hand.',
     '<b>One rough session no longer drops the weight.</b> Fall short of the rep range once and you keep the weight; it only comes down if it happens twice in a row.',
