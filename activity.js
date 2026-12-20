@@ -187,30 +187,59 @@ export function compare(cur, prev) {
 }
 
 // ---------- when to stop a sprint set: output, not feel ----------
-/** One rep's output, higher = better, by how the activity is measured. null when the rep lacks the numbers. */
-export function repOutput(seg, act) {
-  const n = x => x == null || x === '' ? null : +x;
-  switch (act?.output) {
-    case 'belt': return n(seg.speed_mps);
-    case 'pace': return n(seg.distance_m) && n(seg.time_s) ? n(seg.distance_m) / n(seg.time_s) : null;
-    case 'time': return n(seg.time_s) ? 1 / n(seg.time_s) : null;
-    case 'power': return n(seg.watts) ?? (n(seg.calories) && n(seg.duration_s) ? n(seg.calories) / n(seg.duration_s) : null);
-    case 'split': return n(seg.split_s) ? 1 / n(seg.split_s) : n(seg.watts);
-    case 'count': return n(seg.reps) && n(seg.duration_s) ? n(seg.reps) / n(seg.duration_s) : n(seg.reps);
-    default: return null;
-  }
+/** The metrics a rep can be judged by, in order of preference, per output rule. Each is "higher = better" after
+ *  conversion; a session's drop-off uses ONE of them for every rep (audit 2026-12-19 SPR-01: never mix watts with
+ *  calories per second or with an inverted split). */
+const METRICS = {
+  belt: [['speed_mps', s => +s.speed_mps]],
+  pace: [['pace', s => +s.distance_m / +s.time_s]],
+  time: [['time', s => 1 / +s.time_s]],
+  power: [['watts', s => +s.watts], ['cal_per_s', s => +s.calories / +s.duration_s]],
+  split: [['split', s => 500 / +s.split_s], ['watts', s => +s.watts]],
+  count: [['reps_per_s', s => +s.reps / +s.duration_s], ['reps', s => +s.reps]],
+};
+const ok = v => Number.isFinite(v) && v > 0;
+/** One rep's output by a given metric (higher = better); null when the rep lacks valid numbers (never NaN / 0). */
+export function repOutput(seg, act, metric = null) {
+  const list = METRICS[act?.output]; if (!list) return null;
+  for (const [k, f] of list) { if (metric && k !== metric) continue; const v = f(seg); if (ok(v)) return v; if (metric) return null; }
+  return null;
 }
-/** Drop-off from today's best rep, per done work rep. Stop the set once a rep is `limit` (default 10 %) below the best:
- *  the rest would train fatigue, not speed or power. Effort ratings play no part. */
+/** Which metric a session is judged by: the first one that the FIRST valid rep has (so every rep uses the same one). */
+export function sessionMetric(segments, act) {
+  const list = METRICS[act?.output]; if (!list) return null;
+  for (const s of segments.filter(x => x.phase === 'work' && x.done)) for (const [k, f] of list) if (ok(f(s))) return k;
+  return null;
+}
+/** Drop-off from today's best rep, per done work rep, on one metric. Stop the set once a rep is `limit` (default 10 %)
+ *  below the best: more reps would train fatigue, not speed or power. Reps without that metric are left out, not
+ *  guessed. Effort ratings play no part. The 10 % is a configurable coaching heuristic, not a proven fatigue cutoff. */
 export function dropOff(segments, act, limit = 0.10) {
+  const metric = sessionMetric(segments, act);
   let best = null; const reps = [];
-  for (const s of segments.filter(x => x.phase === 'work' && x.done)) {
-    const o = repOutput(s, act); if (o == null) continue;
+  if (metric) for (const s of segments.filter(x => x.phase === 'work' && x.done)) {
+    const o = repOutput(s, act, metric); if (o == null) continue;
     best = best == null ? o : Math.max(best, o);
     reps.push({ idx: s.idx, output: o, drop: round(1 - o / best, 3) });
   }
   const last = reps.at(-1);
-  return { reps, best, stop: !!last && last.drop >= limit, note: last && last.drop >= limit ? `That rep was ${Math.round(last.drop * 100)}% off your best today — stop here; more reps would train fatigue, not speed.` : null };
+  return { metric, reps, best, stop: !!last && last.drop >= limit, note: last && last.drop >= limit ? `That rep was ${Math.round(last.drop * 100)}% off your best today — stop here; more reps would train fatigue, not speed.` : null };
+}
+/** The numbers a rep needs before it counts as done (audit APP-02 / UX-10): one valid output, nothing half-entered. */
+export const REQUIRED = { belt: [['speed_mps', 'duration_s']], pace: [['distance_m', 'time_s']], time: [['time_s']],
+  power: [['duration_s', 'watts'], ['duration_s', 'calories']], split: [['duration_s', 'split_s'], ['distance_m', 'split_s'], ['duration_s', 'watts']],
+  count: [['reps', 'duration_s']], none: [['distance_m']] };
+export function repComplete(seg, act) {
+  const sets = REQUIRED[act?.output || 'none'] || [['duration_s']];
+  return sets.some(fs => fs.every(f => ok(+seg[f])));
+}
+/** What's missing on a started rep, for an inline message; '' when complete or untouched. */
+export function repMissing(seg, act) {
+  if (repComplete(seg, act)) return '';
+  const touched = (act?.fields || []).some(f => seg[f] != null && seg[f] !== '' && f !== 'side');
+  if (!touched) return '';
+  const need = (REQUIRED[act?.output || 'none'] || [['duration_s']])[0].filter(f => !ok(+seg[f]));
+  return need.join(', ');
 }
 
 // ---------- swapping treadmill ↔ assault bike ----------

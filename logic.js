@@ -857,12 +857,15 @@ export function increment(ex, unit) {
  * Doc §4.6 — how much weight to add in one progression step. From one lifter's logged history (2,376 week-to-week
  * changes, 2023–2026): when the weight went up by ≤ 4% he kept his reps 94–97% of the time; above 4% he kept
  * them only 27–39% of the time. So a step is about 2.5% of the load, rounded DOWN to the gym's increment, at least
- * one increment, never more than 5 lb (2.5 kg), and never more than the lifter's own usual jump for that lift.
+ * one increment, and never more than the lifter's own usual jump for that lift.
+ * v1.23.1 (audit 2026-12-19 LOG-01, owner choice): no flat 5 lb limit any more — the step scales with the load (300 lb
+ * leg press → +7.5 lb, 185 lb bench → +2.5 lb). Automatic raises stay ≤ 5% a week (safeMax); a lift whose next
+ * available weight is more than 5% heavier (40 → 45 lb curl, 15 → 20 lb raise) progresses by reps instead.
  */
-export const STEP_PCT = 0.025, STEP_MAX = { lb: 5, kg: 2.5 };   // "less is more": one step is never more than 5 lb / 2.5 kg
+export const STEP_PCT = 0.025, AUTO_MAX_PCT = 0.05;
 export function loadStep(weight, ex, unit, observed = null) {
-  const inc = increment(ex, unit), w = Number(weight) || 0, cap = Math.max(inc, STEP_MAX[unit === 'kg' ? 'kg' : 'lb']);
-  let step = Math.min(cap, Math.max(inc, Math.floor(w * STEP_PCT / inc) * inc));
+  const inc = increment(ex, unit), w = Number(weight) || 0;
+  let step = Math.max(inc, Math.floor(w * STEP_PCT / inc + 1e-9) * inc);
   if (observed > 0) step = Math.max(inc, Math.min(step, Math.floor(observed / inc) * inc || inc));
   return step;
 }
@@ -917,7 +920,8 @@ export function progressionSpeed(fb) {
   if (fb.workload === 2) return { speed: 'slow', why: 'you pushed your limit last time' };
   // Faster (a bigger-than-normal weight jump) only when the workload was too easy AND the muscle never got sore
   // and no joint pain at all — otherwise one normal step (v1.9.1, the owner's rule).
-  if (fb.workload === 0 && (fb.joint_pain ?? 0) === 0 && fb.soreness === 0) return { speed: 'fast', why: 'last time felt easy and you never got sore' };
+  // v1.23.1 (audit LOG-03 spirit): "no joint pain" must be an answer, not a missing one.
+  if (fb.workload === 0 && fb.joint_pain === 0 && fb.soreness === 0) return { speed: 'fast', why: 'last time felt easy and you never got sore' };
   return { speed: 'normal', why: null };
 }
 /**
@@ -939,13 +943,16 @@ const SPEED_ORDER = { hold: 0, slow: 1, normal: 2, fast: 3 };
  */
 export function liftSpeed(exFb, muscleFb) {
   const m = progressionSpeed(muscleFb);
+  // v1.23.1 (audit 2026-12-19 LOG-02): pain comes first — an exercise's joint pain holds it even when its workload
+  // answer is missing (before, a missing workload returned the muscle's speed and the pain was never read).
+  if ((exFb?.joint_pain ?? 0) >= 2) return { speed: 'hold', why: 'joint pain on this exercise last time — ⇄ swaps it if it keeps hurting' };
   if (!exFb || exFb.workload == null) return m;
-  const ej = exFb.joint_pain ?? 0;
+  const ej = exFb.joint_pain;
   let e;
   if (ej >= 2) e = { speed: 'hold', why: 'joint pain on this exercise last time — ⇄ swaps it if it keeps hurting' };
   else if (exFb.workload === 3) e = { speed: 'hold', why: 'you rated this exercise "Too much" last time' };
   else if (exFb.workload === 2) e = { speed: 'slow', why: 'you pushed your limit on this exercise last time' };
-  else if (exFb.workload === 0 && ej === 0) e = { speed: 'fast', why: null };
+  else if (exFb.workload === 0 && ej === 0) e = { speed: 'fast', why: null };   // ej must be an answered 0
   else e = { speed: 'normal', why: null };
   let cap = m;
   if (m.speed === 'hold' && (muscleFb?.joint_pain ?? 0) >= 2 && muscleFb?.workload !== 3 && ej === 0)
@@ -954,13 +961,64 @@ export function liftSpeed(exFb, muscleFb) {
   if (cap.speed === 'fast') return e;   // muscle easy but this exercise wasn't → this exercise's own speed
   return SPEED_ORDER[cap.speed] < SPEED_ORDER[e.speed] ? cap : e;
 }
-export const GUARD = { weeklyPct: 0.05, mesoPct: 0.20, maxRepJump: 2 };
-/** Biggest automatic weekly raise from w0: one step (≤ 5 lb / 2.5 kg, two on a "faster" week) and never past ~+5%. */
+export const GUARD = { weeklyPct: AUTO_MAX_PCT, mesoPct: 0.20, maxRepJump: 2 };
+/** Biggest automatic weekly raise from w0 (v1.23.1, owner choice): one ~2.5 % step (two on a "faster" week) and never
+ *  more than +5 %. When even one available increment is more than 5 %, there is no automatic raise (w0): add reps. */
 export function safeMax(w0, ex, unit, fast = false) {
-  const inc = increment(ex, unit), stepMax = Math.max(inc, STEP_MAX[unit === 'kg' ? 'kg' : 'lb']);
-  return Math.min(w0 + (fast ? 2 : 1) * stepMax, Math.max(w0 + inc, Math.floor(w0 * (1 + GUARD.weeklyPct) / inc) * inc));
+  const inc = increment(ex, unit), w = Number(w0) || 0;
+  const pctCap = Math.floor(w * (1 + GUARD.weeklyPct) / inc + 1e-9) * inc;
+  const out = Math.min(pctCap, w + (fast ? 2 : 1) * loadStep(w, ex, unit));
+  return out > w ? Math.round(out * 100) / 100 : w;
 }
+/** True when one available weight step is more than the automatic limit (e.g. 40 → 45 lb dumbbells = +12.5 %). */
+export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, unit) / Number(w0) > GUARD.weeklyPct;
+/**
+ * v1.23.1 (review R75-05, LOG-01): the suggested reps are always inside the prescribed range, on every path (deload
+ * keeps its own plan). Only the SUGGESTION is clamped — logged reps are stored as typed, whatever the number.
+ * Exception: a hold (joint pain, "Too much" → speed 'hold' / jointHold) or poor recovery (poorRecovery: the muscle's
+ * recovery answer was 3) never raises reps that were under the range just to reach the minimum.
+ * When the weekly cap stops the weight short of where last time's effort would land in range (300 × 20 → 307.5), the
+ * reps go to the top of the range and the note says what weight would match by hand.
+ */
 export function suggestSet(args) {
+  const r = suggestSetCapped(args);
+  if (!r || args.deload || r.reps == null) return r;
+  const { prev, ex, unit } = args, min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, u = unit || 'lb';
+  const w0 = prev?.weight != null ? Number(prev.weight) : null, weighted = ex?.load_type === 'weighted';
+  if (r.reps > max) {
+    r.reps = max;
+    if (weighted && w0 > 0 && r.weight > w0 && prev.reps != null) {
+      // the lightest weight where matching last time's effort is ≤ rep_max reps (same model as repsAtLoad / weightRange)
+      const bench = e1rm({ ...prev, rir: prev.rir ?? args.prevTargetRir ?? args.targetRir }, ex), inc = increment(ex, unit);
+      const x = bench ? Math.ceil(bench / (1 + (max + (args.targetRir ?? 0)) / 30) / inc - 1e-9) * inc : null;
+      const keep = (r.note || '').split(' · ').filter(t => t && !/^above the /.test(t) && !/^Re-set into the rep range$/.test(t) && !/^automatic increases are about/.test(t));
+      if (x && x > r.weight) keep.push(`matching last time's effort needs a bigger jump than the automatic 5% — about ${Math.round(x * 100) / 100} ${u} would fit ${min}–${max}; go heavier by hand if you want`);
+      r.note = keep.length ? keep.join(' · ') : null;
+    }
+  } else if (r.reps < min) {
+    // v1.23.1 (owner review of R75-05): pain, a "Too much" workload or poor recovery outrank the rep range. A hold
+    // (speed 'hold' or jointHold) keeps the weight and the reps you did — it never adds reps just to reach the minimum.
+    if (args.speed?.speed === 'hold' || args.jointHold) {
+      r.reps = Math.max(1, Math.min(r.reps, Number(prev?.reps ?? r.reps)));
+      r.note = `${r.note ? r.note + ' · ' : ''}reps stay under the ${min}–${max} range until this feels manageable`;
+      return r;
+    }
+  }
+  // Poor recovery (the muscle was still beat up, recovery 3) isn't a weight hold, but it outranks the minimum too: reps
+  // under the range are not raised just to reach it (only the reps; the weight rules are unchanged).
+  if (args.poorRecovery && prev?.reps != null && Number(prev.reps) < min && r.reps > Number(prev.reps) && (w0 == null || r.weight === w0)) {
+    r.reps = Number(prev.reps);
+    r.note = `Same reps — you were still beat up last time; reps stay under the ${min}–${max} range until you've recovered`;
+    return r;
+  }
+  if (r.reps < min) {
+    // An automatic raise that leaves the reps under the range is too big a step: keep last time's weight instead.
+    if (weighted && w0 > 0 && r.weight > w0) { r.weight = w0; r.note = `Same weight — the next step up would put you under ${min}–${max} reps`; }
+    r.reps = min;
+  }
+  return r;
+}
+function suggestSetCapped(args) {
   const { prev, ex, unit, targetRir, deload } = args;
   let speed = args.speed;
   const axial = (ex?.tags || []).includes('axial');
@@ -968,17 +1026,27 @@ export function suggestSet(args) {
   const r = suggestSetCore({ ...args, speed });
   if (!r || deload || !prev || prev.weight == null || r.weight == null || ex?.load_type !== 'weighted') return r;
   const inc = increment(ex, unit), w0 = Number(prev.weight), notes = [];
-  // Automatic increases are small for EVERY exercise: one step of at most 5 lb (2.5 kg) a week — or two steps
-  // (≤ 10 lb / 5 kg) only on a "faster" week (too easy + never sore). Bigger jumps are yours to make by hand.
-  const absCap = w0 + (speed?.speed === 'fast' ? 2 : 1) * Math.max(inc, STEP_MAX[unit === 'kg' ? 'kg' : 'lb']);
+  // v1.23.1 (owner choice): automatic increases scale with the load — about 2.5 % a step (two on a "faster" week) and
+  // never more than +5 % a week. Bigger jumps are yours to make by hand.
   const weekCap = safeMax(w0, ex, unit, speed?.speed === 'fast');
   let capped = false;
   if (r.weight > weekCap) {
     capped = true;
     const u = unit || 'lb', add = Math.round((weekCap - w0) * 100) / 100;
     r.weight = weekCap;
-    if (r.note) r.note = r.note.replace(/^\+[\d.]+ (lb|kg)/, `+${add} ${u}`);
-    notes.push(weekCap === absCap ? `auto increases stop at +${add} ${u} a week — go heavier by hand if you want` : 'capped at about +5% a week');
+    if (r.note) r.note = add > 0 ? r.note.replace(/^\+[\d.]+ (lb|kg)/, `+${add} ${u}`) : null;   // no raise: the planned-jump note no longer applies
+    if (add > 0) notes.push(`automatic increases are about 2.5% (up to 5% on an easy week) — +${add} ${u} here; go heavier by hand if you want`);
+    else {
+      // The next available weight is more than 5% heavier (40 → 45 lb dumbbells): no automatic jump, and reps never go
+      // past the range (audit 2026-12-19 §2-C). Add reps inside the range; at the top, hold and say what the jump takes.
+      const max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5, next = Math.round((w0 + inc) * 100) / 100, pct = Math.round(inc / w0 * 100);
+      r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps), r.reps));
+      const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
+      notes.push(r.reps >= max
+        ? `top of the ${min}–${max} range — ${next} ${u} is +${pct}%, too big to add automatically; step up by hand when ${max} feels easy${fit ? ` (about ${Math.max(1, fit.lo)} reps there)` : ''}`
+        : `the next weight (${next} ${u}) is +${pct}% — adding reps instead`);
+      capped = false;
+    }
   }
   if (args.mesoStart > 0) {
     const ceil = Math.floor(args.mesoStart * (1 + GUARD.mesoPct) / inc) * inc;
@@ -1008,11 +1076,12 @@ function finish(r, notes) {
   if (notes.length) r.note = `${r.note ? r.note + ' · ' : ''}${notes.join(' · ')}`;
   return r;
 }
-function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null }) {
+function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
   // Load progression: the week's RIR drop is taken as more weight at the same reps (RP style), not +1 rep.
-  if (mode?.mode === 'load' && prev && prev.reps != null && prev.weight != null && !deload && !jointHold && ex?.load_type === 'weighted') {
+  // v1.23.1 (review R75-04): a set with no recorded RIR (logged before 1.23.1) is no evidence for adding load.
+  if (mode?.mode === 'load' && prev && prev.reps != null && prev.weight != null && prev.rir != null && !deload && !jointHold && ex?.load_type === 'weighted') {
     const loggedRir = prev.rir != null ? Number(prev.rir) : (prevTargetRir ?? targetRir);
     const drop = loggedRir - targetRir, min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30;
     if (drop > 0 && Number(prev.reps) >= min && Number(prev.reps) <= max) {
@@ -1032,7 +1101,7 @@ function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExpo
     }
   }
   if (deload) { const d = deloadPlan({ prev, ex, unit, exposure: deloadExposure }); return d && d.weight != null ? { ...d, weight: Math.max(barFloor(ex, unit, prev?.weight), d.weight) } : d; }
-  const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps: sp === 'fast' ? 1 : sp === 'slow' ? -1 : 0 });
+  const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, shortStreak, newBlock: !!firstWeek, extraReps: sp === 'fast' ? 1 : sp === 'slow' ? -1 : 0 });
   if (r && sp !== 'normal' && !deload && r.note == null && speed?.why) r.note = sp === 'fast' ? `+1 extra rep — ${speed.why}` : `Smaller jump — ${speed.why}`;
   if (r && sp === 'hold' && !deload && speed?.why) r.note = `Holding — ${speed.why}`;
   return r && r.weight != null ? { ...r, weight: Math.max(barFloor(ex, unit, prev?.weight), r.weight) } : r;
@@ -1056,12 +1125,45 @@ export function weightSanity(prevWeight, newWeight) {
   if (b <= a * 0.5) return { kind: 'low', ratio: b / a };
   return null;
 }
-function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps = 0 }) {
+/** v1.23.1 (audit LOG-06): how many sessions in a row, ending with the latest, the top set fell below the rep range.
+ *  trail: [{ weight, reps, rir, targetRir, week, deload, completed, same }] oldest → newest.
+ *  Review R75-02a: only COMPARABLE, confirmed exposures count, and the first one that isn't stops the count:
+ *   - within one increment of today's base weight (ctx.weight; default the latest entry's weight),
+ *   - a completed working set, in the same slot (same: false = another day's copy), not a deload week,
+ *   - a target RIR within 1 of the latest entry's,
+ *   - an RIR on record (a missing RIR is never confirmed evidence of underperformance).
+ *  The trail only ever holds this meso's weeks, so the block matches by construction. */
+export function shortStreak(trail, ex, ctx = {}) {
+  const min = ex?.rep_min ?? 5, t = (trail || []).filter(Boolean), last = t[t.length - 1];
+  if (!last) return 0;
+  const base = ctx.weight != null ? Number(ctx.weight) : Number(last.weight), inc = ctx.inc ?? increment(ex, ctx.unit);
+  let n = 0;
+  for (const x of [...t].reverse()) {
+    if (x.reps == null || !(Number(x.reps) < min)) break;
+    if (x.weight == null || !(Math.abs(Number(x.weight) - base) <= inc + 1e-6)) break;
+    if (x.completed === false || x.deload || x.same === false || x.rir == null) break;
+    if (x.targetRir != null && last.targetRir != null && Math.abs(Number(x.targetRir) - Number(last.targetRir)) > 1) break;
+    n++;
+  }
+  return n;
+}
+/** Review R75-02b: last week's set for today's set n (1-based) — the same set_index; if that slot wasn't logged, the
+ *  nearest logged set below it; with none below, the top (first) logged set. Never an unlogged slot. */
+export function prevSetFor(sets, n) {
+  const done = (sets || []).filter(z => z && z.reps != null && z.completed_at !== null).sort((a, b) => a.set_index - b.set_index);
+  if (!done.length) return null;
+  return done.find(z => z.set_index === n) || [...done].reverse().find(z => z.set_index < n) || done[0];
+}
+function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps = 0, shortStreak: streak = null, newBlock = false }) {
   if (!prev || prev.reps == null) return null;
   const weight = prev.weight == null ? (ex?.load_type === 'weighted' ? null : 0) : Number(prev.weight);
   const loggedRir = prev.rir != null ? Number(prev.rir) : (prevTargetRir ?? targetRir);
   const min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30;
   if (jointHold) return { weight, reps: Number(prev.reps), note: 'Holding — joint pain last time' };
+  // v1.23.1 (review R75-04): RIR is logged with every set from 1.23.1 on, so a null is legacy / unknown. The target is
+  // still the estimate for display, but it is no evidence for an automatic change: no load added, no extra rep.
+  const unknownRir = prev.rir == null;
+  if (unknownRir) extraReps = 0;
   // reps mode: +1 rep per RIR dropped; fast adds one more, slow adds one fewer (never below last week's reps)
   let reps = Number(prev.reps) + Math.max(0, (loggedRir - targetRir) + (deload ? 0 : extraReps));
   if (loggedRir - targetRir < 0) reps = Number(prev.reps) + (loggedRir - targetRir);
@@ -1071,20 +1173,50 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
   // Far outside the rep range (e.g. a light rehab block at 70 × 30 on an 8–15 lift): one small weight step can't fix it.
   // Re-solve the load so the reps land in range. High-rep sets overstate strength with this formula, so the reps+RIR
   // used for the estimate are capped at 20 — this errs light, and the next session's feedback corrects it.
-  if (w != null && w > 0 && ex?.load_type === 'weighted' && (reps > max + 3 || reps < min - 3)) {
+  // v1.23.1 (audit LOG-06, a lifter's report: hip thrust 90 → 85 lb after one session): falling short of the range
+  // ONCE is not a reason to drop the weight. Keep it, aim for the bottom of the range, and reassess; the weight comes
+  // down only when the top set has been below the range two sessions running. (Deload weeks lower it on purpose, above.)
+  const repeatedShort = (streak ?? 1) >= 2;
+  // Week 1 of a new block that asks for 2+ more reps in reserve than the last one ended at (0 → 3 RIR) is a new
+  // prescription, not a bad session — that one still re-solves the weight so the reps fit the new effort. Within a
+  // block the weight holds (the audit's case: 90 × 8 @ 1 RIR, next week's target higher → stay at 90).
+  const plannedShift = newBlock && Number(prev.reps) >= min && (targetRir - loggedRir) >= 2;
+  // (Far below the range — 3 reps on an 8–15 lift, e.g. a heavier block's weight carried over — still re-solves at once:
+  // that's a mismatched weight, not one off day.)
+  if (reps < min && reps >= min - 3 && w != null && w > 0 && ex?.load_type !== 'bodyweight' && !repeatedShort && !plannedShift)
+    return { weight: w, reps: Math.min(max, Math.max(min, Number(prev.reps))), note: Number(prev.reps) < min
+      ? `Same weight — last time was under the ${min}–${max} range once; aim for ${min}. It only comes down if it happens again`
+      : `Same weight — aim for ${Math.min(max, Math.max(min, Number(prev.reps)))} reps` };
+  // v1.23.1 (review R75-02c): you did the reps (in range) — the shortfall is only this week's higher target RIR. Within a
+  // block that never lowers the weight (week 1 of a new block, plannedShift, still re-solves below).
+  const pr = Number(prev.reps);
+  if (reps < min && pr >= min && !plannedShift && w != null && w > 0 && ex?.load_type !== 'bodyweight')
+    return { weight: w, reps: Math.min(max, Math.max(min, reps)), note: `Same weight — this week leaves ${targetRir - loggedRir} more in reserve; aim for ${min}` };
+  // Severe underperformance is judged on the reps you PERFORMED, not the predicted ones, and only on a comparable
+  // exposure (a deload week's set isn't one).
+  if (w != null && w > 0 && ex?.load_type === 'weighted' && ((reps > max + 3 && !unknownRir) || (pr < min - 3 && !prev.deload))) {
     const bench = w * (1 + Math.min(20, Number(prev.reps) + loggedRir) / 30);
     const goal = reps > max ? max : min;
     const nw = Math.max(inc, Math.round(bench / (1 + (goal + targetRir) / 30) / inc) * inc);
     return { weight: nw, reps: goal, note: 'Re-set into the rep range' };
   }
+  // v1.23.1 (review R75-04): no recorded RIR → same weight; reps progress inside the range when the estimate supports it.
+  if (unknownRir && reps >= min && w != null) {
+    const nr = Math.min(max, reps);
+    return { weight: w, reps: nr, note: nr > pr
+      ? `Same weight, ${nr} reps — last time's reps-left wasn’t recorded; the weight progresses from your next logged session`
+      : 'last time’s reps-left wasn’t recorded — same weight; it progresses from your next logged session' };
+  }
   if (reps > max && w != null) {
-    w = ex?.load_type === 'assisted' ? Math.max(0, w - inc) : w + inc;
+    w = ex?.load_type === 'assisted' ? Math.max(0, w - inc) : ex?.load_type === 'weighted' ? w + loadStep(w, ex, unit) : w + inc;
     reps = Math.max(min, reps - 2);
     // v1.11.1: on light loads one increment is a big jump (15 → 20 lb is +33%) — target the reps that fit the new weight.
     if (ex?.load_type === 'weighted') { const fit = repsAtLoad({ prev, ex, weight: w, targetRir, prevTargetRir }); if (fit) reps = Math.max(1, Math.min(reps, fit.lo)); }
   } else if (reps < min && w != null && w > 0 && ex?.load_type !== 'bodyweight') {
     w = ex?.load_type === 'assisted' ? w + inc : Math.max(0, w - inc);
     reps = Math.min(max, reps + 2);
+    return { weight: w, reps: Math.max(1, reps), note: plannedShift && !repeatedShort ? `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — this week leaves ${targetRir - loggedRir} more reps in reserve`
+      : `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — under the ${min}–${max} range two sessions running` };
   }
   return { weight: w, reps: Math.max(1, reps) };
 }
@@ -1136,7 +1268,8 @@ export function recommendedRange({ prevWeight, suggested, window = null, ex, uni
   const w0 = Number(prevWeight);
   if (!(w0 > 0) || ex?.load_type !== 'weighted') return null;
   const inc = increment(ex, unit), sug = Number(suggested) > 0 ? Number(suggested) : w0;
-  let low = Math.max(inc, w0 - loadStep(w0, ex, unit)), high = safeMax(w0, ex, unit);
+  // v1.23.1: the top is the automatic limit (≤ +5%, no flat 5 lb); light loads whose next step is > 5% top out at w0
+  let low = Math.max(inc, w0 - loadStep(w0, ex, unit)), high = safeMax(w0, ex, unit, true);
   if (window) { low = Math.max(low, window.light); high = Math.min(high, window.heavy); }
   low = Math.min(low, sug); high = Math.max(high, sug);
   const r = x => Math.round(x * 100) / 100;
@@ -1160,6 +1293,10 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
   if (R != null && R <= 1 && L != null && L <= 1 && (F == null || F >= 0)) {
     // Doc §5.5 — what a "ready for more" signal means depends on the muscle's priority.
     if (priority === 'maintain' || priority === 'skip') return { delta: 0, rule: 8, why: 'maintain muscle — volume stays low on purpose' };
+    // v1.23.1 (audit 2026-12-19 LOG-03): sets are only added on an ANSWERED "no joint pain". Missing ≠ pain-free.
+    if (J == null) return { delta: 0, rule: 14, why: 'joint pain wasn’t recorded — sets held until it is' };
+    // v1.23.1 (review R75-01): any joint pain at all holds sets — a set is added only on an answered 0.
+    if (J !== 0) return { delta: 0, rule: 15, why: 'some joint discomfort — sets held' };
     // v1.16.0 (audit T3): one session is weak evidence. Sets are added only after a repeated, comparable stall with
     // good recovery — never because soreness was zero or the pump was low on their own, never while performance is
     // still improving, and not the week right after sets were added (let that change show first).
@@ -1169,7 +1306,7 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
     if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'performance was flat once — that isn’t a plateau yet; one set is added if it happens again' };
     if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but performance stalled twice in a row — one set added' };
     // Emphasize: +2 only after a longer stall (3+), full recovery, an easy workload, a pump actually rated low, and no joint discomfort.
-    const two = stalls != null && stalls >= 3 && R === 0 && L === 0 && P != null && P <= 1 && !(J >= 1);
+    const two = stalls != null && stalls >= 3 && R === 0 && L === 0 && P != null && P <= 1 && J === 0;
     return { delta: two ? 2 : 1, rule: 6, why: two ? 'performance stalled 3 sessions running with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but performance stalled again — one set added' };
   }
   return { delta: 0, rule: 7, why: 'recovery and workload were in the normal range — sets held' };

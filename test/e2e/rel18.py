@@ -61,7 +61,9 @@ async def main():
         w=pg.locator('.card[data-we="w1"] [data-f="weight"]').last; v=float(await w.input_value() or 0)
         await w.fill(str(round(v+1.25,2))); await w.dispatch_event('change'); await pg.wait_for_timeout(200)
         t=await pg.evaluate("[...document.querySelectorAll('.toast')].map(x=>x.innerText).join('|')")
-        ok('kg: one step gives no typo / big-jump warning', 'typo' not in t and 'Manual bump' not in t, (v,t))
+        # v1.23.1: a 1.25 kg step on ~14 kg is > 5%, above the automatic limit, so the soft 'Manual bump' note is right; the
+        # point here is no double kg conversion — the numbers must read in kg
+        ok('kg: one step gives no typo warning, and any note reads in kg', 'typo' not in t and ('Manual bump' not in t or f'{v:g} → ' in t and ' kg' in t), (v,t))
         ok('no JS errors (e)', not errs, errs); await ctx.close()
         await br.close()
     srv.terminate()

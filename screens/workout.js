@@ -1,14 +1,14 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=93';
-import { ic } from '../icons.js?v=93';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=93';
-import { toast, openSheet, closeSheet } from '../ui.js?v=93';
-import { conditioningCard } from '../screens/hybrid.js?v=93';
-import { sprintLogger } from '../screens/sprint.js?v=93';
-import { isHybrid } from '../hybrid.js?v=93';
-import { profile, setBuilder } from '../state.js?v=93';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=93';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=93';
+import * as L from '../logic.js?v=94';
+import { ic } from '../icons.js?v=94';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=94';
+import { toast, openSheet, closeSheet } from '../ui.js?v=94';
+import { conditioningCard } from '../screens/hybrid.js?v=94';
+import { sprintLogger } from '../screens/sprint.js?v=94';
+import { isHybrid } from '../hybrid.js?v=94';
+import { profile, setBuilder } from '../state.js?v=94';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=94';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=94';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -179,15 +179,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const trail = {};   // exercise_id → [{ week, weight, reps }] first working set per earlier meso week (doc §4.0)
   // Only FINISHED sets count, and when a lift appears on more than one day a week, the same day (day_index) as
   // today wins — so the trend compares like with like (review #2).
-  const addTrail = (id, week, sets, dayIndex) => { const f = (sets || []).filter(z => z.reps != null && z.duration_min == null && z.completed_at).sort((a, b) => a.set_index - b.set_index)[0];
+  // v1.23.1 (review R75-02a): each entry also carries what shortStreak needs to judge it comparable — the set's RIR
+  // (null = not recorded), the week's target RIR, whether it was a deload week, and that the set was completed.
+  const addTrail = (id, week, sets, dayIndex, targetRir = null) => { const f = (sets || []).filter(z => z.reps != null && z.duration_min == null && z.completed_at).sort((a, b) => a.set_index - b.set_index)[0];
     if (!f) return; const t = trail[id] = trail[id] || []; const same = dayIndex === day.day_index, i = t.findIndex(x => x.week === week);
-    const e = { week, weight: Number(f.weight), reps: Number(f.reps), same };
+    const e = { week, weight: Number(f.weight), reps: Number(f.reps), same, rir: f.rir ?? null, targetRir, deload: L.rirForWeek(week, meso.weeks).deload, completed: true };
     if (i < 0) t.push(e); else if (same && !t[i].same) t[i] = e; };
   if (day.week > 1) {
     const ids0 = [...new Set(wes.map(w => w.exercise_id))];
-    if (ids0.length) check(await sb.from('workout_exercises').select('exercise_id, sets(set_index, weight, reps, duration_min, completed_at), workout_days!inner(week, day_index, mesocycle_id)')
+    if (ids0.length) check(await sb.from('workout_exercises').select('exercise_id, target_rir, sets(set_index, weight, reps, rir, duration_min, completed_at), workout_days!inner(week, day_index, mesocycle_id)')
       .in('exercise_id', ids0).eq('workout_days.mesocycle_id', meso.id).lt('workout_days.week', day.week).order('id'))
-      .forEach(x => addTrail(x.exercise_id, x.workout_days.week, x.sets, x.workout_days.day_index));
+      .forEach(x => addTrail(x.exercise_id, x.workout_days.week, x.sets, x.workout_days.day_index, x.target_rir ?? null));
     // v1.21.10 (owner request): the same day last week — or, if that day was skipped, the most recent week it was done.
     const pall = check(await sb.from('workout_exercises').select('id, exercise_id, target_rir, workout_day_id, sets(set_index, weight, reps, rir, duration_min, rpe, completed_at), workout_days!inner(id, week, day_index, skipped_at, mesocycle_id)')
       .eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).lt('workout_days.week', day.week));
@@ -304,7 +306,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   }
   const deloadExposure = () => deloadDay;
   const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : unit();
-  const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? (p.sets[i] || p.sets[p.sets.length - 1]) : null; };
+  // v1.23.1 (review R75-02b): last week's set with the same set_index — a skipped slot falls back to the nearest logged
+  // set below it (then the top set), never to a later set by array position
+  const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? L.prevSetFor(p.sets, i + 1) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
   const repsFor = (we, i, weight) => deload ? null : L.repsAtLoad({ prev: baseFor(we, i), ex: we.exercises, weight,
     targetRir: we.target_rir, prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD() });
@@ -317,7 +321,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const base = baseFor(we, i);
     return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload, deloadExposure: deloadExposure(we),
       unit: unit(), mode: modeFor(we),
+      shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
       speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
+      poorRecovery: prevFb[we.exercises.muscle_group]?.soreness === 3,   // owner review: recovery outranks the minimum reps
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };
   const lastOfMuscle = {}; wes.forEach(w => lastOfMuscle[isCardio(w) ? 'Cardio' : w.exercises.muscle_group] = w.id);
@@ -343,9 +349,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       <div class="sets"><div class="set-head"><div>#</div><div>min</div><div>RPE</div><div></div></div>
         ${Array.from({ length: n }, (_, i) => { const s = we.sets.find(x => x.set_index === i + 1) || {};
           return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}"><div class="n">${i + 1}</div>
-            <input type="number" inputmode="decimal" step="any" data-f="duration" value="${s.duration_min ?? ''}" placeholder="min">
-            <input type="number" inputmode="numeric" min="0" max="10" data-f="rpe" value="${s.rpe ?? ''}" placeholder="0–10">
-            <button class="check">✓</button></div>`; }).join('')}
+            <input type="number" inputmode="decimal" step="any" data-f="duration" value="${s.duration_min ?? ''}" placeholder="min" aria-label="Bout ${i + 1} minutes">
+            <input type="number" inputmode="numeric" min="0" max="10" data-f="rpe" value="${s.rpe ?? ''}" placeholder="0–10" aria-label="Bout ${i + 1} intensity, RPE 0–10">
+            <button class="check" aria-label="Log bout ${i + 1}" aria-pressed="${s.completed_at ? 'true' : 'false'}">✓</button></div>`; }).join('')}
       </div>
       <div class="row mt8"><button class="ghost sm" data-addset>+ bout</button><button class="ghost sm" data-rmset>− bout</button></div>
       ${lastOfMuscle.Cardio === we.id ? `<div data-rate="Cardio">${rateLine('Cardio', feedback.Cardio)}</div>` : ''}</div>`;
@@ -390,17 +396,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           ${Array.from({ length: n }, (_, i) => {
             const s = we.sets.find(x => x.set_index === i + 1) || {}; const sg = suggestionFor(we, i);
             const wVal = s.weight ?? sg?.weight ?? (ex.load_type !== 'weighted' && s.reps == null ? '' : '');
-            return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}" data-at="${s.completed_at || ''}">
+            // v1.23.1 (LOG-07 / UX-02): data-rir = the RIR this row holds — '' for a new set (logs the target), 'na' for an
+            // older set logged without one (stays unrecorded; never back-filled with the target)
+            return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}" data-at="${s.completed_at || ''}" data-rir="${s.completed_at ? (s.rir ?? 'na') : ''}">
               <div class="n">${i + 1}</div>
               <div class="fld"><input type="number" inputmode="decimal" step="any" data-f="weight" aria-label="Set ${i + 1} weight (${wLabel(ex)})" value="${wVal ?? ''}" class="${s.weight == null && sg?.weight != null ? 'sug' : ''}" placeholder="${ex.load_type === 'weighted' ? 'weight' : '0'}"><span class="dir" data-dir="weight"></span></div>
               <div class="fld"><input type="number" inputmode="numeric" data-f="reps" aria-label="Set ${i + 1} reps" value="${s.reps ?? ''}" placeholder="${sg?.reps != null ? (sg.note?.includes('same reps') ? `${sg.reps}–${sg.reps + 1}` : sg.reps) : ex.rep_min + '–' + ex.rep_max}" data-sug="${sg?.reps ?? ''}"><span class="dir" data-dir="reps"></span></div>
-              <button class="check" aria-label="Set ${i + 1} done">✓</button></div>`;
+              <button class="check" aria-label="Log set ${i + 1}" aria-pressed="${s.completed_at ? 'true' : 'false'}">✓</button></div>`;
           }).join('')}
         </div>
         ${rangeLine(we)}
         <div class="row mt8"><button class="ghost sm" data-addset>+ set</button><button class="ghost sm" data-rmset>− set</button>
-          ${!deload && ex.load_type !== 'cardio' ? (r1 => `<label class="rir1 tiny" title="Optional: how many reps you really had left on set 1. Left on “as planned”, the app assumes you stopped ${we.target_rir} short.">Set 1 reps left <select data-rir1 aria-label="Reps you had left on set 1">
-            <option value="">as planned (${we.target_rir})</option>${[0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${r1 != null && r1 !== we.target_rir && r1 === v ? 'selected' : ''}>${v}${v === 5 ? '+' : ''}</option>`).join('')}</select></label>`)(we.sets.find(x => x.set_index === 1)?.rir) : ''}
           </div>
         <div class="muted tiny last-wk">${p?.sets.length ? (p.carried ? `last meso wk ${p.wk}: ` : p.back > 1 ? `wk ${p.wk} (last done): ` : 'last wk: ') + p.sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')
             : staleCarry[we.exercise_id] ? `${esc(staleCarry[we.exercise_id].mname)} wk ${staleCarry[we.exercise_id].wk} (${staleCarry[we.exercise_id].sets.map(s => `${fmt(s.weight)}×${s.reps ?? '–'}`).join(', ')}) — not in your last meso, so not used. Pick a fresh weight.`
@@ -671,7 +677,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // (assisted lifts: less assistance is progress).
   function updateDirs(we, row) {
     const p = prev[we.exercise_id], ex = we.exercises;
-    const old = p?.sets.length ? (p.sets[+row.dataset.idx - 1] || p.sets[p.sets.length - 1]) : null;
+    const old = p?.sets.length ? L.prevSetFor(p.sets, +row.dataset.idx) : null;   // R75-02b: by set_index, like baseFor
     const vs = p?.carried ? 'last meso' : 'last week';
     [['weight', ex.load_type === 'assisted'], ['reps', false]].forEach(([f, invert]) => {
       const el = row.querySelector(`[data-dir="${f}"]`), inp = row.querySelector(`[data-f="${f}"]`); if (!el) return;
@@ -700,23 +706,50 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     });
   }
 
+  // v1.23.1 (owner rule, review R75): RIR is the prescribed effort, never a number you correct — you correct the reps.
+  // A new set logs the target; an already-logged row keeps the RIR it holds ('na' = logged without one, stays null).
+  function rirFor(row) {
+    const we = wes.find(w => w.id === row.closest('[data-we]')?.dataset.we); if (!we || isCardio(we)) return null;
+    if (row.dataset.rir === 'na') return null;
+    return row.dataset.rir !== '' && row.dataset.rir != null ? Number(row.dataset.rir) : (we.target_rir ?? null);
+  }
+  // v1.23.1 (UX-01 / UX-17): the ✓ says exactly what it will log, and whether the set is already logged
+  function labelCheck(we, row) {
+    const b = row.querySelector('.check'); if (!b) return;
+    if (isCardio(we)) { const d = row.classList.contains('done'); b.setAttribute('aria-pressed', String(d)); b.setAttribute('aria-label', d ? `Bout ${row.dataset.idx} logged — tap to undo` : `Log bout ${row.dataset.idx}`); return; }
+    const w = row.querySelector('[data-f="weight"]')?.value, r = row.querySelector('[data-f="reps"]'), reps = r?.value || r?.dataset.sug || '';
+    const rir = rirFor(row), done = row.classList.contains('done');
+    b.setAttribute('aria-pressed', String(done));
+    b.setAttribute('aria-label', done ? `Set ${row.dataset.idx} logged — tap to undo` : `Log set ${row.dataset.idx}: ${w ? `${w} ${unit()} × ` : ''}${reps || '?'} reps${rir != null ? ` at ${rir} RIR` : ''}`);
+  }
   function wireSet(we, row) {
     if (isCardio(we)) return wireCardio(we, row);
+    labelCheck(we, row);
+    row.addEventListener('input', () => labelCheck(we, row));
     updateDirs(we, row);
     const payloadFor = done => {
       const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
       return { workout_exercise_id: we.id, set_index: +row.dataset.idx, weight: weight == null ? (we.exercises.load_type === 'weighted' ? null : 0) : toLb(weight),
-        // Actual RIR is recorded only when you give it (set 1, optional). Otherwise null = "assumed on target",
-        // and every calculation falls back to the prescribed RIR (review #2: don't present the target as measured).
-        reps, rir: +row.dataset.idx === 1 && row.closest('[data-we]')?.querySelector('[data-rir1]')?.value !== '' && row.closest('[data-we]')?.querySelector('[data-rir1]') ? Number(row.closest('[data-we]').querySelector('[data-rir1]').value) : null,
+        // v1.23.1 (audit LOG-07 / UX-19, owner rule): you aim each set at the target reps-left, so logging a set records
+        // that target as its RIR (the button says so) with the reps you actually did — any number, never truncated to the
+        // range. An older set logged without RIR stays unrecorded (data-rir "na") — history is never back-filled.
+        reps, rir: rirFor(row),
         completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };   // v1.21.2: the server row this edit came from
     };
     const sigOf = p => JSON.stringify({ ...p, based_on: undefined });   // v1.21.2: learning the row id isn't a change
     if (row.classList.contains('done')) row.dataset.saved = sigOf(payloadFor(true)); // what the server already has
     const save = async (markDone, want) => {
       const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
-      if (markDone && rIn.value === '' && rIn.dataset.sug) rIn.value = rIn.dataset.sug;
+      // v1.23.1 (audit UX-01): never log the suggested reps silently. A first ✓ on a blank reps box puts the suggestion
+      // in the box and says what a second tap logs; the Next-set bar's button (which shows the numbers) logs in one tap.
+      if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done') && row._confirmSug) rIn.value = rIn.dataset.sug;   // confirmed (bar's Log)
+      if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done') && !row._confirmSug) {
+        rIn.value = rIn.dataset.sug; row._confirmSug = true; labelCheck(we, row); updateDirs(we, row);
+        const w = wIn.value, rir = rirFor(row);
+        return toast(`Tap ✓ again to log ${w ? `${w} ${unit()} × ` : ''}${rIn.value} reps${rir != null ? ` at ${rir} RIR` : ''} — or change the reps to what you did`);
+      }
+      row._confirmSug = false;
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       if (markDone && done && reps == null) return toast('Enter reps first', true);
@@ -826,15 +859,18 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   $$('[data-we]').forEach(card => {
     const we = wes.find(w => w.id === card.dataset.we);
     card.querySelectorAll('.set').forEach(r => wireSet(we, r));
-    const r1 = card.querySelector('[data-rir1]');
-    if (r1) r1.onchange = () => { const row1 = card.querySelector('.set[data-idx="1"]'); if (row1?.classList.contains('done')) row1.querySelector('[data-f="reps"]').dispatchEvent(new Event('change'));
-      toast(r1.value === '' ? 'Set 1 will use the target RIR' : `Logged: ${r1.value} reps left on set 1 — next week's targets use it`); };
     card.querySelector('[data-addset]').onclick = () => {
       const setsEl = card.querySelector('.sets'); const last = setsEl.querySelector('.set:last-child');
       const row = last.cloneNode(true); const idx = +last.dataset.idx + 1;
-      row.dataset.idx = idx; row.dataset.at = ''; delete row.dataset.saved; delete row.dataset.busy; row.dataset.key = we.id + ':' + idx;
+      // v1.23.1 (audit UX-03): a new set is a new row — fresh identity (no server id), labels with its own number, no
+      // carried save / RIR / pending state from the row it was copied from
+      row.dataset.idx = idx; row.dataset.at = ''; row.dataset.sid = ''; row.dataset.rir = ''; row.dataset.key = we.id + ':' + idx;
+      ['saved', 'busy', 'again'].forEach(k => delete row.dataset[k]); row._confirmSug = false;
       row.classList.remove('done', 'queued', 'failed', 'saving'); row.querySelector('.n').textContent = idx;
+      row.querySelectorAll('[aria-label]').forEach(e => e.setAttribute('aria-label', e.getAttribute('aria-label').replace(/\b(Set|Bout|set|bout) \d+/, (m0, w) => `${w} ${idx}`)));
+      row.querySelectorAll('.dir').forEach(d => { d.className = 'dir'; d.textContent = ''; d.removeAttribute('title'); d.removeAttribute('aria-label'); });
       row.querySelectorAll('input').forEach(i => { if (i.dataset.f !== 'weight') i.value = ''; i.classList.remove('sug'); });
+      const ck = row.querySelector('.check'); if (ck) ck.setAttribute('aria-pressed', 'false');
       setsEl.appendChild(row); wireSet(we, row);
     };
     card.querySelector('[data-rmset]').onclick = async () => {
@@ -1040,9 +1076,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   //  - A "Next set" bar above the tabs shows the next unfinished set (exercise, set, weight × reps) with ✓ Log and Go to.
   // Display only: logging still goes through each set's own ✓ button, so data, rules and the offline queue are unchanged.
   const canLog = !preview && !day.completed_at;
+  // v1.23.1 (UX-01 / UX-19): exactly what ✓ Log records — the reps in the box (or the suggestion that fills it) and the RIR
   const fmtSet = r => { const w = r.querySelector('[data-f="weight"]'), n = r.querySelector('[data-f="reps"]');
-    const wv = w?.value || w?.placeholder || '', nv = n?.value || n?.placeholder || '';
-    return `${wv && wv !== '0' ? `${wv} ${unit()} × ` : ''}${nv}${/^\d+(–\d+)?$/.test(nv) ? ' reps' : ''}`; };
+    const wv = w?.value || w?.placeholder || '', nv = n?.value || n?.dataset.sug || n?.placeholder || '', rir = rirFor(r);
+    return `${wv && wv !== '0' ? `${wv} ${unit()} × ` : ''}${nv}${/^\d+(–\d+)?$/.test(nv) ? ' reps' : ''}${rir != null && /^\d+$/.test(nv) ? ` at ${rir} RIR` : ''}`; };
   const foldInfo = card => { const rows = [...card.querySelectorAll('.set')], done = rows.filter(r => r.classList.contains('done'));
     const best = done.reduce((b, r) => { const w = Number(r.querySelector('[data-f="weight"]')?.value) || 0, n = Number(r.querySelector('[data-f="reps"]')?.value) || 0;
       const e = (w || 1) * (1 + n / 30); return !b || e > b.e ? { e, w, n } : b; }, null);
@@ -1057,9 +1094,11 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   if (canLog) app.appendChild(bar);
   const refreshNext = () => { if (!canLog) return; const r = nextRow(); bar.hidden = !r; document.body.classList.toggle('has-next', !!r); if (!r) return;
     const card = r.closest('.card[data-we]'), name = card.querySelector('h3')?.childNodes[0]?.textContent.trim() || '';
-    bar.querySelector('.nb-name').textContent = name; bar.querySelector('.nb-what').textContent = `Next: set ${r.dataset.idx} · ${fmtSet(r)}`; bar._row = r; };
+    bar.querySelector('.nb-name').textContent = name; bar.querySelector('.nb-what').textContent = `Next: set ${r.dataset.idx} · ${fmtSet(r)}`; bar._row = r;
+    bar.querySelector('#nbLog')?.setAttribute('aria-label', `Log ${name} set ${r.dataset.idx}: ${fmtSet(r)}`); };
   bar.querySelector('#nbGo').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.querySelector('[data-f="weight"]')?.focus({ preventScroll: true }); };
-  bar.querySelector('#nbLog').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center' }); r.querySelector('.check')?.click(); };
+  // the bar shows the exact numbers, so its Log is the explicit one-tap confirmation (UX-01)
+  bar.querySelector('#nbLog').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center' }); r._confirmSug = true; r.querySelector('.check')?.click(); };
   app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"])').forEach(card => {
     if (foldInfo(card).complete && !preview) setFold(card, true); else { const b = card.querySelector('.fold-line'); if (b) b.hidden = true; }
     card.querySelector('.fold-line')?.addEventListener('click', () => setFold(card, !card.classList.contains('folded')));
@@ -1069,6 +1108,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (!app.contains(bar) && canLog) return watch.disconnect();
     // fold a finished exercise only once you've moved on — when a set of a *different* exercise is logged — so
     // fixing a set right after finishing never means reopening the card
+    for (const m of muts) if (m.type === 'attributes' && m.target.classList?.contains('set')) { const w0 = wes.find(w => w.id === m.target.closest('[data-we]')?.dataset.we); if (w0) labelCheck(w0, m.target); }
     for (const m of muts) if (m.type === 'attributes' && m.target.classList?.contains('set') && m.target.classList.contains('done')) {
       const here = m.target.closest('.card[data-we]');
       // v1.21.20 (owner report): keep the set you just logged where it is on screen. Folding a finished card above it
@@ -1265,7 +1305,7 @@ export async function renderCardio() {
         <div class="row"><div class="grow"><label>Minutes</label><input name="minutes" type="number" inputmode="decimal" step="any" required></div>
           <div class="grow"><label>Avg HR (optional)</label><input name="hr" type="number" inputmode="numeric"></div></div>
         <label>Intensity (session RPE): <b id="rpeLbl">5 · ${RPE_WORDS[5]}</b></label>
-        <div class="seg c11">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-rpe="${i}" class="${i === 5 ? 'on' : ''}">${i}</button>`).join('')}</div>
+        <div class="seg c11" role="group" aria-label="Intensity, RPE 0–10">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-rpe="${i}" class="${i === 5 ? 'on' : ''}" aria-pressed="${i === 5}">${i}</button>`).join('')}</div>
         <div class="row"><div class="grow"><label>Distance (optional)</label><input name="dist" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 1.6"></div>
           <div class="w90"><label>Unit</label><select name="du"><option value="mi">miles</option><option value="km">km</option></select></div></div>
         <label>Notes</label><input name="notes">
@@ -1282,7 +1322,7 @@ export async function renderCardio() {
     ${list.length ? `<div class="card"><table><tr><th>Date</th><th>Activity</th><th>Min</th><th>RPE</th><th>Load</th><th></th></tr>
       ${list.slice(0, 30).map(c => `<tr><td>${c.performed_on.slice(5)}</td><td>${esc(c.activity)}${c.distance ? ` <span class="muted tiny">${fmt(c.distance)}${c.distance_unit}</span>` : ''}</td>
         <td>${fmt(c.minutes)}</td><td>${c.rpe}</td><td>${fmt(L.cardioLoad(c))}</td><td><button class="ghost sm danger" data-del="${c.id}" aria-label="Delete this cardio session">${ic('x')}</button></td></tr>`).join('')}</table></div>` : '<p class="muted">No cardio logged yet.</p>'}`;
-  $$('[data-rpe]').forEach(b => b.onclick = () => { rpe = +b.dataset.rpe; $$('[data-rpe]').forEach(x => x.classList.toggle('on', x === b)); $('#rpeLbl').textContent = `${rpe} · ${RPE_WORDS[rpe]}`; });
+  $$('[data-rpe]').forEach(b => b.onclick = () => { rpe = +b.dataset.rpe; $$('[data-rpe]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('#rpeLbl').textContent = `${rpe} · ${RPE_WORDS[rpe]}`; });
   $('#sprintCard')?.addEventListener('toggle', function once() { sprintLogger($('#sprintMount'), { slot: 'sprint', units: unit() === 'kg' ? 'metric' : 'imperial' }).catch(e => { console.error(e); $('#sprintMount').innerHTML = '<div class="muted small">Couldn’t load the sprint log.</div>'; }); this.removeEventListener('toggle', once); });
   $('#f').onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target);

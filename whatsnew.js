@@ -3,6 +3,15 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.23.1', title: 'Smarter weight steps, and logs that match what you did', items: [
+    '<b>Weight steps scale with the lift:</b> about 2.5% (up to 5% on an easy week) instead of a flat 5 lb — e.g. leg press 300 → 307.5. When the next dumbbell is more than 5% heavier, you add reps and step up by hand.',
+    '<b>One rough session no longer drops the weight.</b> Fall short of the rep range once and you keep the weight; it only comes down if it happens twice in a row.',
+    '<b>Logging confirms the reps-left you aimed for:</b> “Log 90 lb × 12 at 0 RIR”. Tapping ✓ on an empty reps box now fills the suggestion first and asks for a second tap, so nothing is logged that you didn’t do. Reps left is always the planned effort — if you did more or fewer reps, change the reps. The set-1 “reps left” picker is gone.',
+    '<b>Suggestions stay inside your rep range.</b> If last time was well above it, the weight still rises at most 5% and the note says what heavier weight would match, so a bigger jump is your call. If you were under it, joint pain, “Too much” or still being beat up keep your reps where they were instead of pushing you to the minimum. A set you log can have any number of reps.',
+    '<b>Weight changes need real evidence:</b> a lighter weight only after two comparable short sessions (same lift, same weight, same day), never just because this week asks for more reps in reserve. Sets logged before this update, which have no reps-left on record, keep the same weight until your next logged session.',
+    '<b>Safety first:</b> joint pain on an exercise always holds it, and sets are only added when you answered “no joint pain” — any pain, or no answer, keeps them.',
+    '<b>Sprints:</b> a rep counts only with its key numbers (e.g. distance and time), labels stay visible, watts and calories are never mixed, and sprints logged anywhere count for your Hybrid next-day check.',
+  ] },
   { v: '1.23.0', title: 'Sprints & HIIT, measured by speed', items: [
     '<b>Pick your sprint type</b> — treadmill, open sprints on turf or a track, hill, flying, shuttles, sled, stairs, assault bike, spin bike, rower, SkiErg, jump rope or burpee intervals. Find it on the Cardio page, and on Hybrid Athlete leg days the Accelerations item uses it.',
     '<b>Each rep is logged with numbers, not feelings:</b> mph and seconds on a treadmill, yards and time on the ground (the app works out your speed), watts and RPM on a bike, split on a rower. No RPE.',
