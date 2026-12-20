@@ -11,7 +11,7 @@ const MESO = 'dddddddd-0000-0000-0000-00000000000d', DAY = 'eeeeeeee-0000-0000-0
 const db = await freshDb();
 const R = []; const ok = (n, c, x = '') => R.push([c ? 'PASS' : 'FAIL', n, x]);
 const save = async (uid, p) => { try { return { r: (await as(db, uid, `select public.save_activity_session($1::jsonb) as r`, [JSON.stringify(p)]))[0].r }; } catch (e) { return { e: e.message }; } };
-await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@example.test'), ('${B}', 'b@example.test');`);
+await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@example.com'), ('${B}', 'b@example.com');`);
 const ex = (await as(db, A, `select id from public.exercises where lower(name) = 'assault bike' and owner_id is null`))[0]?.id;
 await as(db, A, `insert into public.mesocycles (id, name, weeks, days_per_week) values ('${MESO}', 'Test Program', 4, 3)`);
 await as(db, A, `insert into public.workout_days (id, mesocycle_id, week, day_index) values ('${DAY}', '${MESO}', 1, 1)`);
