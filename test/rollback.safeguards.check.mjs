@@ -21,7 +21,7 @@ const OLD_ANON = ['activity_segments', 'activity_sessions', 'cardio_sessions', '
 
 const db = await freshDb();
 const q = async (s, p) => (await db.query(s, p)).rows;
-const A = 'cccccccc-0000-4000-8000-000000000003';
+const A = 'cccccccc-0000-0000-0000-000000000003';
 await db.exec(`insert into auth.users (id, email) values ('${A}', 'a3@example.com'); insert into public.profiles (id) values ('${A}') on conflict do nothing;`);
 const meso = async (status, name = 'p') => (await q(`insert into public.mesocycles (user_id, name, weeks, days_per_week, status) values ($1, $2, 5, 3, $3) returning id`, [A, name, status]))[0].id;
 const hasConstraint = async () => (await q(`select count(*)::int n from pg_constraint where conname = 'mesocycles_one_active_per_user'`))[0].n === 1;
@@ -40,7 +40,7 @@ const sw = (await as(db, A, `select public.switch_mesocycle($1) r`, [m2]))[0].r;
 assert.equal(sw.active, m2, 'switch_mesocycle still works');
 const st = Object.fromEntries((await q(`select id, status from public.mesocycles where user_id = $1`, [A])).map(r => [r.id, r.status]));
 assert.deepEqual([st[m1], st[m2]], ['paused', 'active'], 'switch: old paused, new active, one active');
-const B = 'dddddddd-0000-4000-8000-000000000004';
+const B = 'dddddddd-0000-0000-0000-000000000004';
 await db.exec(`insert into auth.users (id, email) values ('${B}', 'b4@example.com'); insert into public.profiles (id) values ('${B}') on conflict do nothing;`);
 const other = (await q(`insert into public.mesocycles (user_id, name, weeks, days_per_week, status) values ($1, 'b', 5, 3, 'active') returning id`, [B]))[0].id;
 assert.ok(other, 'another account keeps its own active program');
@@ -55,7 +55,7 @@ assert.equal((await q(`select count(*)::int n from public.mesocycles where user_
 // paused and planned programs). Before this migration that left two active; now the running one is paused instead,
 // and nothing but its status changes (its in-progress workout is untouched).
 {
-  const C = 'eeeeeeee-0000-4000-8000-000000000005';
+  const C = 'eeeeeeee-0000-0000-0000-000000000005';
   await db.exec(`insert into auth.users (id, email) values ('${C}', 'c5@example.com'); insert into public.profiles (id) values ('${C}') on conflict do nothing;`);
   const mk = async (status, name) => (await q(`insert into public.mesocycles (user_id, name, weeks, days_per_week, status) values ($1, $2, 3, 1, $3) returning id`, [C, name, status]))[0].id;
   const running = await mk('active', 'running'), source = await mk('paused', 'paused source');
