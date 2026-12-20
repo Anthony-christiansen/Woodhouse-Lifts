@@ -50,7 +50,7 @@ async def s2(br):
     await pg.locator('#switchProg').click(); await pg.wait_for_timeout(1200)
     ok('switch with no signal: nothing written', await pg.evaluate(WR)==[], await pg.evaluate(WR))
     ok('…still read-only', await pg.locator('#switchGate').count()==1 and await pg.locator('[data-we="w1"] .set [data-f="reps"]').first.is_disabled())
-    t=await pg.evaluate("document.querySelector('#toast')?.innerText||document.body.innerText")
+    t=await pg.evaluate("document.querySelector('.toast')?.innerText||''")
     ok('…and it says there is no signal', 'signal' in t.lower(), t[:200])
     ok('no page errors (switch offline)', not errs, errs[:2]); await ctx.close()
 
