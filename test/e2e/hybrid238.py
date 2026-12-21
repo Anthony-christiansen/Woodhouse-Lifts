@@ -114,11 +114,14 @@ async def main():
         k=await both.locator('[data-hsave]').first.get_attribute('data-hsave') if await card.count() else None
         box=both.locator(f'[data-kind="{k}"]')
         await box.locator('[data-hf="minutes"]').fill('25')
-        if await box.locator('[data-hf="session_rpe"]').count(): await box.locator('[data-hf="session_rpe"]').fill('4')
+        if await box.locator('[data-hf="session_rpe"]').count():
+            if not await box.locator('[data-hf="session_rpe"]').is_visible(): await box.locator('details summary').first.click()   # v1.26.0: RPE optional, under "optional"
+            await box.locator('[data-hf="session_rpe"]').fill('4')
         await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(800)
         w=await writes(pg,'conditioning_logs')
         ok('logging saves one conditioning row', len(w)==1 and w[0]['minutes']==25 and w[0]['kind']==k and w[0]['workout_day_id']=='d21', w)
         if await box.locator('[data-hf="session_rpe"]').count():
+            if not await box.locator('[data-hf="session_rpe"]').is_visible(): await box.locator('details summary').first.click()
             await box.locator('[data-hf="session_rpe"]').fill('14'); await box.locator('[data-hsave]').click(); await pg.wait_for_timeout(500)
             ok('RPE over 10 is refused before saving', len(await writes(pg,'conditioning_logs'))==1)
         await ctx.close()

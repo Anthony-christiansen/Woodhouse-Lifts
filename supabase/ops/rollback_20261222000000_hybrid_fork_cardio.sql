@@ -1,34 +1,8 @@
--- 20261220000000 — one active program per account, enforced by the database (audit 2026-12-20 REL-02).
--- PROPOSAL: not applied anywhere until the owner approves.
---
--- The app already allows only one (1.23.2: switch_mesocycle, and the workout screen gate). This makes the database
--- refuse a second active program too, whatever the client does.
---
--- Deferred to the end of the transaction on purpose: fork_mesocycle inserts the new program as 'active' and pauses
--- the old one a few statements later, in the same transaction. A plain unique index would refuse that; a deferred
--- exclusion constraint checks the finished state.
---
--- fork_mesocycle fix (found by these tests): it paused the source only when the source was the active program. The
--- app offers "Make a Hybrid Athlete version…" on paused and planned programs too, so forking one of those while
--- another program was running left two active programs. It now pauses whichever program was running, exactly as
--- switch_mesocycle does. Only that one statement changes; the rest of the function is copied unchanged from
--- 20261217000000_activity_sessions.sql.
---
--- Existing data: refuses to apply if any account already has two active programs (production check on
--- 2026-12-20, read-only: 0 accounts). Nothing is changed to "fix" data automatically.
--- Rollback: supabase/ops/rollback_20261220000000_one_active_program.sql (drops the constraint, restores the previous
--- fork_mesocycle exactly). No data is changed either way.
-
-do $$
-declare n int;
-begin
-  select count(*) into n from (select user_id from public.mesocycles where status = 'active' group by user_id having count(*) > 1) s;
-  if n > 0 then
-    raise exception 'one_active_program: % account(s) already have more than one active program; resolve them first (nothing was changed)', n;
-  end if;
-end $$;
-
--- ---------- fork_mesocycle: pause whichever program was running ----------
+-- Rollback of 20261222000000_hybrid_fork_cardio: fork_mesocycle copies every row again (the 20261217000000 version, verbatim).
+-- Programs already converted keep exactly what they were created with. Run in one transaction.
+-- Order: if 20261223000000_one_active_program (#80) is applied, roll it back first. The function restored here pauses
+-- only an active source, which that constraint would refuse when a paused program is converted while another runs.
+begin;
 create or replace function public.fork_mesocycle(p jsonb)
 returns jsonb language plpgsql set search_path to ''
 as $function$
@@ -129,21 +103,11 @@ begin
       s.calories, s.stroke_rate, s.split_s, s.reps, s.contacts, s.height_cm, s.side, s.time_s, s.effort_pct, s.landing_quality, s.notes
       from public.activity_segments s join _fk_acts x on x.old_id = s.session_id;
 
-  -- the original keeps everything; it just stops being the running program (switch back any time).
-  -- 20261220000000: pause whichever program was running, not only the source, so forking a paused or planned
-  -- program can't leave two active (only the status changes; its workouts and sets are untouched).
-  update public.mesocycles set status = 'paused' where user_id = uid and status = 'active' and id <> mid;
+  -- the original keeps everything; it just stops being the running program (switch back any time)
+  if src.status = 'active' then update public.mesocycles set status = 'paused' where id = src.id; end if;
   return jsonb_build_object('id', mid, 'existing', false, 'cutoff', cutoff, 'days', n_days, 'exercises', n_wes, 'sets', n_sets,
     'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan);
 end $function$;
 revoke all on function public.fork_mesocycle(jsonb) from public, anon;
 grant execute on function public.fork_mesocycle(jsonb) to authenticated;
-
--- ---------- the constraint ----------
-alter table public.mesocycles
-  add constraint mesocycles_one_active_per_user
-  exclude using btree (user_id with =) where (status = 'active')
-  deferrable initially deferred;
-
-comment on constraint mesocycles_one_active_per_user on public.mesocycles is
-  'At most one active program per account, checked at commit (fork_mesocycle briefly has two inside its transaction). Audit 2026-12-20 REL-02.';
+commit;

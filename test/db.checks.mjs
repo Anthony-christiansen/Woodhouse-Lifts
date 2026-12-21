@@ -428,7 +428,7 @@ export async function runChecks(db) {
         days: W.flatMap(w => [1, 2].map(di => ({ week: w, day_index: di, label: 'Day ' + di,
           exercises: [{ exercise_id: ex.press.id, target_sets: 4, target_rir: 3 - w + 1 }, { exercise_id: ex.pull.id, target_sets: 3, target_rir: 3 - w + 1 }] }))) };
       const [{ create_mesocycle: src }] = await as(db, A, 'select public.create_mesocycle($1)', [pl]);
-      // one active program per account (proposal 20261220000000): pause the others first, as switch_mesocycle does
+      // one active program per account (proposal 20261223000000): pause the others first, as switch_mesocycle does
       await as(db, A, `update public.mesocycles set status = 'paused' where status = 'active' and id <> $1`, [src]);
       await as(db, A, `update public.mesocycles set status = 'active' where id = $1`, [src]);
       const dayOf = async (m, w, di) => (await as(db, A, 'select * from public.workout_days where mesocycle_id = $1 and week = $2 and day_index = $3', [m, w, di]))[0];

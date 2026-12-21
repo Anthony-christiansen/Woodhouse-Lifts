@@ -1,8 +1,19 @@
--- Rollback for 20261220000000_one_active_program: removes the constraint and puts back the previous fork_mesocycle
--- (copied unchanged from 20261217000000_activity_sessions.sql). Data is untouched. After rollback the app still allows
--- only one active program through switch_mesocycle and the 1.23.2 workout gate, but forking a paused or planned program
--- can again leave two active, as before the migration.
-alter table public.mesocycles drop constraint if exists mesocycles_one_active_per_user;
+-- v1.31.0 (CNV-01, owner decision 2026-12-20): converting a program to Hybrid Athlete leaves out the cardio exercises
+-- the hybrid's own conditioning replaces, unless the person chooses to keep them (p.keep_cardio = true).
+--
+-- Root cause (Hybrid cleanup 2026-12-20): hybridPlan only plans lifts, but this function copied every workout_exercises
+-- row, so the original program's cardio (Sprints, Zone 2 Cardio, Assault Bike …) landed on top of the conditioning block.
+--
+-- Left out: a cardio exercise on a day from the hybrid's start week that isn't finished or skipped and has nothing logged
+-- (no set, entered or finished, and no rating). Copied as always: earlier weeks, finished or skipped days, anything with
+-- a set or a rating, and every lift. The original program is never changed. The dry run reports what would be left out
+-- (extra_cardio, extra_cardio_names), so the person sees it before choosing.
+--
+-- One active program (Option A, owner decision 2026-12-21): the new Hybrid program becomes the active one and whichever
+-- program was running is paused, whether or not it is the one converted. This was #80's fork fix; #80 no longer
+-- redefines this function, so this file is the one definition of it.
+--
+-- Same function as 20261217000000_activity_sessions otherwise. Rollback: supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql.
 
 create or replace function public.fork_mesocycle(p jsonb)
 returns jsonb language plpgsql set search_path to ''
@@ -12,6 +23,10 @@ declare
   src record; mid uuid; key uuid := nullif(p->>'key', '')::uuid;
   cutoff timestamptz := coalesce(nullif(p->>'cutoff', '')::timestamptz, now());
   dry boolean := coalesce((p->>'dry_run')::boolean, false);
+  -- v1.31.0 (CNV-01): cardio rows the hybrid's own conditioning replaces are left out unless the person keeps them
+  keep_cardio boolean := coalesce((p->>'keep_cardio')::boolean, false);
+  sw int := greatest(coalesce(nullif(p->'hybrid'->>'start_week', '')::int, 1), 1);
+  n_drop int; extra jsonb;
   n_days int; n_wes int; n_sets int; n_logged int; n_partial int; n_exfb int; n_mfb int; n_plan int; n_bad int;
   existing uuid;
 begin
@@ -38,6 +53,22 @@ begin
     left join public.exercises e on e.id = we.exercise_id;
   if n_bad > 0 then raise exception 'The plan may only lower sets (min 1, RIR 2+) on unstarted lifting days of this meso — nothing was changed' using errcode = '22023'; end if;
 
+  -- Extra cardio = a cardio exercise (load type 'cardio': treadmill, bike, sprints …) on a day from the hybrid's start
+  -- week that isn't finished or skipped, with nothing logged against it (no set, entered or finished, no rating and no saved measures).
+  -- Anything with history is always copied. The source keeps every row either way.
+  drop table if exists _fk_drop;
+  create temp table _fk_drop on commit drop as
+    select we.id, e.name from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id join public.exercises e on e.id = we.exercise_id
+     where d.mesocycle_id = src.id and e.load_type = 'cardio' and d.week >= sw and d.completed_at is null and d.skipped_at is null
+       and not exists (select 1 from public.sets s where s.workout_exercise_id = we.id)
+       and not exists (select 1 from public.exercise_feedback f where f.workout_exercise_id = we.id)
+       -- measures saved for this row (1.26.0 machine measures: an activity session in slot 'we:<row>') count as history too
+       and not exists (select 1 from public.activity_sessions a where a.workout_day_id = d.id and a.slot = 'we:' || we.id::text);
+  select count(*) into n_drop from _fk_drop;
+  select coalesce(jsonb_agg(jsonb_build_object('name', name, 'n', n) order by name), '[]'::jsonb) into extra
+    from (select name, count(*)::int n from _fk_drop group by name) g;
+  if keep_cardio then delete from _fk_drop; end if;
+
   select count(*) into n_days from public.workout_days where mesocycle_id = src.id;
   select count(*) into n_wes from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = src.id;
   select count(*), count(*) filter (where s.completed_at is not null), count(*) filter (where s.completed_at is null)
@@ -48,7 +79,8 @@ begin
   select count(*) into n_mfb from public.muscle_feedback f join public.workout_days d on d.id = f.workout_day_id where d.mesocycle_id = src.id;
   if dry then
     return jsonb_build_object('dry_run', true, 'source', src.id, 'cutoff', cutoff, 'days', n_days, 'exercises', n_wes,
-      'sets', n_sets, 'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan);
+      'sets', n_sets, 'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan,
+      'extra_cardio', n_drop, 'extra_cardio_names', extra, 'start_week', sw);
   end if;
 
   insert into public.mesocycles (user_id, name, weeks, days_per_week, start_date, status, source, notes, focus, priorities, started_on,
@@ -66,7 +98,8 @@ begin
       from public.workout_days d join _fk_days m on m.old_id = d.id;
 
   create temp table _fk_wes on commit drop as
-    select we.id old_id, gen_random_uuid() new_id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = src.id;
+    select we.id old_id, gen_random_uuid() new_id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = src.id
+       and we.id not in (select id from _fk_drop);
   insert into public.workout_exercises (id, user_id, workout_day_id, exercise_id, position, target_sets, target_rir, notes, flag, skipped_at, copied_from)
     select m.new_id, uid, md.new_id, we.exercise_id, we.position,
            coalesce((select (x->>'target_sets')::int from jsonb_array_elements(coalesce(p->'plan', '[]'::jsonb)) x where (x->>'source_we')::uuid = we.id limit 1), we.target_sets),
@@ -105,9 +138,13 @@ begin
       from public.activity_segments s join _fk_acts x on x.old_id = s.session_id;
 
   -- the original keeps everything; it just stops being the running program (switch back any time)
-  if src.status = 'active' then update public.mesocycles set status = 'paused' where id = src.id; end if;
+  -- Option A (owner decision 2026-12-21, from #80's audit): pause whichever program was running, not only the source.
+  -- The app offers the conversion on paused and planned programs too, and pausing only an active source left two
+  -- active. Only the status changes: the paused program's workouts, sets and ratings are untouched.
+  update public.mesocycles set status = 'paused' where user_id = uid and status = 'active' and id <> mid;
   return jsonb_build_object('id', mid, 'existing', false, 'cutoff', cutoff, 'days', n_days, 'exercises', n_wes, 'sets', n_sets,
-    'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan);
+    'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan,
+    'extra_cardio_left_out', (select count(*) from _fk_drop));
 end $function$;
 revoke all on function public.fork_mesocycle(jsonb) from public, anon;
 grant execute on function public.fork_mesocycle(jsonb) to authenticated;

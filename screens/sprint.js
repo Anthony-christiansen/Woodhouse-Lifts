@@ -4,15 +4,15 @@
 // watts / RPM on a bike, split on an erg. No RPE, no "% effort": a day that feels harder but isn't faster isn't progress.
 // After each rep the app shows how far it fell from today's best and says stop at 10 % slower. "Last time" compares
 // only the same kind at the same rep distance or length. Saved as one activity session (offline-safe, replay-safe).
-import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=95';
-import { esc, today as localToday } from '../format.js?v=95';
-import { toast } from '../ui.js?v=95';
-import * as A from '../activity.js?v=95';
+import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=109';
+import { esc, today as localToday } from '../format.js?v=109';
+import { toast } from '../ui.js?v=109';
+import * as A from '../activity.js?v=109';
 
 const KEY = 'wl_sprint_kind';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
+export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
 
 // how each field is typed and shown (imperial: mph, yd; metric: km/h, m)
 const FIELD = {
@@ -60,7 +60,7 @@ export async function sprintLogger(el, ctx = {}) {
   async function lastTime() {
     const q = sb.from('activity_sessions').select('id, completed_at, modality, mode, equipment, session_rpe, activity_segments(*)').eq('modality', act.key).eq('status', 'done').is('copied_from', null)
       .order('completed_at', { ascending: false }).limit(6);
-    const r = await q; return (r.data || []).filter(s => s.id !== existing?.id);
+    const r = await q; return (r.data || []).filter(s => s.id !== existing?.id && s.mode !== 'steady');   // v1.26.0 (CAR-03): steady cardio isn't a sprint comparison
   }
   const fmtOut = (seg) => {
     if (act.output === 'pace' && seg.distance_m && seg.time_s) return `${A.speedIn(seg.distance_m / seg.time_s, units)} ${A.speedUnit(units)}`;

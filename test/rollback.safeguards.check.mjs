@@ -1,4 +1,4 @@
-// Proposal checks for 20261220000000_one_active_program and 20261220010000_signed_out_no_table_access (audit
+// Proposal checks for 20261223000000_one_active_program and 20261223010000_signed_out_no_table_access (audit
 // 2026-12-20 REL-02, SEC-06). Run: cd test && node rollback.safeguards.check.mjs
 //   1. one active program: a second 'active' is refused; switch_mesocycle and fork_mesocycle still work (the
 //      fork briefly has two inside its transaction, so the check is deferred to commit); forking a paused program
@@ -6,8 +6,9 @@
 //   2. existing data: the migration refuses to apply when an account already has two active programs, and
 //      changes nothing;
 //   3. signed out: no rights on any table, including a table created later;
-//   4. rollback both ways: rolled back → exactly the old state (constraint gone, the 12 anon grants back);
-//      re-applied → as migrated.
+//   4. rollback both ways: rolled back → exactly the old state (constraint gone, the 12 anon grants back, fork_mesocycle
+//      untouched); re-applied → as migrated;
+//   5. order (Option A, owner decision 2026-12-21): refuses to apply before #89's fork_mesocycle, changing nothing.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID as uuid } from 'node:crypto';
@@ -15,7 +16,7 @@ import { freshDb, as } from './dbkit.mjs';
 
 const mig = f => readFileSync(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8');
 const rb = f => readFileSync(new URL(`../supabase/ops/rollback_${f}.sql`, import.meta.url), 'utf8');
-const ONE = '20261220000000_one_active_program', ANON = '20261220010000_signed_out_no_table_access';
+const ONE = '20261223000000_one_active_program', ANON = '20261223010000_signed_out_no_table_access';
 const OLD_ANON = ['activity_segments', 'activity_sessions', 'cardio_sessions', 'conditioning_logs', 'exercises', 'mesocycles',
   'muscle_feedback', 'profiles', 'sets', 'templates', 'workout_days', 'workout_exercises'];
 
@@ -71,7 +72,7 @@ assert.equal((await q(`select count(*)::int n from public.mesocycles where user_
   assert.equal(await daySnap(), before, 'the paused program\'s in-progress workout is untouched');
   assert.deepEqual((await as(db, C, 'select public.switch_mesocycle($1) r', [running]))[0].r.active, running, 'and switching back to it works');
 }
-assert.match((await q(`select prosrc from pg_proc where proname = 'fork_mesocycle'`))[0].prosrc, /where user_id = uid and status = 'active' and id <> mid/, 'migrated: fixed fork_mesocycle');
+assert.match((await q(`select prosrc from pg_proc where proname = 'fork_mesocycle'`))[0].prosrc, /where user_id = uid and status = 'active' and id <> mid/, 'migrated: fork_mesocycle is #89\'s (pauses whichever program was running)');
 
 // ---------- 3. signed out: no table rights ----------
 assert.deepEqual(await anonTables(), [], 'migrated: anon has no rights on any public table');
@@ -83,8 +84,8 @@ assert.ok((await q(`select has_table_privilege('authenticated', 'public.sets', '
 // ---------- 4. rollback, then re-apply ----------
 await db.exec(rb(ONE)); await db.exec(rb(ANON));
 assert.ok(!(await hasConstraint()), 'rolled back: constraint gone');
-const oldFork = readFileSync(new URL('../supabase/migrations/20261217000000_activity_sessions.sql', import.meta.url), 'utf8').match(/function public\.fork_mesocycle\(p jsonb\)[\s\S]*?as \$function\$(\n[\s\S]*?)\$function\$;/)[1];
-assert.equal((await q(`select prosrc from pg_proc where proname = 'fork_mesocycle'`))[0].prosrc, oldFork, 'rolled back: fork_mesocycle is exactly the previous version');
+const cnvFork = readFileSync(new URL('../supabase/migrations/20261222000000_hybrid_fork_cardio.sql', import.meta.url), 'utf8').match(/function public\.fork_mesocycle\(p jsonb\)[\s\S]*?as \$function\$(\n[\s\S]*?)\$function\$;/)[1];
+assert.equal((await q(`select prosrc from pg_proc where proname = 'fork_mesocycle'`))[0].prosrc, cnvFork, 'rolled back: fork_mesocycle untouched (still #89\'s, Option A)');
 assert.deepEqual(await anonTables(), OLD_ANON, 'rolled back: anon has exactly the 12 tables it had on 2026-12-20');
 await q(`insert into public.mesocycles (user_id, name, weeks, days_per_week, status) values ($1, 'second active, allowed after rollback', 5, 3, 'active')`, [A]);
 
@@ -94,9 +95,16 @@ await assert.rejects(db.exec(mig(ONE)), /already have more than one active progr
 assert.ok(!(await hasConstraint()), 'refused migration added nothing');
 assert.equal(JSON.stringify(await q(`select id, status from public.mesocycles order by id`)), beforeRows, 'refused migration changed no data');
 await db.query(`update public.mesocycles set status = 'paused' where user_id = $1 and name = 'second active, allowed after rollback'`, [A]);
+// ---------- 5. order: refuses to apply over the old fork_mesocycle (Option A: #89's 20261222000000 must come first) ----------
+await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql', import.meta.url), 'utf8'));
+const beforeOrder = JSON.stringify(await q(`select id, status from public.mesocycles order by id`));
+await assert.rejects(db.exec(mig(ONE)), /apply 20261222000000_hybrid_fork_cardio first/, 'migration refuses while fork_mesocycle pauses only the source');
+assert.ok(!(await hasConstraint()), 'refused (order) migration added nothing');
+assert.equal(JSON.stringify(await q(`select id, status from public.mesocycles order by id`)), beforeOrder, 'refused (order) migration changed no data');
+await db.exec(readFileSync(new URL('../supabase/migrations/20261222000000_hybrid_fork_cardio.sql', import.meta.url), 'utf8'));
 await db.exec(mig(ONE)); await db.exec(mig(ANON));
 assert.ok(await hasConstraint(), 're-applied: constraint back');
 assert.deepEqual(await anonTables(), [], 're-applied: anon has no table rights');
 
 console.log('SAFEGUARDS (proposal) CHECK PASSED: one active program (deferred; switch and fork pattern OK; existing-data guard), ' +
-  'signed out has no table rights (also future tables), fork of a paused program fixed, rollback restores the exact old grants and function, re-apply works');
+  'signed out has no table rights (also future tables), fork of a paused program (with #89), rollback restores the exact old grants and leaves fork_mesocycle alone, refuses to apply before #89, re-apply works');

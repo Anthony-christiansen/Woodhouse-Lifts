@@ -1,12 +1,13 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=95';
-import { ic } from '../icons.js?v=95';
-import { esc } from '../format.js?v=95';
-import { toast, openSheet, closeSheet } from '../ui.js?v=95';
-import { sb, durableWrite, isNetErr } from '../net.js?v=95';
-import { check, go, unit } from '../app.js?v=95';
-import { sprintLogger } from './sprint.js?v=95';
+import * as H from '../hybrid.js?v=109';
+import { ic } from '../icons.js?v=109';
+import { esc, today as localToday } from '../format.js?v=109';
+import * as CM from '../cardio-measures.js?v=109';
+import { toast, openSheet, closeSheet } from '../ui.js?v=109';
+import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=109';
+import { check, go, unit } from '../app.js?v=109';
+import { sprintLogger, uuid } from './sprint.js?v=109';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -29,10 +30,15 @@ export async function forkSheet(meso, days) {
   const { rows, startWeek } = await futureRows(meso, days);
   if (!rows.length) return toast('There are no unstarted workouts left in this meso to make a hybrid version of', true);
   const key = crypto.randomUUID();
-  const dry = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, dry_run: true, plan: [] } });
+  const dry = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, dry_run: true, plan: [], hybrid: { start_week: startWeek } } });
   if (dry.error) return toast(/function|schema cache|Could not find/i.test(dry.error.message) ? 'This needs a database update first — ask the app owner' : isNetErr(dry.error) ? 'No signal — try again when you’re back online' : dry.error.message, true);
   if (dry.data.id) { toast('A hybrid version of this meso already exists'); return go('#/meso/' + dry.data.id); }
   const d = dry.data, exCount = new Set(rows.map(r => r.name)).size;
+  // v1.31.0 (CNV-01): the original's own cardio from the start week (nothing logged on it) is left out by default — the
+  // conditioning block replaces it. Ticking "keep" copies it too. Older databases don't report it: nothing changes then.
+  const extra = d.extra_cardio > 0 ? d.extra_cardio : 0;
+  const extraNames = (d.extra_cardio_names || []).map(c => `${c.name}${c.n > 1 ? ` ×${c.n}` : ''}`).join(', ');
+  let keep = false;
   const draw = mode => {
     const { plan, weeks } = H.hybridPlan(rows, { startWeek, weeks: meso.weeks, mode });
     const w1 = weeks[startWeek], wk = w1?.muscles || [];
@@ -42,7 +48,8 @@ export async function forkSheet(meso, days) {
       <div class="lw-sum"><div><span class="muted tiny">Copied up to</span><b>${esc(fmtWhen(d.cutoff))}</b></div><div><span class="muted tiny">Hybrid changes start</span><b>Week ${startWeek}</b></div></div>
       <ul class="small lw-list">
         <li><b>Copied as they are:</b> ${d.days} workouts, ${d.logged_sets} logged sets${d.partial_sets ? ` + ${d.partial_sets} entered but not finished` : ''}, ${d.exercise_ratings + d.muscle_ratings} ratings — including the workout in progress. They count once in your history.</li>
-        <li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>
+        ${extra && !keep ? `<li><b>Same lifts, same order, same days</b> (${exCount} different lifts). <b>Left out:</b> ${extra} planned cardio session${extra > 1 ? 's' : ''} from week ${startWeek} with nothing logged (${esc(extraNames)}) — the conditioning block below replaces ${extra > 1 ? 'them' : 'it'}. ${esc(meso.name)} keeps ${extra > 1 ? 'them' : 'it'}, and anything you’ve logged is always copied.</li>`
+          : `<li><b>Same exercises, same order, same days</b> (${exCount} different lifts). Nothing added, removed or swapped.</li>`}
         <li><b>Changed:</b> only the ${plan.length} unstarted lift prescriptions from week ${startWeek} — fewer sets (every lift keeps at least one), lower body 3 reps short, upper body 3 then 2 reps short, and sets never go up automatically.</li>
         <li><b>Hybrid Athlete mode</b> drives it from here on, like choosing Strength or Athletic: your ratings can hold or trim sets but never add them, and weights progress as usual.</li>
         <li><b>Conditioning</b> starts at phase 1: 25 min easy aerobic on upper days (75 min a week), a sport warm-up on leg days. Walk-jog, sprints and jumps stay off until you confirm clearance.</li>
@@ -55,6 +62,7 @@ export async function forkSheet(meso, days) {
       </tbody></table>
       <p class="muted tiny">Weekly effective sets for week ${startWeek} (secondary muscles count half). ⚠ = outside the starting guide — usually because every exercise keeps at least one set. You can change any day's sets later.</p>
       <p class="muted tiny">${esc(H.CLEARANCE)}</p>
+      ${extra ? `<label class="switch small mb6"><input type="checkbox" id="fkKeep"${keep ? ' checked' : ''}> <span>Keep my other cardio too (${esc(extraNames)}), on top of the conditioning block</span></label>` : ''}
       <button class="primary block" id="fkGo">Create the hybrid version</button><button class="block mt6" id="fkNo">Cancel</button>` };
   };
   let mode = 'retain';
@@ -62,9 +70,10 @@ export async function forkSheet(meso, days) {
     openSheet(v.html, panel => {
       panel.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; open(); });
       panel.querySelector('#fkNo').onclick = closeSheet;
+      const kp = panel.querySelector('#fkKeep'); if (kp) kp.onchange = () => { keep = kp.checked; open(); document.getElementById('fkKeep')?.focus(); };
       panel.querySelector('#fkGo').onclick = async e => {
         e.target.disabled = true; e.target.textContent = 'Creating…';
-        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`,
+        const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`, keep_cardio: keep,
           hybrid: { start_week: startWeek, phase_offset: 0, impact_cleared: false, volume_mode: mode } } });
         if (r.error) { e.target.disabled = false; e.target.textContent = 'Create the hybrid version';
           return toast(isNetErr(r.error) ? 'No signal — nothing was created. Try again when you’re back online.' : r.error.message, true); }
@@ -112,7 +121,7 @@ export async function mesoBits(meso) {
 // ---------- the conditioning card on a hybrid workout ----------
 const FIELDS = {
   warmup: [['minutes', 'min']],
-  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],
+  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],   // v1.26.0: drawn by aerobicHtml (machine numbers, RPE optional)
   walk_jog: [['minutes', 'min'], ['distance_m', 'miles', 'mi'], ['session_rpe', 'RPE 0–10']],
   accel: [['reps', 'reps'], ['distance_m', 'yd each', 'yd'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
   plyo: [['contacts', 'jump contacts'], ['session_rpe', 'RPE 0–10']],
@@ -147,13 +156,28 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
     .map(a => ({ id: a.id, src: 'activity', kind: 'sprint', next_day: a.next_day, performed_on: a.performed_on, created_at: a.completed_at }));
   const impact = [...logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id && H.hasActivity(l)), ...actImpact]
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  // v1.26.0 (CAR-03): easy aerobic logs the machine's numbers (treadmill mph + incline, assault bike RPM …) in
+  // activity_sessions (slot 'aerobic'); its minutes stay on the conditioning row, which is what the week counts.
+  const units = unit() === 'kg' ? 'metric' : 'imperial';
+  let aer = await sb.from('activity_sessions').select('id, client_key, modality, activity_segments(*)').eq('workout_day_id', day.id).eq('slot', 'aerobic').limit(1).then(r => r.data?.[0] || null, () => null);
+  const aerQ = oLoad().filter(o => o.kind === 'rpc' && o.fn === 'save_activity_session' && o.args?.p?.session?.workout_day_id === day.id && o.args.p.session.slot === 'aerobic').at(-1);
+  if (aerQ) aer = { ...(aer || {}), client_key: aerQ.args.p.client_key, modality: aerQ.args.p.session.modality, activity_segments: aerQ.args.p.segments, pending: true };
+  const aerMk = aer?.modality || (mine.aerobic?.activity ? CM.MACHINES.find(x => x.name.toLowerCase() === mine.aerobic.activity.toLowerCase())?.key || 'other' : null) || lsGet('wl_cm_aerobic') || 'treadmill';
+  const moreSum = m => `${m.more.length ? 'RPE, ' + m.more.map(f => CM.FIELDS[f].label(units)).join(', ') : 'RPE'} (optional)`;
+  const aerobicHtml = (it, l, done) => { const m = CM.machine(aerMk), vals = CM.shown(aerMk, aer?.activity_segments?.[0] || {}, units);
+    return `<label class="small cm-pick">Machine <select data-cm-aer aria-label="${esc(it.title)}: machine">${CM.MACHINES.map(x => `<option value="${x.key}"${x.key === aerMk ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="hyb-fields"><input type="number" inputmode="decimal" min="0" data-hf="minutes" placeholder="min" aria-label="${esc(it.title)} minutes" value="${esc(l.minutes ?? '')}"><span class="cm-more" data-cm-main>${CM.inputsHtml(aerMk, m.main, vals, units, it.title, esc)}</span>
+        <input type="text" maxlength="60" data-hf="activity" placeholder="what you did" aria-label="${esc(it.title)}: what you did" value="${esc(l.activity ?? '')}"${aerMk === 'other' ? '' : ' hidden'}>
+        <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>
+      <details class="small mt6"${l.session_rpe != null || m.more.some(f => vals[f] !== '') ? ' open' : ''}><summary data-cm-sum>${esc(moreSum(m))}</summary>
+        <div class="hyb-fields"><input type="number" inputmode="numeric" min="0" max="10" data-hf="session_rpe" placeholder="RPE 0–10" aria-label="${esc(it.title)} RPE 0–10 (optional)" value="${esc(l.session_rpe ?? '')}"><span class="cm-more" data-cm-extra>${CM.inputsHtml(aerMk, m.more, vals, units, it.title, esc)}</span></div></details>`; };
   const ask = impact.find(l => l.next_day == null), worse = impact.some(l => l.next_day === 2 && l.performed_on >= new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10));
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
   const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
   const itemHtml = it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
-    return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
+    return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"${it.kind === 'aerobic' ? ` data-cm="${aerMk}"` : ''}><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
+      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : it.kind === 'aerobic' ? aerobicHtml(it, l, done) : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
         <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
   const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind))
     .sort((x, y) => ['accel', 'plyo'].includes(y.kind) - ['accel', 'plyo'].includes(x.kind));   // sprints/jumps before steady cardio: freshest legs
@@ -194,15 +218,33 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const save = async (kind, extra = {}) => {
     const box = el.querySelector(`[data-kind="${kind}"]`) || after?.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
     box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : i.dataset.u ? toMetres(v, i.dataset.u) : Number(v); });
+    let cmSeg = null; const mk = kind === 'aerobic' ? box?.dataset.cm : null;
+    if (mk) { const pr = CM.parse(mk, Object.fromEntries([...box.querySelectorAll('[data-m]')].map(i => [i.dataset.m, i.value])), units);
+      box.querySelectorAll('[data-m]').forEach(i => i.dataset.m === pr.error ? i.setAttribute('aria-invalid', 'true') : i.removeAttribute('aria-invalid'));
+      if (pr.error) { box.querySelector(`[data-m="${pr.error}"]`)?.closest('details')?.setAttribute('open', ''); return toast(pr.message, true); }
+      cmSeg = pr.seg; if (mk !== 'other') values.activity = CM.machine(mk).name; }
     if (!extra.next_day && !H.hasActivity(values)) return toast('Enter what you did (minutes, reps, contacts or RPE) to log it', true);   // v1.22.6 (WL-01): no empty "logged" rows
     if (values.session_rpe != null && (values.session_rpe < 0 || values.session_rpe > 10)) return toast('RPE is 0–10', true);
     if (values.minutes != null && (values.minutes <= 0 || values.minutes > 300)) return toast('Minutes: 1–300', true);
     if (values.distance_m != null && values.distance_m > 80000) return toast('Distance looks too long — miles, e.g. 1.6', true);
     const res = await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values, onConflict: 'workout_day_id,kind' });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
+    if (mk) { lsSet('wl_cm_aerobic', mk);
+      const p = CM.sessionPayload({ clientKey: aer?.client_key || uuid(), machineKey: mk, meso, day, slot: 'aerobic', name: items.find(x => x.kind === 'aerobic')?.title || 'Easy aerobic',
+        bouts: [{ minutes: values.minutes || 0, done: values.minutes > 0, seg: cmSeg }], units, today: localToday(), now: new Date().toISOString(), existed: !!aer });
+      if (p && await durableWrite({ kind: 'rpc', fn: 'save_activity_session', args: { p } }) === 'failed') toast('Minutes logged, but the machine numbers weren’t saved — check Sync problems', true); }
     toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); redraw();
   };
   [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave)));
+  // v1.26.0 (CAR-03): another machine → its own fields (minutes and RPE stay as typed)
+  [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-cm-aer]').forEach(sel => sel.onchange = () => {
+    const box = sel.closest('[data-kind]'), mk = sel.value, m = CM.machine(mk), title = items.find(x => x.kind === 'aerobic')?.title || '';
+    box.dataset.cm = mk;
+    box.querySelector('[data-cm-main]').innerHTML = CM.inputsHtml(mk, m.main, {}, units, title, esc);
+    box.querySelector('[data-cm-extra]').innerHTML = CM.inputsHtml(mk, m.more, {}, units, title, esc);
+    box.querySelector('[data-cm-sum]').textContent = moreSum(m);
+    box.querySelector('[data-hf="activity"]').hidden = mk !== 'other';
+  }));
   // v1.22.6 (WL-01): "Slept poorly" is a readiness answer. It's stored on the day's first conditioning row as poor_sleep
   // only — no activity values, no "logged" badge, no impact session, no totals — and changes only that one column if the
   // row already holds an activity. Unticking it just clears the flag.

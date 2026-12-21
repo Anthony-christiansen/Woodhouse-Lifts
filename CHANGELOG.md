@@ -12,6 +12,115 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.31.0 — 2026-12-21 · Hybrid conversion leaves out the extra cardio by default (CNV-01, owner decision 2026-12-20)
+
+**For people using the app**
+- "Make a Hybrid Athlete version" no longer copies the original program's cardio exercises on top of the hybrid's conditioning block. The preview says what's left out, by name, before anything is created.
+- "Keep my other cardio too" (unticked by default) copies them as before.
+- Anything with something logged (a set, entered or finished, or a rating), finished or skipped days, and weeks before the hybrid starts are always copied. The original program keeps everything.
+- One program runs at a time: the new Hybrid becomes the active program and whichever program was running is paused, even when you convert a paused or planned program. The paused program keeps all its workouts and sets.
+
+**Underneath**
+- Root cause (Hybrid cleanup 2026-12-20): the plan only covers lifts, but `fork_mesocycle` copied every `workout_exercises` row, so the original's Sprints / Zone 2 Cardio / Assault Bike stacked on top of the conditioning.
+- Migration `20261222000000_hybrid_fork_cardio.sql`: `fork_mesocycle` takes `keep_cardio` (default false) and the hybrid start week (`hybrid.start_week`, default 1); the dry run reports `extra_cardio` / `extra_cardio_names`; the result reports `extra_cardio_left_out`. It also pauses whichever program was running, not only an active source (Option A, owner decision 2026-12-21: #80's fork fix lives here, and #80 no longer redefines the function). Otherwise the same function as 20261217000000.
+- **Migration NOT applied to production.** Applying it needs separate approval. Until then the app works as before (the old function ignores `keep_cardio` and reports nothing, so no option is shown).
+- Programs already converted are unchanged (the owner's was cleaned up on 2026-12-20, separately approved).
+- Tests: `test/hybridcardio.check.mjs` (36, real function on a fresh database: what's left out and kept (saved machine measures count as history), keep option, original unchanged, other account refused; one active program after converting an active, paused or planned program, the paused program's history unchanged value for value, a retry pauses nothing (3 of these fail on the old function); rollback and re-apply); e2e `cnv260.py` (14).
+
+**Rollback:** if #80's one-active-program migration is applied, roll that back first (reverse order). Then run `supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql` (restores the previous function; converted programs keep what they were created with), then revert the merge and bump the version and every `?v=`.
+
+## 1.27.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
+
+**For people using the app**
+- Settings → **How much the app explains**: Guided, Balanced or Detailed. Display only: your plan, weights, sets and RIR are identical in every view. This release adds the setting; the Guided and Detailed workout views come in later releases, so for now all three look the same.
+- Everyone starts on **Balanced** (what you see today). The choice is saved to your account (it follows you to another phone). No signal or a refused save says "Not saved" and keeps your previous choice.
+
+**Underneath**
+- New `detail.js`: `detailOf(session)` (missing/unknown → balanced), `saveDetail` (`sb.auth.updateUser({ data: { detail } })`, which merges into the existing metadata), `markDetail` (`<body data-detail>`). No database change: auth user metadata, as the plan proposed (no new column).
+- Engine invariance: `test/detail.test.mjs` fails if logic.js, hybrid.js or activity.js, or anything they import, reads the setting (mutation-checked); e2e `detail255.py` (22 checks) compares the same workout's targets under all three levels.
+- Test mock: `auth.updateUser` and `user_metadata` (`__META`, `__metaWrites`, `__UPDATE_ERR`).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change; a saved `detail` key in user metadata is simply ignored.
+
+## 1.26.0 — 2026-12-20 · Cardio logs the machine's own numbers (CAR-03, owner decision 2026-12-20)
+
+**For people using the app**
+- A workout's cardio exercise logs what the machine shows on each bout: treadmill = minutes, mph (km/h in metric) and incline %; assault bike = minutes and average RPM, with watts, calories and resistance level optional; stationary / spin / recumbent bike = RPM and level; rower = metres and watts; elliptical = level and RPM; stair climber = level; walk / run outdoors = distance. Generic cardio (Zone 2 Cardio, your own) asks which machine.
+- Hybrid easy aerobic: pick the machine, then minutes and its numbers (same fields).
+- RPE is optional, not removed: under each bout ("optional"), and under easy aerobic. Minutes alone log a bout. Earlier RPE stays and shows.
+- A bike's speed is never asked for or compared (not a meaningful measure on a stationary bike).
+- "Last time" shows the latest earlier session on the same machine.
+
+**Underneath**
+- New pure module `cardio-measures.js` (fields per machine, unit conversion, ranges matching the database checks, the saved session).
+- The numbers are saved with the existing `save_activity_session` function into `activity_sessions` / `activity_segments` (migration 20261217000000, already in production): one steady-cardio session per workout cardio exercise (slot `we:<workout exercise id>`) or per Hybrid aerobic slot (`aerobic`), replay-safe by client key, through the offline queue. A number typed is read at once, so a redraw after the set's save can't lose it.
+- Minutes and RPE stay where they were (`sets.duration_min` / `sets.rpe`, `conditioning_logs.minutes` / `session_rpe`), so weekly totals, history, cardio load (RPE × minutes, when RPE is given) and every training calculation and safety rule are unchanged. Nothing reads activity-session minutes into a total.
+- Sprint "last time" ignores steady sessions (like with like).
+- **No database change.** Tests: `test/cardiomeasures.test.mjs` (25), `test/cardiomeasures.check.mjs` (13, real save function on a fresh database), e2e `car259.py` (33); cardio227, audit222, journey225 and hybrid238 open "optional" before typing an RPE.
+- Not in this release: the stand-alone Cardio page still asks RPE (its table requires one; changing that needs a migration).
+
+**Rollback:** revert the merge, bump the version and every `?v=`. Tier A, no DB change; saved machine numbers stay in activity_sessions, unused.
+
+## 1.25.1 — 2026-12-20 · Accessibility gate that really fails (A11Y-01)
+
+**For people using the app**
+- The Mesocycles list reads each program exactly as shown: name, dates, plan and status. Before, its spoken label left out the "Balanced · 5 wks · 4 days/wk" line (WCAG 2.5.3, Label in Name).
+
+**Underneath**
+- `screens/mesos.js`: the program button no longer has an `aria-label`, so its name is its visible text.
+- `test/e2e/a11y.py` now exits 1 on any serious or critical axe violation. Before, it printed FAILURES and still exited 0, so CI counted a real violation as a pass.
+- Audit of every browser test for the same kind of false pass:
+  - `auth.py` checked only page errors and the expired link. It now also asserts sign-up, resend, back-to-sign-in, unconfirmed sign-in and the confirmation redirect.
+  - `reset.py` now asserts the prefilled email, the reset-email call and the password update. Before, these were printed only.
+  - The other files already set their exit code from their results.
+- New `test/e2e-exit.check.mjs` (run in CI with the engine tests) fails if any browser test can't fail by its exit code.
+- `mesodates245.py`: the screen-reader check now checks the visible text and that no `aria-label` overrides it.
+- Regression: the new `a11y.py` exits 1 on the old Mesos screen and 0 on the fixed one. `e2e-exit.check` fails on the old `a11y.py`.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. No data change.
+
+## 1.25.0 — 2026-12-20 · Download my data (readiness plan PRIV-01, part 1)
+
+**For people using the app**
+- Settings → **Your data** → **Download my data**: one JSON file with every row your account holds (programs, days, exercises in them, every set, ratings, exercises you added, favourites/exclusions, templates, cardio, conditioning and activity logs, feedback you sent, deleted-set markers, profile). The shared exercise library and other accounts' data are never in it.
+- Read-only: nothing is written. All or nothing: if any read fails (no signal, a server error) no file is offered, and it says "Not downloaded". If changes on this phone are still waiting to sync, the note says they aren't in the file yet.
+
+**Underneath**
+- New `export.js`: `EXPORT_TABLES` (table, owner column, unique paging key), `collectExport` (every read filtered on the owner column on top of row-level security, ordered, paged 1000 at a time; refuses any row that isn't yours), `downloadJson`.
+- `test/export.check.mjs` (all migrations, PGlite): every public table with a `user_id`/`owner_id` column (and profiles) must be listed, with a unique paging key; as each of two accounts the exact page query returns all of its rows and none of the other's; signed out reads nothing. Mutation-checked (dropping a table from the list fails it).
+- `test/export.test.mjs` (paging past 1000, owner filter on every read, failure → no data, leaked row → refused; mutation-checked) and e2e `export256.py` (33 checks: the file, isolation, read-only, failures, unsynced note, keyboard, 44 px, 320 px).
+- Test mock: `.range()` paging honours `.eq()` (`__ranges`, `__LEAK`).
+- No database change, no new server function.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, nothing stored.
+
+## 1.23.4 — 2026-12-20 · The app picks its database from its own address (readiness plan: separate staging)
+
+**For people using the app**
+- Nothing changes on the real site. The app now refuses to start at any address other than the official one, so a copy of it can never send a sign-in or a set to the wrong place.
+
+**Underneath**
+- New `env.js` chooses the backend from the page address when the database client is created (`startEnv()` in net.js): the real site uses production exactly as before; **localhost never uses production** (owner review): it needs an explicit test project (the test suite's mock declares a fake one, `globalThis.__WL_TEST_ENV`, honoured only on localhost; a configuration naming the production project or key is refused), else the staging project once configured, else it refuses to start; a staging host uses the staging project (empty until the owner approves creating it, so staging refuses to start); any other host shows "can't start here" and stops loading, so no database client is created.
+- `net.js` and `app.js` read the project URL, publishable key and `SITE_URL` from it (same values in production). A staging copy shows a "TEST SITE" bar and "TEST —" in the title.
+- Tests: `test/env.test.mjs` (address → backend table, staging guards); e2e `env254.py` (an unknown address doesn't start and makes no network call; the real address starts; staging banner). Setup plan: `docs/STAGING.md`.
+- No database change.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change.
+
+## 1.23.3 — 2026-12-20 · Cardio saves you can trust (audit 2026-12-20 CAR-01/02)
+
+**For people using the app**
+- **Save cardio** can't save the same session twice: the button shows "Saving…" and is disabled until the save finishes.
+- **No signal?** The session is kept on your phone ("Saved on this phone — it syncs automatically"), shown in Recent as **waiting to sync**, counted in this week's minutes, kept through a reload, and sent once when you're back online. Before, it showed "TypeError: Failed to fetch" and nothing was kept.
+- If the server refuses a session, it says so, keeps what you typed and lets you try again. Minutes (up to 600) and heart rate (30–230) are checked before sending. Deleting with no signal says so instead of failing silently.
+
+**Underneath**
+- `screens/workout.js` `renderCardio`: saves go through `durableWrite` (the offline queue) as an **upsert by an id made on the phone** (`onConflict: 'id'`), so a double tap, retry or offline replay can't create a second row; queued sessions are overlaid on the list and totals until they land; a session waiting to sync has no delete button. `screens/sprint.js` exports its `uuid()` helper.
+- Tests: e2e `cardio253.py` (28 checks; 6/25 pass on 1.23.1 — the two-phone case was added after).
+- No database change (`cardio_sessions.id` is the primary key, so the upsert needs no new column).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change; sessions saved by 1.23.3 are ordinary rows.
+
 ## 1.23.2 — 2026-12-20 · One program at a time (audit 2026-12-20 MESO-01/02/03)
 
 **For people using the app**

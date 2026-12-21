@@ -1,14 +1,16 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=95';
-import * as LEARN from '../learn.js?v=95';
-import * as MD from '../md.js?v=95';
-import { ic } from '../icons.js?v=95';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=95';
-import { toast } from '../ui.js?v=95';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=95';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=95';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=95';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=95';
+import * as L from '../logic.js?v=109';
+import * as LEARN from '../learn.js?v=109';
+import * as MD from '../md.js?v=109';
+import { ic } from '../icons.js?v=109';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=109';
+import { toast } from '../ui.js?v=109';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=109';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=109';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=109';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=109';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=109';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=109';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -362,6 +364,11 @@ export async function renderSettings() {
       <div class="seg c3 theme-seg" role="radiogroup" aria-label="Theme">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Normal']].map(([v, l]) =>
         `<button type="button" role="radio" data-theme-pick="${v}" aria-checked="${themePref() === v}" class="${themePref() === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="muted tiny mt6">Saved on this phone. The sun / moon button at the top of every screen switches between Dark and Normal in one tap.</div></div>
+    <div class="card" id="detailCard"><h3>How much the app explains</h3>
+      <div class="seg c3" role="radiogroup" aria-label="How much the app explains">${DETAIL_LEVELS.map(v =>
+        `<button type="button" role="radio" data-detail-pick="${v}" aria-checked="${detailOf(session) === v}" class="${detailOf(session) === v ? 'on' : ''}">${DETAIL_LABELS[v].name}</button>`).join('')}</div>
+      <div class="muted small mt6" id="detailBlurb">${DETAIL_LABELS[detailOf(session)].blurb}</div>
+      <div class="muted tiny mt6">Only changes how much is shown. Your plan, weights, sets and reps-in-reserve are exactly the same in every view. Saved to your account; change it any time.</div></div>
     <div class="card"><h3>Training preferences</h3>
       <div class="muted small">Used when the app builds a mesocycle for you. These are your choices; you can still add any exercise by hand.</div>
       <fieldset class="plain"><legend class="small">Equipment I have</legend>
@@ -375,6 +382,10 @@ export async function renderSettings() {
         return `<div class="row inc-row"><label class="grow" for="inc-${k}">${k === 'Machine' ? 'Machines (pin / plate)' : k === 'Cable' ? 'Cables' : k === 'Barbell' ? 'Barbell & sled (per jump, both sides)' : 'Dumbbells (next pair up)'}</label>
           <select id="inc-${k}" data-inc="${k}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="muted small">${unit()}</span></div>`; }).join('')}
       <button class="block" id="saveInc">Save weight jumps</button></div>
+    <div class="card" id="dataCard"><h3>Your data</h3>
+      <div class="muted small">Download a copy of everything in your account — programs, workouts, every set, cardio, ratings and settings — as one file (JSON). It holds only your own data.</div>
+      <div class="spacer"></div><button class="block" id="exportBtn">Download my data</button>
+      <div class="muted tiny mt6" id="exportNote" aria-live="polite"></div></div>
     <div class="card small"><a href="#/logic">How it works — training logic &amp; evidence</a> <span class="muted">— why the app sets your weights, sets and RIR the way it does.</span></div>
     <button class="block" id="pw">Change password</button><div class="spacer"></div>
     <button class="block" id="out">Sign out</button>
@@ -404,9 +415,34 @@ export async function renderSettings() {
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('#out').onclick = async () => { await sb.auth.signOut(); go('#/'); };
   $$('[data-theme-pick]').forEach(b => b.onclick = () => setTheme(b.dataset.themePick));
+  // 1.27.0 (readiness plan O1): display preference, saved to the account; never read by the training engine.
+  $$('[data-detail-pick]').forEach(b => b.onclick = async () => {
+    const v = b.dataset.detailPick; if (v === detailOf(session)) return;
+    $$('[data-detail-pick]').forEach(x => { x.disabled = true; });
+    try {
+      const user = await saveDetail(sb, v);
+      setSession({ ...session, user: user || { ...session.user, user_metadata: { ...(session.user.user_metadata || {}), detail: v } } });
+      markDetail(v); toast(`${DETAIL_LABELS[v].name} view — saved`);
+    } catch (e) { toast(isNetErr(e) ? 'Not saved — check your signal and try again' : 'Not saved — please try again', true); }
+    const y = window.scrollY; await renderSettings(); window.scrollTo(0, y);
+  });
   // v1.14.0: tapping an area saves at once (no separate Save), keeping any other avoid tags the account has.
   $$('[data-area]').forEach(b => b.onclick = async () => { if (await toggleArea(b.dataset.area, b)) { const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } });
   $$('[data-unallow]').forEach(b => b.onclick = async () => { b.disabled = true; if (await setAllowed(b.dataset.unallow, false)) { toast('Taken back'); const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } else b.disabled = false; });
   $('#pw').onclick = () => renderNewPassword(false);
+  // v1.25.0 (PRIV-01, part 1): read-only copy of every row this account owns; all or nothing (a failed read offers no file).
+  $('#exportBtn').onclick = async () => {
+    const b = $('#exportBtn'), note = $('#exportNote'), waiting = saveState().state !== 'synced';
+    b.disabled = true; b.textContent = 'Preparing your file…'; note.textContent = '';
+    try {
+      const data = await collectExport(sb, session.user, { appVersion: APP_VERSION });
+      const name = downloadJson(data);
+      const n = totalRows(data);
+      note.textContent = `${name} — ${n} record${n === 1 ? '' : 's'}.${waiting ? ' Some changes on this phone haven’t synced yet, so they aren’t in it. Download again once they have.' : ''}`;
+      toast('Downloaded');
+    } catch (e) {
+      toast(isNetErr(e.cause || e) ? 'Not downloaded — check your signal and try again' : 'Not downloaded — please try again', true);
+    } finally { b.disabled = false; b.textContent = 'Download my data'; }
+  };
 }
 
