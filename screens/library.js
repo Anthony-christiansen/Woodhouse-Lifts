@@ -1,16 +1,16 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=105';
-import * as LEARN from '../learn.js?v=105';
-import * as MD from '../md.js?v=105';
-import { ic } from '../icons.js?v=105';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=105';
-import { toast } from '../ui.js?v=105';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=105';
-import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=105';
-import { collectExport, downloadJson, totalRows } from '../export.js?v=105';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=105';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=105';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=105';
+import * as L from '../logic.js?v=109';
+import * as LEARN from '../learn.js?v=109';
+import * as MD from '../md.js?v=109';
+import { ic } from '../icons.js?v=109';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=109';
+import { toast } from '../ui.js?v=109';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=109';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=109';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=109';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=109';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=109';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=109';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
