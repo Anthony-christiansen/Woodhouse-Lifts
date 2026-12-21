@@ -6,7 +6,7 @@ import { toast, openSheet, closeSheet } from '../ui.js?v=114';
 import { profile, builder, setBuilder } from '../state.js?v=114';
 import { sb } from '../net.js?v=114';
 import { syncQuietly } from '../account-prefs.js?v=114';
-import { $, $$, app, check, effortShort, go, mesoRanges, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=114';
+import { $, $$, app, check, effortShort, go, mesoRanges, weekEffortShort, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=114';
 import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=114';
 import { forkSheet, mesoBits } from '../screens/hybrid.js?v=114';
 import { isHybrid } from '../hybrid.js?v=114';
@@ -406,7 +406,7 @@ export async function renderMeso(id) {
     ${warnings.length ? `<div class="card warn"><b>Things to check</b><div class="muted tiny">Everything worth a look on this meso, in one place.</div>${warnList(warnings)}</div>` : ''}
     <div class="weeks-scroll"><div class="weeks" style="--days:${meso.days_per_week}">
       ${weeks.map(w => { const r = weekRir(w), hw = isHybrid(meso) && w >= (meso.hybrid?.start_week ?? 1) && !r.deload; return `<div class="week">
-        <div class="muted small">Wk ${w}<br><span class="${r.deload ? 'pill warn' : 'tiny'}">${r.deload ? 'light' : hw ? 'hybrid · 2–3 short' : effortShort(r.rir)}</span></div>
+        <div class="muted small">Wk ${w}<br><span class="${r.deload ? 'pill warn' : 'tiny'}">${r.deload ? 'light' : hw ? `hybrid · ${r.stored ? weekEffortShort(r) : '2–3 reps short'}` : weekEffortShort(r)}</span></div>
         ${days.filter(d => d.week === w).map(d => `<button class="day ${d.completed_at ? 'done' : ''} ${d.skipped_at ? 'skipped' : ''} ${d.started_at && !d.completed_at && !d.skipped_at ? 'live' : ''} ${next && d.id === next.id ? 'next' : ''}" data-day="${d.id}">${esc(dayName(d))}</button>`).join('')}
       </div>`; }).join('')}
     </div></div><div class="spacer"></div>
@@ -456,7 +456,7 @@ export async function renderMeso(id) {
     openSheet(`<h3>Start the new meso from which week?</h3>
       <p class="muted small">Week 1 of the new meso starts from the weights and reps you logged that week, then progresses week over week. Go back up to two weeks before the last one to back off and build up again.</p>
       ${choices.slice().reverse().map(w => { const r = weekRir(w), n = doneIn(w);
-        return `<button class="list-btn" data-week="${w}" ${n ? '' : 'disabled'}><div class="grow"><b>Week ${w}</b>${w === lastWorking ? ' <span class="pill on tiny-pill">last before deload</span>' : ` <span class="tiny muted">${lastWorking - w} week${lastWorking - w > 1 ? 's' : ''} back</span>`}<div class="muted small">${effortShort(r.rir)} · ${n}/${total(w)} workouts logged</div></div>›</button>`; }).join('')}
+        return `<button class="list-btn" data-week="${w}" ${n ? '' : 'disabled'}><div class="grow"><b>Week ${w}</b>${w === lastWorking ? ' <span class="pill on tiny-pill">last before deload</span>' : ` <span class="tiny muted">${lastWorking - w} week${lastWorking - w > 1 ? 's' : ''} back</span>`}<div class="muted small">${weekEffortShort(r)} · ${n}/${total(w)} workouts logged</div></div>›</button>`; }).join('')}
       <button class="ghost block" data-week="0">Don't carry weights — I'll pick them</button>`,
       panel => panel.querySelectorAll('[data-week]').forEach(b => b.onclick = () => start(+b.dataset.week || null)));
   };

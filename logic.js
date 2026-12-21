@@ -555,14 +555,25 @@ export function goalSetDelta(goal, delta) {
 // rows: [{ week, target_rir, kind, load_type }] for the meso's live days. The most common main-lift target wins
 // (ties: the higher, i.e. more conservative, value); isolation lifts count only when a week has no main lift;
 // cardio never counts. A week with no saved target falls back to the schedule.
+// v1.31.0: the SAVED target an added lift should take — the most common target of the same kind of lift (main =
+// compound, else accessory) in rows (ties: the higher), so a day never shows two targets for one kind. null = none saved.
+export function savedRirFor(rows, kind) {
+  const k = kind === 'compound' ? 'compound' : 'isolation', n = new Map();
+  for (const r of rows || []) if (r.target_rir != null && r.load_type !== 'cardio' && r.kind !== 'cardio' && r.muscle_group !== 'Cardio'
+    && (r.kind === 'compound' ? 'compound' : 'isolation') === k) n.set(r.target_rir, (n.get(r.target_rir) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
+}
 export function weekRirFromTargets(rows, week, weeks, goal) {
   const pick = list => { const n = new Map(); for (const r of list) n.set(r.target_rir, (n.get(r.target_rir) || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]; };
   const lift = (rows || []).filter(r => r.week === week && r.target_rir != null && r.load_type !== 'cardio' && r.kind !== 'cardio');
   const main = lift.filter(r => r.kind === 'compound');
-  const rir = pick(main.length ? main : lift);
+  const use = main.length ? main : lift, rir = pick(use);
   const sched = targetRir(week, weeks, goal, 'compound');
-  return rir == null ? { ...sched, stored: false } : { rir, deload: sched.deload, stored: true };
+  // lo/hi: the saved range of those main lifts. A week whose main lifts differ (Hybrid: legs 3, upper body 2) is shown
+  // as that range, so no screen names one number while a workout in that week shows another.
+  const vals = use.map(r => Number(r.target_rir)), lo = Math.min(...vals), hi = Math.max(...vals);
+  return rir == null ? { ...sched, lo: sched.rir, hi: sched.rir, stored: false } : { rir, lo, hi, deload: sched.deload, stored: true };
 }
 
 /** Target RIR for one exercise in one week. kind = 'compound' | 'isolation'. Hypertrophy → rirForWeek(). */

@@ -518,6 +518,10 @@ export function wireLate(meso, rerender) {
 // Plain-language effort target (v1.11): "RIR" (reps in reserve) only appears in the ⓘ and Learn pages.
 export const effortText = r => r == null ? '' : r <= 0 ? 'last set to failure' : r === 1 ? 'stop 1 rep short of failure' : `stop ${r} reps short of failure`;
 export const effortShort = r => r == null ? '' : r <= 0 ? 'to failure' : `${r} rep${r === 1 ? '' : 's'} short`;
+// v1.31.0: a week's saved effort for overviews (L.weekRirFromTargets) — one number, or the saved range when its main lifts differ.
+export const weekEffortShort = r => r.lo != null && r.lo !== r.hi ? `${r.lo}–${r.hi} reps short` : effortShort(r.rir);
+export const weekEffortText = r => r.lo != null && r.lo !== r.hi ? `stop ${r.lo}–${r.hi} reps short of failure` : effortText(r.rir);
+export const weekRirLabel = r => r.lo != null && r.lo !== r.hi ? `${r.lo}–${r.hi} RIR` : `${r.rir} RIR`;
 export const warnList = (ws, max = 99) => `<ul class="warn-list">${ws.slice(0, max).map(w => `<li><span class="dot ${w.level}"></span><span>${esc(w.msg)}</span></li>`).join('')}</ul>`;
 
 // v1.21.12 (QA 1.21.11, old app versions): there's no service worker, so an old version only lives on in a tab or

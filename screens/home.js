@@ -6,7 +6,7 @@ import { toast, openSheet, closeSheet } from '../ui.js?v=114';
 import { profile } from '../state.js?v=114';
 import { sb, saveState } from '../net.js?v=114';
 import { mesoWeekRir } from '../app.js?v=114';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=114';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, weekEffortText, weekRirLabel, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=114';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -71,7 +71,7 @@ export async function renderHome() {
         <div class="spacer"></div><button class="primary block" data-go="#/workout">Resume workout</button></div>`
       : next ? `<div class="card"><div class="muted small">Next workout · ${esc(meso.name)}</div>
         <h3>Week ${next.week} · ${esc(dayName(next))}</h3>
-        <div class="muted small">${r.deload ? 'Light (deload) week — fewer sets, lighter weights' : `This week: ${effortText(r.rir)}`}</div>
+        <div class="muted small">${r.deload ? 'Light (deload) week — fewer sets, lighter weights' : `This week: ${weekEffortText(r)}`}</div>
         <div class="spacer"></div><button class="primary block" data-go="#/workout">Start workout</button>
         ${wk.filter(d => !d.completed_at && !d.skipped_at).length > 1 ? `<button class="ghost block mt6" id="pickDay">Do a different day this week ›</button>` : ''}</div>`
       : !meso && !mesoCount ? `<div class="card info" id="welcome"><h3>Welcome ${ic('smile', 'accent')}</h3>
@@ -281,7 +281,7 @@ export async function renderStats(kind, arg) {
     const r = (await mesoWeekRir(meso, days))(w);
     const st = d => d.completed_at ? ['done', 'on', 'Done'] : d.skipped_at ? ['skipped', '', 'Skipped'] : d.started_at ? ['live', 'warn', 'In progress'] : ['open', '', 'Not started'];
     app.innerHTML = `<div class="row wk-nav">${w > 1 ? `<button class="ghost sm" data-go="#/stats/workouts/${w - 1}">‹ Week ${w - 1}</button>` : '<span></span>'}
-        <b class="grow center">${esc(meso.name)} · ${r.deload ? 'deload' : r.rir + ' RIR'}</b>${w < meso.weeks ? `<button class="ghost sm" data-go="#/stats/workouts/${w + 1}">Week ${w + 1} ›</button>` : '<span></span>'}</div>
+        <b class="grow center">${esc(meso.name)} · ${r.deload ? 'deload' : weekRirLabel(r)}</b>${w < meso.weeks ? `<button class="ghost sm" data-go="#/stats/workouts/${w + 1}">Week ${w + 1} ›</button>` : '<span></span>'}</div>
       <div class="card"><div class="big">${wd.filter(d => d.completed_at).length}/${wd.length}</div><div class="muted small">workouts finished in week ${w}${wd.some(d => d.skipped_at) ? ` · ${wd.filter(d => d.skipped_at).length} skipped` : ''}</div></div>
       ${wd.map(d => { const [cls, pill, txt] = st(d); const ex = wes.filter(x => x.workout_day_id === d.id);
         const lifts = ex.filter(x => x.exercises?.load_type !== 'cardio');
