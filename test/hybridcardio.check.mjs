@@ -129,6 +129,9 @@ ok('another account keeps its own active program', await activeB() === 1);
 
 // 6. rollback: everything copied again; re-apply
 await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql', import.meta.url), 'utf8'));
+// the old function pauses only an active source: nothing else running here, so this also holds where the database
+// refuses a second active program (#80's 20261223000000, which is rolled back before this one in any case)
+await as(db, A, `update public.mesocycles set status = 'paused' where status = 'active'`);
 x = await fork(A, { source: P3.meso, plan: [], hybrid: HYB });
 ok('rolled back: every row copied (old behaviour)', !x.e && await count(x.r.id) === total, JSON.stringify(x.r || x.e));
 await db.exec(readFileSync(new URL('../supabase/migrations/20261222000000_hybrid_fork_cardio.sql', import.meta.url), 'utf8'));
