@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as L from '../logic.js';
+import { readFileSync } from 'node:fs';
 
 let id = 0;
 const lib = [];
@@ -51,15 +52,18 @@ for (const focus of ['upper', 'lower', 'whole']) {
 
 // Load progression (doc §4 examples)
 const bench = { load_type: 'weighted', equipment: 'Barbell', rep_min: 5, rep_max: 12 };
-assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 10, rir: 3 }, ex: bench, targetRir: 2, unit: 'lb' }), { weight: 185, reps: 11 });
+assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 10, rir: 3 }, ex: bench, targetRir: 2, unit: 'lb' }), { weight: 185, reps: 11, note: 'Same weight, 11 reps — today is 2 reps short instead of 3' });
 assert.deepEqual(L.suggestSet({ prev: { weight: 185, reps: 12, rir: 3 }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' }), { weight: 187.5, reps: 11 });
-// R75-04: the same set with no recorded RIR (legacy) holds the weight — it's no evidence for a raise
-assert.deepEqual([185, 12], (r => [r.weight, r.reps])(L.suggestSet({ prev: { weight: 185, reps: 12, rir: null }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' })));
+// v1.30.1 (owner rule, replaces R75-04): a set saved without RIR counts at its week's target — same as a recorded one
+assert.deepEqual([187.5, 11], (r => [r.weight, r.reps])(L.suggestSet({ prev: { weight: 185, reps: 12, rir: null }, ex: bench, targetRir: 2, prevTargetRir: 3, unit: 'lb' })));
+// …and with no target known for that week either, it holds
+assert.deepEqual([185, 12], (r => [r.weight, r.reps])(L.suggestSet({ prev: { weight: 185, reps: 12, rir: null }, ex: bench, targetRir: 2, unit: 'lb' })));
 assert.equal(L.suggestSet({ prev: { weight: 185, reps: 10 }, ex: bench, targetRir: 2, prevTargetRir: 3, jointHold: true, unit: 'lb' }).weight, 185);
 assert.equal(L.suggestSet({ prev: null, ex: bench, targetRir: 2 }), null);
 const assisted = { load_type: 'assisted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
 assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15, rir: 2 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 47.5);
-assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 50, 'R75-04: no RIR on record → assistance held');
+assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15 }, ex: assisted, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight, 47.5, 'v1.30.1: no RIR stored → read at the week target, same as recorded');
+assert.equal(L.suggestSet({ prev: { weight: 50, reps: 15 }, ex: assisted, targetRir: 1, unit: 'lb' }).weight, 50, 'no RIR and no target → assistance held');
 
 // Set adjustment (doc §5)
 assert.deepEqual(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, stalls: 3 }).delta, 2);
@@ -321,7 +325,9 @@ console.log('GUARDRAIL TESTS PASSED');
   const a = L.suggestSet({ prev: { weight: 70, reps: 30, rir: 1 }, ex, targetRir: 3, prevTargetRir: 1, unit: 'lb' });
   assert.deepEqual([a.weight, a.reps], [72.5, 15], '70×30 rehab set → 72.5×15 (re-solved, then the +5% weekly cap), not 75×26');
   const a0 = L.suggestSet({ prev: { weight: 70, reps: 30, rir: null }, ex, targetRir: 3, prevTargetRir: 1, unit: 'lb' });
-  assert.deepEqual([a0.weight, a0.reps], [70, 15], 'R75-04: the same set with no RIR on record → same weight, reps back in range');
+  assert.deepEqual([a0.weight, a0.reps], [a.weight, a.reps], 'v1.30.1: the same set with no RIR stored → same as recorded at its target');
+  const a00 = L.suggestSet({ prev: { weight: 70, reps: 30, rir: null }, ex, targetRir: 3, unit: 'lb' });
+  assert.deepEqual([a00.weight, a00.reps], [70, 15], 'no RIR and no target → same weight, reps back in range');
   const b = L.suggestSet({ prev: { weight: 200, reps: 3, rir: 1 }, ex, targetRir: 2, unit: 'lb' });
   assert.equal(b.reps, 8); assert.ok(b.weight < 200);
   const c = L.suggestSet({ prev: { weight: 70, reps: 11, rir: 1 }, ex: { ...ex, rep_min: 6, rep_max: 20 }, targetRir: 0, unit: 'lb' });
@@ -1356,7 +1362,8 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
   assert.equal(L.shortStreak([E(60, 7), E(90, 7)], ht, { weight: 90 }), 1, 'a much lighter session resets the streak');
   assert.equal(L.shortStreak([E(90, 7), E(90, 7)], ht, { weight: 90 }), 2, 'same load twice → 2');
   assert.equal(L.shortStreak([E(87.5, 7), E(90, 7)], ht, { weight: 90, inc: 2.5 }), 2, 'within one increment → comparable');
-  assert.equal(L.shortStreak([E(90, 7, { rir: null }), E(90, 7)], ht, { weight: 90 }), 1, 'missing RIR is not confirmed evidence');
+  assert.equal(L.shortStreak([E(90, 7, { rir: null }), E(90, 7)], ht, { weight: 90 }), 2, 'v1.30.1: an older set counts at its week target');
+  assert.equal(L.shortStreak([E(90, 7, { rir: null, targetRir: null }), E(90, 7)], ht, { weight: 90 }), 1, 'no RIR and no target is not confirmed evidence');
   assert.equal(L.shortStreak([E(90, 7, { deload: true }), E(90, 7)], ht, { weight: 90 }), 1, 'a deload week is not comparable');
   assert.equal(L.shortStreak([E(90, 7, { completed: false }), E(90, 7)], ht, { weight: 90 }), 1, 'an unfinished set is not comparable');
   assert.equal(L.shortStreak([E(90, 7, { same: false }), E(90, 7)], ht, { weight: 90 }), 1, 'another day’s slot is not comparable');
@@ -1387,26 +1394,47 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
   assert.ok(L.suggestSet({ prev: { weight: 200, reps: 3, rir: 1 }, ex: m815, targetRir: 2, unit: 'lb', shortStreak: 1 }).weight < 200, '200×3 on 8–15 still re-solves');
   assert.ok(L.suggestSet({ prev: { weight: 90, reps: 10, rir: 2 }, ex: m815, targetRir: 4, deload: true, unit: 'lb' }).weight < 90, 'deload lowers');
 
-  // R75-04 (LOG-04): a null (legacy) RIR is never evidence for an automatic raise
+  // v1.30.1 (owner rule 2026-12-21, replaces R75-04): RIR is the prescription, never a number the lifter sets. A set
+  // saved before 1.23.1 (RIR null) is read at its week's target RIR — every suggestion equals the recorded one.
   const rep04 = L.suggestSet({ prev: { weight: 90, reps: 15, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' });
-  assert.equal(rep04.weight, 90, `the audit repro: 90×15 RIR null → no raise (got ${rep04.weight}×${rep04.reps})`);
-  assert.match(rep04.note || '', /reps-left wasn’t recorded/);
+  assert.ok(rep04.weight > 90, `90×15 at the top of the range, week target 2 → raise like a recorded set (got ${rep04.weight}×${rep04.reps})`);
+  assert.doesNotMatch(rep04.note || '', /recorded/);
   const nullModes = [null, { mode: 'reps', step: 2.5 }, { mode: 'load', step: 2.5 }];
   const speeds = [null, { speed: 'normal', why: null }, { speed: 'slow', why: 'x' }, { speed: 'fast', why: 'x' }, { speed: 'hold', why: 'x' }];
-  for (const unit of ['lb', 'kg']) for (const mode of nullModes) for (const speed of speeds) for (const reps of [6, 8, 10, 12, 15, 18, 22]) for (const [pt, t] of [[2, 1], [3, 0], [2, 2], [1, 3]]) {
+  let nNull = 0;
+  for (const unit of ['lb', 'kg']) for (const mode of nullModes) for (const speed of speeds) for (const reps of [6, 8, 10, 12, 15, 18, 22]) for (const [pt, t] of [[2, 1], [3, 0], [3, 1], [2, 2], [1, 3]]) for (const streak of [0, 1, 2]) {
     const w0 = unit === 'kg' ? 40 : 90;
-    const a = L.suggestSet({ prev: { weight: w0, reps, rir: null }, ex: m815, targetRir: t, prevTargetRir: pt, unit, mode, speed, shortStreak: 1 });
-    assert.ok(a.weight <= w0, `null RIR never raises (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} ${pt}→${t}: ${a.weight}×${a.reps})`);
-    if (reps >= 8 && reps <= 15) assert.ok(a.weight >= w0, `null RIR in range never lowers on its own (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} ${pt}→${t}: ${a.weight})`);
-    const b = L.suggestSet({ prev: { weight: w0, reps, rir: pt }, ex: m815, targetRir: t, prevTargetRir: pt, unit, mode, speed, shortStreak: 1 });
-    assert.ok(b.weight <= w0 * 1.05 + 1e-9, `confirmed RIR raises ≤ 5% (${b.weight})`);
+    const args = { ex: m815, targetRir: t, prevTargetRir: pt, unit, mode, speed, shortStreak: streak };
+    const a = L.suggestSet({ ...args, prev: { weight: w0, reps, rir: null } });
+    const b = L.suggestSet({ ...args, prev: { weight: w0, reps, rir: pt } });
+    assert.deepEqual(a, b, `null RIR = recorded at the week target (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} ${pt}→${t} s${streak})`);
+    assert.doesNotMatch(a?.note || '', /recorded|reps-left/, 'never asks about a recorded RIR: ' + a?.note);
+    assert.ok(b.weight <= w0 * 1.05 + 1e-9, `raises ≤ 5% (${b.weight})`);
+    nNull++;
   }
-  // …while the same history with its RIR recorded may raise
-  assert.ok(L.suggestSet({ prev: { weight: 90, reps: 15, rir: 2 }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).weight > 90, 'recorded RIR at the top of the range → raise');
-  assert.ok(L.suggestSet({ prev: { weight: 100, reps: 10, rir: 3 }, ex: m815, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } }).weight > 100, 'load mode with recorded RIR → raise');
-  assert.equal(L.suggestSet({ prev: { weight: 100, reps: 10, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 3, unit: 'lb', mode: { mode: 'load', step: 2.5 } }).weight, 100, 'load mode with null RIR → no load add');
-  const fastNull = L.suggestSet({ prev: { weight: 90, reps: 10, rir: null }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb', speed: { speed: 'fast', why: 'easy' } });
-  assert.ok(fastNull.weight === 90 && fastNull.reps <= 11, 'null RIR: no "faster" step and no extra rep: ' + JSON.stringify(fastNull));
+  assert.equal(nNull, 2 * 3 * 5 * 7 * 5 * 3);
+  // No RIR stored AND no target known → still no evidence: never raises, and in range never lowers on its own
+  for (const unit of ['lb', 'kg']) for (const mode of nullModes) for (const speed of speeds) for (const reps of [6, 8, 10, 12, 15, 18, 22]) for (const t of [0, 1, 2, 3]) {
+    const w0 = unit === 'kg' ? 40 : 90;
+    const a = L.suggestSet({ prev: { weight: w0, reps, rir: null }, ex: m815, targetRir: t, unit, mode, speed, shortStreak: 1 });
+    assert.ok(a.weight <= w0, `no RIR, no target never raises (${unit} ${mode?.mode} ${speed?.speed} ${w0}×${reps} →${t}: ${a.weight}×${a.reps})`);
+    if (reps >= 8 && reps <= 15) assert.ok(a.weight >= w0, `…and in range never lowers on its own (${a.weight})`);
+    assert.doesNotMatch(a.note || '', /recorded|reps-left/, 'never asks about a recorded RIR: ' + a.note);
+  }
+  // Owner report 2026-12-21 (fails on 1.30.0): last week 3 reps short, today 1 → +2 reps at the same weight, and the
+  // note names the prescription change instead of "last time's reps-left wasn't recorded"
+  const lat = { name: 'Cable Lateral Raise', load_type: 'weighted', equipment: 'Cable', rep_min: 6, rep_max: 20 };
+  const lp = { name: 'Leg Press', load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 20 };
+  for (const [ex, w, r, want] of [[lat, 5, 6, 8], [lp, 150, 7, 9], [lp, 150, 6, 8]]) for (const rir of [null, 3]) {
+    const s = L.suggestSet({ prev: { weight: w, reps: r, rir }, ex, targetRir: 1, prevTargetRir: 3, unit: 'lb' });
+    assert.deepEqual([s.weight, s.reps], [w, want], `${ex.name} ${w}×${r} (RIR ${rir}) 3 → 1 short: ${s.weight}×${s.reps}`);
+    assert.equal(s.note, `Same weight, ${want} reps — today is 1 rep short instead of 3`);
+  }
+  assert.equal(L.suggestSet({ prev: { weight: 5, reps: 6, rir: null }, ex: lat, targetRir: 1, prevTargetRir: 2, unit: 'lb' }).note, 'Same weight, 7 reps — today is 1 rep short instead of 2');
+  assert.equal(L.suggestSet({ prev: { weight: 5, reps: 6, rir: null }, ex: lat, targetRir: 2, prevTargetRir: 3, unit: 'lb' }).note, 'Same weight, 7 reps — today is 2 reps short instead of 3');
+  // No screen or engine text tells the lifter their RIR "wasn't recorded" (they never set it)
+  for (const f of ['logic.js', 'app.js', 'screens/workout.js', 'screens/home.js', 'screens/hybrid.js', 'whatsnew.js'].map(x => new URL('../' + x, import.meta.url)))
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /reps-left wasn’t recorded|RIR wasn’t recorded/, f.pathname);
 
   // R75-05 (LOG-01): suggested reps always inside the prescribed range
   const big = L.suggestSet({ prev: { weight: 300, reps: 20, rir: 2 }, ex: m815, targetRir: 1, prevTargetRir: 2, unit: 'lb' });
@@ -1476,5 +1504,5 @@ console.log('V1.21.12 SKIPPED-DAY EDGE CASES PASSED (two skipped weeks, week 1, 
   }
   const dl = L.suggestSet({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, targetRir: 4, deload: true, unit: 'lb' });
   assert.deepEqual([dl.weight, dl.reps], [L.deloadPlan({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, unit: 'lb' }).weight, L.deloadPlan({ prev: { weight: 90, reps: 25, rir: 2 }, ex: m815, unit: 'lb' }).reps], 'deload keeps its own plan');
-  console.log(`R75 CORRECTIONS PASSED (sets need pain = 0, comparable drops, set_index matching, null RIR never raises, reps inside the range: ${nCase} property cases)`);
+  console.log(`R75 CORRECTIONS PASSED (sets need pain = 0, comparable drops, set_index matching, an older set reads at its week target, reps inside the range: ${nCase} property cases)`);
 }
