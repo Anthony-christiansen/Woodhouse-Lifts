@@ -1,4 +1,4 @@
-# 1.24.0 (readiness plan O1): "How much the app explains" — Guided, Balanced or Detailed. Display only. Synthetic data.
+# 1.27.0 (readiness plan O1): "How much the app explains" — Guided, Balanced or Detailed. Display only. Synthetic data.
 #  - an existing account (no setting) is Balanced; the page is marked data-detail="balanced";
 #  - Settings saves the choice to the account's metadata, keeping the other metadata (the name);
 #  - no signal / refused: says "Not saved", keeps the old choice;

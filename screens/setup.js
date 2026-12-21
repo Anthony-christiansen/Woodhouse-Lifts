@@ -1,18 +1,18 @@
 // Woodhouse Lifts — first-run setup: five plain questions, then the plan builder with the answers filled in
-// (1.26.0, readiness plan O2; ONB-01/02). Every answer writes a setting the app already has, so nothing is asked
+// (1.28.0, readiness plan O2; ONB-01/02). Every answer writes a setting the app already has, so nothing is asked
 // twice: experience, session length and the detail level go to the account (and this phone), equipment and sore
 // spots to the profile (the same saves Settings uses). Goal and days only fill in the builder. The plan itself still
 // comes from the existing builder and engine; this screen calculates nothing.
-import * as L from '../logic.js?v=107';
-import { esc } from '../format.js?v=107';
-import { ic } from '../icons.js?v=107';
-import { toast } from '../ui.js?v=107';
-import { profile, setProfile, setBuilder } from '../state.js?v=107';
-import { sb, session, setSession, isNetErr } from '../net.js?v=107';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=107';
-import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=107';
-import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=107';
-import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=107';
+import * as L from '../logic.js?v=111';
+import { esc } from '../format.js?v=111';
+import { ic } from '../icons.js?v=111';
+import { toast } from '../ui.js?v=111';
+import { profile, setProfile, setBuilder } from '../state.js?v=111';
+import { sb, session, setSession, isNetErr } from '../net.js?v=111';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=111';
+import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=111';
+import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=111';
+import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=111';
 
 // Plain-language labels (draft for the owner's review). Keys are the app's existing goal / experience ids.
 export const GOAL_CHOICES = [

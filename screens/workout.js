@@ -1,14 +1,15 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=107';
-import { ic } from '../icons.js?v=107';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=107';
-import { toast, openSheet, closeSheet } from '../ui.js?v=107';
-import { conditioningCard } from '../screens/hybrid.js?v=107';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=107';
-import { isHybrid } from '../hybrid.js?v=107';
-import { profile, setBuilder } from '../state.js?v=107';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=107';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=107';
+import * as L from '../logic.js?v=111';
+import { ic } from '../icons.js?v=111';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=111';
+import { toast, openSheet, closeSheet } from '../ui.js?v=111';
+import { conditioningCard } from '../screens/hybrid.js?v=111';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=111';
+import { isHybrid } from '../hybrid.js?v=111';
+import * as CM from '../cardio-measures.js?v=111';
+import { profile, setBuilder } from '../state.js?v=111';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=111';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=111';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -173,6 +174,29 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const goal = L.goalOf(meso.goal);
   wes.forEach(w => { w.exercises = { ...w.exercises, ...L.repRange(w.exercises, goal) }; });
   const isCardio = w => w.exercises.load_type === 'cardio';
+  // v1.26.0 (CAR-03): each cardio exercise's machine numbers (speed + incline, RPM, watts …) live in activity_sessions
+  // (slot 'we:<workout exercise>'); minutes and the optional RPE stay on the cardio rows as before. Offline: none shown.
+  const cmUnits = unit() === 'kg' ? 'metric' : 'imperial', cmActs = {}, cmLast = {}, cmChain = {};
+  if (wes.some(isCardio)) {
+    const [cur, past] = await Promise.all([
+      sb.from('activity_sessions').select('id, client_key, slot, modality, activity_segments(*)').eq('workout_day_id', day.id).then(r => r.data || [], () => []),
+      sb.from('activity_sessions').select('id, slot, modality, mode, completed_at, workout_day_id, activity_segments(*)').eq('category', 'cardio').eq('status', 'done').is('copied_from', null)
+        .order('completed_at', { ascending: false }).limit(40).then(r => r.data || [], () => []),
+    ]);
+    cur.filter(a => (a.slot || '').startsWith('we:')).forEach(a => { cmActs[a.slot] = a; });
+    oLoad().filter(o => o.kind === 'rpc' && o.fn === 'save_activity_session' && o.args?.p?.session?.workout_day_id === day.id && (o.args.p.session.slot || '').startsWith('we:'))
+      .forEach(o => { const p = o.args.p; cmActs[p.session.slot] = { ...(cmActs[p.session.slot] || {}), client_key: p.client_key, modality: p.session.modality, activity_segments: p.segments, pending: true }; });
+    past.filter(a => a.workout_day_id !== day.id && a.mode === 'steady').forEach(a => { if (!cmLast[a.modality]) cmLast[a.modality] = a; });
+  }
+  const cmMachine = we => CM.fixedMachineFor(we.exercises.name) || cmActs['we:' + we.id]?.modality || lsGet('wl_cm_' + we.exercise_id) || 'other';
+  const cmLastLine = mk => { const a = cmLast[mk]; if (!a) return '';
+    const segs = (a.activity_segments || []).filter(x => x.done), min = Math.round(segs.reduce((t, x) => t + (x.duration_s || 0), 0) / 60);
+    const nums = segs.map(x => CM.summary(mk, x, cmUnits)).filter(Boolean)[0] || '';
+    return `Last time (${esc(new Date(a.completed_at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}): ${min ? `${min} min` : ''}${min && nums ? ' · ' : ''}${esc(nums)}`; };
+  const cmHint = m => `minutes${m.main.length ? ' + ' + m.main.map(f => CM.FIELDS[f].name).join(' + ') : ''} · RPE optional`;
+  const cmHead = m => `<div>#</div><div>min</div>${m.main.map(f => `<div>${esc(CM.FIELDS[f].label(cmUnits))}</div>`).join('')}<div></div>`;
+  const cmMore = (mk, m, i, s, vals) => `<details class="set-more"${s.rpe != null || m.more.some(f => vals[f] !== '') ? ' open' : ''}><summary>${m.more.length ? 'RPE, ' + m.more.map(f => CM.FIELDS[f].label(cmUnits)).join(', ') : 'RPE'} (optional)</summary>
+              <div class="hyb-fields"><input type="number" inputmode="numeric" min="0" max="10" data-f="rpe" value="${s.rpe ?? ''}" placeholder="RPE 0–10" aria-label="Bout ${i + 1} intensity, RPE 0–10 (optional)"><span class="cm-more">${CM.inputsHtml(mk, m.more, vals, cmUnits, `Bout ${i + 1}`, esc)}</span></div></details>`;
   const muscles = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercises.muscle_group))];
   const groups = wes.some(isCardio) ? [...muscles, 'Cardio'] : muscles; // everything that gets rated
   const { deload } = L.rirForWeek(day.week, meso.weeks);
@@ -350,17 +374,23 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const skipLine = we => `<div class="skip-line small" data-skipline="${we.id}" ${we.skipped_at ? '' : 'hidden'}><span>${skipText(we)}</span>${!day.completed_at && !preview ? `<button class="ghost sm" data-unskip="${we.id}">Undo</button>` : ''}</div>`;
   const cardioCard = we => {
     const n = Math.max(we.sets.length, we.target_sets || 0, 1);
-    return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="Cardio">
+    // v1.26.0 (CAR-03): the machine's own numbers on each bout (treadmill: mph + incline; assault bike: RPM, with watts,
+    // calories and level optional …); RPE is optional, under the bout. Minutes still log the bout.
+    const mk = cmMachine(we), m = CM.machine(mk), segs = cmActs['we:' + we.id]?.activity_segments || [], last = cmLastLine(mk);
+    return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="Cardio" data-cm="${mk}">
       <div class="row"><div class="grow"><h3>${ic('heart')} ${esc(we.exercises.name)} <span class="trend" data-trend="${we.id}"></span></h3>
-        <div class="muted small">Cardio · minutes + intensity (RPE 0 easy → 10 max)</div></div>
+        <div class="muted small" data-cm-hint>Cardio · ${esc(cmHint(m))}</div></div>
         ${infoBtn(we)}${!day.completed_at && !preview ? skipBtn(we) : ''}</div>
       ${skipLine(we)}
-      <div class="sets"><div class="set-head"><div>#</div><div>min</div><div>RPE</div><div></div></div>
-        ${Array.from({ length: n }, (_, i) => { const s = we.sets.find(x => x.set_index === i + 1) || {};
-          return `<div class="set ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}"><div class="n">${i + 1}</div>
+      ${preview || CM.fixedMachineFor(we.exercises.name) ? '' : `<label class="small cm-pick">Machine <select data-cm-pick aria-label="${esc(we.exercises.name)}: machine">${CM.MACHINES.map(x => `<option value="${x.key}"${x.key === mk ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
+      <div class="muted small" data-cm-last${last ? '' : ' hidden'}>${last}</div>
+      <div class="sets"><div class="set-head cm${m.main.length}">${cmHead(m)}</div>
+        ${Array.from({ length: n }, (_, i) => { const s = we.sets.find(x => x.set_index === i + 1) || {}, vals = CM.shown(mk, segs.find(x => x.idx === i) || {}, cmUnits);
+          return `<div class="set cm${m.main.length} ${s.completed_at ? 'done' : ''} ${s._queued ? 'queued' : ''}" data-idx="${i + 1}" data-key="${we.id}:${i + 1}" data-sid="${esc(s.id || '')}"><div class="n">${i + 1}</div>
             <input type="number" inputmode="decimal" step="any" data-f="duration" value="${s.duration_min ?? ''}" placeholder="min" aria-label="Bout ${i + 1} minutes">
-            <input type="number" inputmode="numeric" min="0" max="10" data-f="rpe" value="${s.rpe ?? ''}" placeholder="0–10" aria-label="Bout ${i + 1} intensity, RPE 0–10">
-            <button class="check" aria-label="Log bout ${i + 1}" aria-pressed="${s.completed_at ? 'true' : 'false'}">✓</button></div>`; }).join('')}
+            ${CM.inputsHtml(mk, m.main, vals, cmUnits, `Bout ${i + 1}`, esc)}
+            <button class="check" aria-label="Log bout ${i + 1}" aria-pressed="${s.completed_at ? 'true' : 'false'}">✓</button>
+            ${cmMore(mk, m, i, s, vals)}</div>`; }).join('')}
       </div>
       <div class="row mt8"><button class="ghost sm" data-addset>+ bout</button><button class="ghost sm" data-rmset>− bout</button></div>
       ${lastOfMuscle.Cardio === we.id ? `<div data-rate="Cardio">${rateLine('Cardio', feedback.Cardio)}</div>` : ''}</div>`;
@@ -838,12 +868,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const save = async (markDone, want) => {
       const dIn = row.querySelector('[data-f="duration"]'), rIn = row.querySelector('[data-f="rpe"]');
       const duration = dIn.value === '' ? null : Number(dIn.value), rpe = rIn.value === '' ? null : Math.max(0, Math.min(10, Math.round(Number(rIn.value))));
+      // v1.26.0 (CAR-03): a machine number that's off (e.g. 40 mph) is caught here, before anything is sent
+      const cm = cmRead(row.closest('[data-we]').dataset.cm, row);
+      row.querySelectorAll('[data-m]').forEach(i => i.dataset.m === cm.error ? i.setAttribute('aria-invalid', 'true') : i.removeAttribute('aria-invalid'));
+      if (cm.error) { const bad = row.querySelector(`[data-m="${cm.error}"]`); bad?.closest('details')?.setAttribute('open', ''); return toast(cm.message, true); }
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       // v1.21.16: the server only takes 0 < minutes ≤ 600 — say so here instead of sending a save it will refuse
       if (duration != null && !(duration > 0 && duration <= 600)) { dIn.setAttribute('aria-invalid', 'true'); return toast('Minutes must be more than 0 (up to 600)', true); }
       dIn.removeAttribute('aria-invalid');
-      if (markDone && done && (!duration || rpe == null)) return toast('Enter minutes and RPE', true);
-      if (!markDone && want == null && duration == null && rpe == null) return;
+      if (markDone && done && !duration) return toast('Enter the minutes', true);   // v1.26.0 (CAR-03): RPE is optional
+      if (!markDone && want == null && duration == null && rpe == null) return saveMeasures(we, row);
+      if (!markDone) saveMeasures(we, row);   // typed numbers are taken now: a redraw after the set's save can't lose them
       const payload = { workout_exercise_id: we.id, set_index: +row.dataset.idx, duration_min: duration, rpe,
         weight: null, reps: null, completed_at: done ? (row.dataset.at || new Date().toISOString()) : null, based_on: row.dataset.sid || null };
       if (row.dataset.busy) { row.dataset.again = done ? 'done' : 'open'; queueOnly(payload); row.classList.toggle('done', done);
@@ -864,13 +899,57 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.classList.toggle('done', done);
       refreshTrend(we); refreshRateStatus();
       if ((markDone || want) && done) enforceRatings();
+      if (markDone || want != null) saveMeasures(we, row);   // the bout's done / not done (skipped if the screen was redrawn)
     };
+    row._cmSave = save;
     row.querySelector('.check').onclick = () => save(true);
     row.querySelectorAll('input').forEach(i => i.onchange = () => save(false));
+  }
+  // v1.26.0 (CAR-03): the typed machine numbers of one bout → stored values (or the field that's off)
+  function cmRead(mk, row) {
+    const typed = Object.fromEntries([...row.querySelectorAll('[data-m]')].map(i => [i.dataset.m, i.value]));
+    return CM.parse(mk, typed, cmUnits);
+  }
+  // One activity session per cardio exercise per workout, saved whole (all bouts) and replay-safe (client_key), one at
+  // a time. Nothing is written until a machine number is typed. Its minutes are never counted: the cardio rows are.
+  function saveMeasures(we, row = null) {
+    if (preview || (row && !row.isConnected)) return;
+    const slot = 'we:' + we.id, rec = cmActs[slot] = cmActs[slot] || { client_key: uuid() };
+    // read the card NOW (not when the queue gets to it), so what's sent is what was on screen when it changed
+    const card = row?.closest('[data-we]') || app.querySelector(`[data-we="${we.id}"]`); if (!card) return;
+    const mk = card.dataset.cm, bouts = [];
+    for (const r of card.querySelectorAll('.set')) { const p = cmRead(mk, r); if (p.error) return;
+      bouts.push({ minutes: Number(r.querySelector('[data-f="duration"]').value) || 0, done: r.classList.contains('done'), seg: p.seg }); }
+    cmChain[slot] = (cmChain[slot] || Promise.resolve()).then(async () => {
+      const p = CM.sessionPayload({ clientKey: rec.client_key, machineKey: mk, meso, day, slot, name: we.exercises.name, bouts, units: cmUnits,
+        today: today(), now: new Date().toISOString(), existed: !!(rec.id || rec.saved || rec.pending) });
+      if (!p) return;
+      const res = await durableWrite({ kind: 'rpc', fn: 'save_activity_session', args: { p } });
+      if (res === 'failed') return toast('Couldn’t save the machine numbers — check Sync problems', true);
+      rec.saved = true;
+    }).catch(e => console.error(e));
+    return cmChain[slot];
+  }
+  // A different machine (Zone 2 Cardio, your own cardio): the bouts get that machine's fields; minutes and RPE stay.
+  function cmSwitch(we, card, mk) {
+    const m = CM.machine(mk); card.dataset.cm = mk; lsSet('wl_cm_' + we.exercise_id, mk);
+    card.querySelector('[data-cm-hint]').textContent = `Cardio · ${cmHint(m)}`;
+    const head = card.querySelector('.set-head'); head.className = `set-head cm${m.main.length}`; head.innerHTML = cmHead(m);
+    const last = cmLastLine(mk), ll = card.querySelector('[data-cm-last]'); ll.innerHTML = last; ll.hidden = !last;
+    card.querySelectorAll('.set').forEach(r => {
+      const i = +r.dataset.idx - 1; r.querySelectorAll('[data-m]').forEach(x => x.remove());
+      r.className = r.className.replace(/\bcm\d\b/, `cm${m.main.length}`);
+      r.querySelector('[data-f="duration"]').insertAdjacentHTML('afterend', CM.inputsHtml(mk, m.main, {}, cmUnits, `Bout ${i + 1}`, esc));
+      r.querySelector('.cm-more').innerHTML = CM.inputsHtml(mk, m.more, {}, cmUnits, `Bout ${i + 1}`, esc);
+      r.querySelector('.set-more summary').textContent = `${m.more.length ? 'RPE, ' + m.more.map(f => CM.FIELDS[f].label(cmUnits)).join(', ') : 'RPE'} (optional)`;
+      r.querySelectorAll('[data-m]').forEach(x => x.onchange = () => r._cmSave(false));
+    });
+    saveMeasures(we);
   }
   $$('[data-we]').forEach(card => {
     const we = wes.find(w => w.id === card.dataset.we);
     card.querySelectorAll('.set').forEach(r => wireSet(we, r));
+    const pick = card.querySelector('[data-cm-pick]'); if (pick) pick.onchange = () => cmSwitch(we, card, pick.value);
     card.querySelector('[data-addset]').onclick = () => {
       const setsEl = card.querySelector('.sets'); const last = setsEl.querySelector('.set:last-child');
       const row = last.cloneNode(true); const idx = +last.dataset.idx + 1;
@@ -883,6 +962,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       row.querySelectorAll('.dir').forEach(d => { d.className = 'dir'; d.textContent = ''; d.removeAttribute('title'); d.removeAttribute('aria-label'); });
       row.querySelectorAll('input').forEach(i => { if (i.dataset.f !== 'weight') i.value = ''; i.classList.remove('sug'); });
       const ck = row.querySelector('.check'); if (ck) ck.setAttribute('aria-pressed', 'false');
+      row.querySelector('.set-more')?.removeAttribute('open');
       setsEl.appendChild(row); wireSet(we, row);
     };
     card.querySelector('[data-rmset]').onclick = async () => {

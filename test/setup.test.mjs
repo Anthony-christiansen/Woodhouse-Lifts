@@ -1,4 +1,4 @@
-// 1.26.0 (readiness plan O2, ONB-01/02): first-run setup and preferences that follow the account. Run: node test/setup.test.mjs
+// 1.28.0 (readiness plan O2, ONB-01/02): first-run setup and preferences that follow the account. Run: node test/setup.test.mjs
 //   - the engine never reaches the setup screen or account-prefs.js (display and storage only);
 //   - hydrateFromAccount fills only what this phone is missing, never overwrites it, and ignores bad values;
 //   - saveToAccount sends only the three known keys, validated;

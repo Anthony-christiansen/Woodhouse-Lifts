@@ -1,4 +1,4 @@
-// Woodhouse Lifts — training preferences that follow the account to another phone (1.26.0, readiness plan ONB-01).
+// Woodhouse Lifts — training preferences that follow the account to another phone (1.28.0, readiness plan ONB-01).
 // Experience, session length and effort mode used to live only on the phone (localStorage), so a second phone fell
 // back to defaults. They are now also saved in the account's auth user metadata (beside the name and detail level).
 // The phone's own value is never overwritten: the account copy only fills a value this phone doesn't have yet.
