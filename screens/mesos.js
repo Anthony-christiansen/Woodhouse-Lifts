@@ -305,6 +305,38 @@ export async function renderBuilder() {
     };
   };
 
+  // O3 (owner's acceptance requirement): after first-run setup, the suggested plan is shown in plain words and can be
+  // started as it is. The same suggestion, autofill and time fit as the builder (buildFit), and the same create();
+  // Customize opens the builder's editor with this plan. Nothing here decides anything the builder doesn't.
+  const quick = () => {
+    if (!S.split || !L.SPLITS[S.split]?.days.includes(S.days)) S.split = L.defaultSplit(S.days);
+    if (!S.nameTouched) S.name = autoName();
+    syncPlan(); if (!S.plan.some(d => d.slots.length)) S.plan = buildFit('all');
+    const libMap = new Map(P.library.map(e => [e.id, e])), mins = S.plan.map(d => L.sessionMinutes(d, libMap));
+    const gaps = S.plan.filter(d => !d.slots.length || d.slots.some(x => !x.exerciseId)).length;
+    const trimmed = Object.values(S.trimmed || {}).some(n => n > 0) || S.under?.length;
+    setHeader('Your plan', '#/mesos', 'mesos');
+    app.innerHTML = `
+      <div class="card">
+        <h2 id="q" tabindex="-1">${esc(S.name)}</h2>
+        <div class="muted small">${esc(S.goalLabel || L.GOALS[L.goalOf(S.goal)].name)} · ${S.weeks} weeks · ${S.days} days a week · about ${S.minutes} min each</div>
+        <ul class="tight small">${(S.sugg?.reasons || []).map(r => `<li>${esc(r)}</li>`).join('')}
+          <li>Week 1 is the easiest. Each set stops a few reps before you couldn’t do another, and the app suggests your weights from what you log.</li></ul>
+        ${trimmed ? `<div class="muted small">A few sets were left out so each workout fits about ${S.minutes} min. Customize shows exactly which.</div>` : ''}
+      </div>
+      ${S.plan.map((d, di) => `<div class="card">
+        <div class="row"><b class="grow">${esc(d.label)}</b><span class="pill">~${mins[di]} min</span></div>
+        <ul class="tight small">${d.slots.map(x => { const e = libMap.get(x.exerciseId) || lib.find(y => y.id === x.exerciseId);
+          return `<li>${e ? esc(e.name) : `<span class="warn-text">${esc(x.muscle)}: needs an exercise</span>`} · ${Number(x.sets)} set${Number(x.sets) === 1 ? '' : 's'}</li>`; }).join('') || '<li class="warn-text">Needs at least one exercise</li>'}</ul>
+      </div>`).join('')}
+      ${gaps ? `<div class="card warn small" id="quickGap">${gaps > 1 ? `${gaps} days need` : 'A day needs'} an exercise you can do with your equipment and sore spots. Tap <b>Customize</b> to pick one.</div>` : ''}
+      <button class="primary block" id="create" data-label="Start this plan" ${gaps ? 'disabled' : ''}>Start this plan</button>
+      <div class="spacer"></div>
+      <button class="block" id="customize">Customize (change days, exercises or sets)</button>`;
+    $('#q')?.focus({ preventScroll: true });
+    $('#create').onclick = create;
+    $('#customize').onclick = () => { S.quick = false; S.step = 2; setHeader('New mesocycle', '#/mesos', 'mesos'); step2(); window.scrollTo(0, 0); };
+  };
   async function create() {
     if (S.plan.some(d => !d.slots.length)) return toast('Every day needs at least one exercise', true);
     if (S.plan.some(d => d.slots.some(s => !s.exerciseId))) return toast('Pick an exercise for every slot (or tap Fill what\'s left)', true);
@@ -326,8 +358,8 @@ export async function renderBuilder() {
       days_per_week: S.days, focus: S.focus, goal: L.goalOf(S.goal), priorities: Object.fromEntries(L.MUSCLES.map(m => [m, L.normPriority(S.priorities[m], S.focus)])), started_on: today(), days,
       carry_meso_id: S.carry?.meso || null, carry_week: S.carry?.week || null } });
     if (error) {
-      btn.disabled = false; btn.textContent = 'Create mesocycle';
-      return toast(/fetch|network|failed to fetch/i.test(error.message) ? 'No connection — nothing was saved. Tap Create again when you’re back online.' : `Couldn’t create the mesocycle: ${error.message}`, true);
+      btn.disabled = false; btn.textContent = btn.dataset.label || 'Create mesocycle';
+      return toast(/fetch|network|failed to fetch/i.test(error.message) ? `No connection — nothing was saved. Tap ${btn.dataset.label || 'Create'} again when you’re back online.` : `Couldn’t create the mesocycle: ${error.message}`, true);
     }
     setBuilder(null); toast('Mesocycle created'); go('#/meso/' + mesoId);
   }
@@ -352,7 +384,7 @@ export async function renderBuilder() {
     }
     if (S.start === 'suggested') applySuggestion();
   }
-  S.step === 2 ? (syncPlan(), step2()) : step1();
+  S.quick ? quick() : S.step === 2 ? (syncPlan(), step2()) : step1();
 }
 
 // ---------- mesocycle detail ----------
