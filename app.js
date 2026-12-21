@@ -1,21 +1,21 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { ENV } from './env.js?v=113';
-import { detailOf, markDetail } from './detail.js?v=113';
-import { hydrateFromAccount } from './account-prefs.js?v=113';
-import { renderSetup } from './screens/setup.js?v=113';
-import * as L from './logic.js?v=113';
-import * as LEARN from './learn.js?v=113';
-import * as MD from './md.js?v=113';
-import { ICONS, ic } from './icons.js?v=113';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=113';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=113';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=113';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=113';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=113';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=113';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=113';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=113';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=113';
+import { ENV } from './env.js?v=114';
+import { detailOf, markDetail } from './detail.js?v=114';
+import { hydrateFromAccount } from './account-prefs.js?v=114';
+import { renderSetup } from './screens/setup.js?v=114';
+import * as L from './logic.js?v=114';
+import * as LEARN from './learn.js?v=114';
+import * as MD from './md.js?v=114';
+import { ICONS, ic } from './icons.js?v=114';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=114';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=114';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=114';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=114';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=114';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=114';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=114';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=114';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=114';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)
@@ -35,7 +35,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.30.1'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.31.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -395,6 +395,15 @@ export async function mesoDays(mesoId) {
   if (r.error && /superseded_at/.test(r.error.message)) r = await sb.from('workout_days').select('id, week, day_index, label, started_at, completed_at, skipped_at, mesocycle_id').eq('mesocycle_id', mesoId).order('week').order('day_index');
   return overlayDays(check(r).filter(d => !d.superseded_at));
 }
+// The saved per-week targets of a meso's days, for overviews (L.weekRirFromTargets). Read-only; one query.
+export async function mesoWeekRir(meso, days) {
+  const ids = (days || []).map(d => d.id); if (!meso || !ids.length) return w => L.weekRirFromTargets([], w, meso?.weeks, meso?.goal);
+  let rows = [];
+  try { const data = await fetchAll(() => sb.from('workout_exercises').select('id, workout_day_id, target_rir, exercises(kind, load_type)').in('workout_day_id', ids).order('id'));
+    const wk = new Map(days.map(d => [d.id, d.week]));
+    rows = data.filter(x => wk.has(x.workout_day_id)).map(x => ({ week: wk.get(x.workout_day_id), target_rir: x.target_rir, kind: x.exercises?.kind, load_type: x.exercises?.load_type })); } catch {}   // unreadable → the schedule
+  return w => L.weekRirFromTargets(rows, w, meso.weeks, meso.goal);
+}
 export const openDays = days => days.filter(d => !d.completed_at && !d.skipped_at);
 export async function cardioSince(fromIso) {
   return check(await sb.from('cardio_sessions').select('*').gte('performed_on', fromIso).order('performed_on', { ascending: false }));
@@ -509,6 +518,10 @@ export function wireLate(meso, rerender) {
 // Plain-language effort target (v1.11): "RIR" (reps in reserve) only appears in the ⓘ and Learn pages.
 export const effortText = r => r == null ? '' : r <= 0 ? 'last set to failure' : r === 1 ? 'stop 1 rep short of failure' : `stop ${r} reps short of failure`;
 export const effortShort = r => r == null ? '' : r <= 0 ? 'to failure' : `${r} rep${r === 1 ? '' : 's'} short`;
+// v1.31.0: a week's saved effort for overviews (L.weekRirFromTargets) — one number, or the saved range when its main lifts differ.
+export const weekEffortShort = r => r.lo != null && r.lo !== r.hi ? `${r.lo}–${r.hi} reps short` : effortShort(r.rir);
+export const weekEffortText = r => r.lo != null && r.lo !== r.hi ? `stop ${r.lo}–${r.hi} reps short of failure` : effortText(r.rir);
+export const weekRirLabel = r => r.lo != null && r.lo !== r.hi ? `${r.lo}–${r.hi} RIR` : `${r.rir} RIR`;
 export const warnList = (ws, max = 99) => `<ul class="warn-list">${ws.slice(0, max).map(w => `<li><span class="dot ${w.level}"></span><span>${esc(w.msg)}</span></li>`).join('')}</ul>`;
 
 // v1.21.12 (QA 1.21.11, old app versions): there's no service worker, so an old version only lives on in a tab or

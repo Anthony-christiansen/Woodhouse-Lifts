@@ -64,6 +64,10 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESO_PATCH) data = data.map(m => ({ ...m, ...window.__MESO_PATCH }));   // test hook
       if (table === 'workout_days' && window.__MESO_PATCH) data = data.map(d => d.mesocycles ? { ...d, mesocycles: { ...d.mesocycles, ...window.__MESO_PATCH } } : d);
       if (table === 'workout_exercises' && inDays && window.__WE_BY_DAY) data = inDays.flatMap(id => wes.map(w => ({ ...w, id: w.id + '_' + id, workout_day_id: id, sets: [] })));   // test hook: each day's own rows (the hybrid preview reads every unstarted day)
+      // test hook: a saved target per week (week => rir) on every lift row, wherever it is read (rows of a day, day embeds)
+      if (window.__WE_RIR && table === 'workout_exercises') { const dayW = id => (days.find(d => d.id === id) || {}).week ?? (location.hash.match(/workout\/d(\d)/) || [])[1];
+        data = data.map(w => w.exercises?.load_type === 'cardio' ? w : { ...w, target_rir: window.__WE_RIR(Number(dayW(w.workout_day_id)), w) }); }
+      if (window.__WE_RIR && table === 'workout_days') data = data.map(d => Array.isArray(d.workout_exercises) ? { ...d, workout_exercises: d.workout_exercises.map(w => w.exercises?.load_type === 'cardio' ? w : { ...w, target_rir: window.__WE_RIR(d.week, w) }) } : d);
       if (table === 'workout_days' && notIn && !window.__LAST_DAYS) data = [{ mesocycle_id: 'mPrev', completed_at: '2026-11-24T21:00:00Z' }];   // default: the last meso before this one is 'mPrev'
       if (table === 'workout_days' && notIn && window.__LAST_DAYS) data = window.__LAST_DAYS.filter(d => !notIn.includes(d.mesocycle_id));   // test hook: the most recent finished days of other mesos (week-1 carry)
       if (table === 'workout_days' && window.__RANGE_DAYS && sel === 'id, mesocycle_id, completed_at') data = window.__RANGE_DAYS;   // test hook: finished days per meso (date lines)

@@ -12,6 +12,23 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.31.0 — 2026-12-21 · RIR schedule with one 0-RIR week; recovery never changes the prescribed RIR (owner policy 2026-12-21, PR B)
+
+**For people using the app**
+- New plans follow the owner-approved schedule (hypertrophy, Standard effort): 3 wk 3·0·light, 4 wk 3·2·0·light, 5 wk 3·2·1·0·light, 6 wk 3·3·2·1·0·light, 7 wk 3·3·2·2·1·0·light, 8 wk 3·3·2·2·1·1·0·light — exactly one 0-RIR week, right before the light week. Effort-mode floors (Main lifts ≥1, Conservative) and the Strength, Athleticism and Hybrid limits are unchanged.
+- Feedback no longer holds next week's RIR. The four cases that did (joint pain 3, "still beat up", performance down with poor recovery, workload "Too much") now hold last time's weight and reps; set changes are as before. The toast no longer says "RIR held".
+- **Existing plans keep their stored targets.** Nothing in the database changes here. A separate reconciliation tool for future, unstarted workouts (PR D, #96) is kept as a draft and has not been run: a read-only check on 21 Dec found no future workout that needed a change, so it is held for a future need (owner decision).
+- **Every screen shows the same RIR for a week.** The meso overview, the home "This week" card, the week view and the "start from which week" sheet now read each week's saved targets (the numbers the workout screen logs at) instead of recomputing the schedule, so an existing plan never shows the new schedule in one place and its saved targets in another (owner requirement for releasing #95 with #96). This also fixes an older mismatch: plans built with the Main-lifts or Conservative effort mode showed the Standard numbers in the overview.
+- **Hybrid weeks show their saved range.** Where a week's main lifts are saved at different targets (Hybrid: legs 3, upper body 2), the overview, home and week view show that range ("2–3 reps short") instead of a fixed "2–3" label or one number, so they always contain what each workout shows. Weeks with one saved target still show one number.
+- **An exercise added mid-plan takes the saved target of its kind** (main or accessory) that day, else that week — in plans built before 1.31.0 and in Hybrid plans too — and the schedule only when none is saved. Before, it took the schedule's number, which could put two different targets for the same kind of lift on one day.
+
+**Underneath**
+- `logic.js`: `rirSchedule(weeks)` (new) and `rirForWeek` use it; `setAdjustment` returns no `holdRir`; `progressionSpeed` returns a hold for soreness 3 and for performance −1 with soreness ≥ 2; the +2-rep cap also corrects the "Same weight, N reps" note (found by the new tests: a 3 → 0 step said 9 reps while suggesting 8). `screens/workout.js`: the feedback write no longer sends `target_rir` (and no longer reads the source day's RIR).
+- `logic.js` `weekRirFromTargets` (most common saved main-lift target; schedule only when a week has none) and `app.js` `mesoWeekRir` (one read-only query) feed `screens/home.js` and `screens/mesos.js`. New browser test `test/e2e/rirdisplay264.py` (3 of its checks fail on the code before this change). `logic.js` `savedRirFor` and `lo`/`hi` on `weekRirFromTargets`; `app.js` `weekEffortShort`/`weekEffortText`/`weekRirLabel`; the add-exercise sheet reads the saved targets. New browser test `test/e2e/rirscreens266.py` (36 checks: active, paused and Hybrid plans, weeks with a mix of old and new targets — a reconciliation delayed or stopped partway — overview = home = week view = workout, and added exercises; 10 fail on the code before; the mock gains a test-only `__WE_RIR` hook).
+- Tests: new `test/rirpolicy.test.mjs` (58,414 checks; RIR-14 overview = saved targets; RIR-01 schedule × 5 goals × 3 effort modes × main/accessory × lower/upper; RIR-02/09 recovery; RIR-03/04 actual reps at the prescribed RIR, incl. 90 × 12 @2 → 90 × 13 @1; RIR-05 per-set matching; RIR-06 repeated targets; RIR-07 2.5 lb grid; RIR-12 note consistency; RIR-15 properties). The RIR-01, RIR-02/09 and RIR-15 sections fail on 1.30.1. In CI's engine job.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change.
+
 ## 1.30.1 — 2026-12-21 · Older sets count at their week's planned RIR; clearer "more reps" note (owner report and decision 2026-12-21)
 
 **For people using the app**
