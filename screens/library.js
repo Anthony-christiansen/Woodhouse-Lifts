@@ -378,7 +378,7 @@ export async function renderSettings() {
       <button class="ghost block sm" data-go="#/exercises">Favorites &amp; exclusions → Exercise library</button></div>
     <div class="card"><h3>Smallest weight jumps</h3>
       <div class="muted small">What your gym can actually load (microplates, dumbbell pairs, pin stacks). Suggestions round to these and add about 2.5% at a time — never more than 5 lb / 2.5 kg in one step.</div>
-      ${['Machine', 'Cable', 'Barbell', 'Dumbbell'].map(k => { const v = L.increment({ equipment: k }, unit()); const opts = unit() === 'kg' ? [0.5, 1, 1.25, 2, 2.5, 5] : [1, 2.5, 5, 10];
+      ${['Machine', 'Cable', 'Barbell', 'Dumbbell'].map(k => { const v = L.increment({ equipment: k }, unit()); const opts = unit() === 'kg' ? [0.5, 1, 1.25, 2, 2.5, 5] : [2.5, 5, 10];   /* v1.32.0: no 1 lb jump (2.5 lb grid) */
         return `<div class="row inc-row"><label class="grow" for="inc-${k}">${k === 'Machine' ? 'Machines (pin / plate)' : k === 'Cable' ? 'Cables' : k === 'Barbell' ? 'Barbell & sled (per jump, both sides)' : 'Dumbbells (next pair up)'}</label>
           <select id="inc-${k}" data-inc="${k}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="muted small">${unit()}</span></div>`; }).join('')}
       <button class="block" id="saveInc">Save weight jumps</button></div>

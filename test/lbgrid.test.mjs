@@ -1,6 +1,7 @@
 // v1.32.0 (owner decision 2026-12-21): recommended weights in pounds are multiples of 2.5 lb. A weight-selection rule,
-// not a progression rule: the engine's decision (more, the same, less) and its limits are kept; only the final number
-// moves to the 2.5 lb grid. Run: node test/lbgrid.test.mjs
+// not a progression rule: the engine's decision (more, the same, less) and its limits are kept; only a weight that
+// CHANGES moves to the 2.5 lb grid. A hold is exactly last time's weight, on the grid or not (owner decision
+// 2026-12-21, #92 review: 121 → 121, 12 → 12, 120 → 120). Run: node test/lbgrid.test.mjs
 import assert from 'node:assert/strict';
 import * as L from '../logic.js';
 
@@ -22,15 +23,18 @@ eq(R(101, 100).weight, 102.5, 'more: nearest would be 100 (a hold) → the next 
 eq(R(105, 100).weight, 105, 'more: exactly +5 % is allowed');
 // the 5 % cap: rounding never goes past it
 eq(R(51.4, 49).weight, 50, 'cap: 52.5 would be +7.1 % → 50 (+2.0 %)');
-assert.deepEqual(R(22, 21), { weight: 20, held: true }, 'cap: no 2.5 lb step fits under +5 % of 21 → held (nearest not heavier: 20)');
+assert.deepEqual(R(22, 21), { weight: 21, held: true }, 'cap: no 2.5 lb step fits under +5 % of 21 → held at exactly 21');
+assert.deepEqual(R(12.6, 12), { weight: 12.5, held: false }, 'small lift: 12 → 12.5 fits under +5 % (+4.2 %)');
+assert.deepEqual(R(12.4, 12, { capPct: 0.03 }), { weight: 12, held: true }, 'small lift: no step fits under the limit → held at exactly 12');
 assert.deepEqual(R(41, 40), { weight: 40, held: true }, 'cap: 40 → 42.5 is +6.25 % → held at 40');
 eq(R(118, 110, { mesoStart: 97 }).weight, 115, 'meso ceiling: 97 × 1.2 = 116.4 → never above 115');
 eq(R(17, 12, { capPct: null }).weight, 17.5, 'added load on a bodyweight lift: no weekly % limit in the engine, none added here');
-// the same: never heavier
-eq(R(121, 121).weight, 120, 'hold 121 → 120');
-eq(R(123.75, 123.75).weight, 122.5, 'hold at a halfway weight never rounds up (123.75 → 122.5, not 125)');
-eq(R(121.25, 121.25).weight, 120, 'hold 121.25 → 120');
-eq(R(122.5, 122.5).weight, 122.5, 'hold on the grid: unchanged');
+// the same: exactly last time's weight, on the grid or not (the owner's examples)
+assert.deepEqual(R(121, 121), { weight: 121, held: false }, 'hold 121 → 121');
+assert.deepEqual(R(12, 12), { weight: 12, held: false }, 'hold 12 → 12 (not 10: that would be −16.7 %)');
+assert.deepEqual(R(120, 120), { weight: 120, held: false }, 'hold 120 → 120');
+eq(R(123.75, 123.75).weight, 123.75, 'hold at a halfway weight: neither up nor down');
+eq(R(63.4, 63.4).weight, 63.4, 'hold 63.4 → 63.4');
 // less
 eq(R(118.9, 121).weight, 120, 'less: 118.9 → 120, still under 121');
 eq(R(120.2, 120).weight, 122.5, 'more by a hair: still an increase → 122.5 (+2.1 %)');
@@ -65,7 +69,9 @@ for (const inc of [null, { lb: { other: 1, Dumbbell: 1 } }, { lb: { other: 5, Du
     n++;
     if (!(e.weight >= 2.5) || w0 < 2.5) { assert.deepEqual(s, e, 'no weight to round (none, or under 2.5 lb)'); continue; }
     const ctx = () => JSON.stringify({ w0, e, s, inc });
-    assert.ok(on(s.weight), `on the grid ${ctx()}`);
+    // on the grid whenever the weight changes; a hold (or a raise held at a limit) is exactly last time's weight
+    assert.ok(on(s.weight) || Math.abs(s.weight - w0) < 1e-9, `on the grid, or exactly last time's weight ${ctx()}`);
+    if (!on(s.weight)) assert.ok(Math.abs(e.weight - w0) < 1e-9 || s.note?.startsWith('Same weight'), `off the grid only on a hold ${ctx()}`);
     // the engine's limits: +5 % a week and the meso's +20 % on weighted lifts; added load on bodyweight lifts has none
     const cap = lt === 'weighted' ? w0 * 1.05 + 1e-9 : Infinity, ceil = lt === 'weighted' && args.mesoStart ? args.mesoStart * 1.2 + 1e-9 : Infinity;
     if (s.weight > w0 + 1e-9) assert.ok(s.weight <= cap && s.weight <= Math.max(ceil, w0), `never past +5 % or the meso ceiling ${ctx()}`);
@@ -76,12 +82,12 @@ for (const inc of [null, { lb: { other: 1, Dumbbell: 1 } }, { lb: { other: 5, Du
         held++;
         const next = L.lbDown(w0) + 2.5;
         assert.ok(next > cap || next > ceil, `held only when the next step breaks a limit ${ctx()}`);
-        assert.ok(s.weight <= w0 && w0 - s.weight < 2.5, `held = the same weight on the grid ${ctx()}`);
+        eq(s.weight, w0, `held = exactly the same weight ${ctx()}`);
         assert.ok(s.reps >= Math.min(prev.reps, max) && s.reps <= max, `held: reps stay in range, never fewer than last time ${ctx()}`);
         assert.match(s.note, /^Same weight — the next 2\.5 lb step/);
       }
     } else if (e.weight < w0 - 1e-9) { downs++; assert.ok(s.weight < w0 - 1e-9, `a decrease stays a decrease ${ctx()}`); assert.equal(s.reps, e.reps); }
-    else { holds++; assert.ok(s.weight <= w0 + 1e-9 && w0 - s.weight < 2.5, `a hold never becomes an increase ${ctx()}`); assert.equal(s.reps, e.reps); }
+    else { holds++; assert.deepEqual(s, e, `a hold is untouched: same weight, reps and note ${ctx()}`); }
     if (s.weight > w0 + 1e-9) assert.equal(s.reps, e.reps, 'reps unchanged when the decision is kept');
   }
 }
@@ -94,13 +100,16 @@ const lat = { load_type: 'weighted', equipment: 'Dumbbell', rep_min: 12, rep_max
 // typed 121 by hand: a weight increase lands on 122.5 (never 123.5)
 { const s = L.suggestSet({ prev: { weight: 121, reps: 10, rir: 3 }, ex: machine, unit: 'lb', targetRir: 2, prevTargetRir: 3, mode: { mode: 'load', step: 2.5 } });
   assert.equal(s.weight, 122.5); assert.match(s.note || '', /\+1\.5 lb/, 'the note says what is really added'); }
-// holding (joint pain): 121 → 120, never up
+// holding (joint pain): 121 stays 121 — neither up nor down
 { const s = L.suggestSet({ prev: { weight: 121, reps: 10, rir: 2 }, ex: machine, unit: 'lb', targetRir: 2, speed: { speed: 'hold', why: 'joint pain last time' } });
-  assert.equal(s.weight, 120); assert.equal(s.reps, L.suggestSetEngine({ prev: { weight: 121, reps: 10, rir: 2 }, ex: machine, unit: 'lb', targetRir: 2, speed: { speed: 'hold', why: 'joint pain last time' } }).reps); }
+  assert.equal(s.weight, 121); assert.equal(s.reps, L.suggestSetEngine({ prev: { weight: 121, reps: 10, rir: 2 }, ex: machine, unit: 'lb', targetRir: 2, speed: { speed: 'hold', why: 'joint pain last time' } }).reps); }
 // small isolation: 15 lb lateral raise at the top of its range — the engine adds reps; still 15 (on the grid)
 { const s = L.suggestSet({ prev: { weight: 15, reps: 16, rir: 2 }, ex: lat, unit: 'lb', targetRir: 1, prevTargetRir: 2 }); assert.equal(s.weight, 15); }
-// small isolation typed off the grid (12 lb dumbbells): a hold goes to the lighter grid weight, never up
-{ const s = L.suggestSet({ prev: { weight: 12, reps: 14, rir: 2 }, ex: lat, unit: 'lb', targetRir: 1, prevTargetRir: 2 }); assert.ok(on(s.weight) && s.weight <= 12, JSON.stringify(s)); }
+// small isolation typed off the grid (12 lb dumbbells): the engine holds the weight → exactly 12, never 10
+{ const s = L.suggestSet({ prev: { weight: 12, reps: 14, rir: 2 }, ex: lat, unit: 'lb', targetRir: 1, prevTargetRir: 2 }); assert.equal(s.weight, 12, JSON.stringify(s)); }
+// the same with dumbbells in 5 lb pairs and a forced raise: 12 → 17 would be far over +5 % → held at exactly 12
+{ const a = { prev: { weight: 12, reps: 20, rir: 3 }, ex: lat, unit: 'lb', targetRir: 1, prevTargetRir: 3, mode: { mode: 'load', step: 5 } };
+  const e = L.suggestSetEngine(a), s = L.suggestSet(a); assert.ok(s.weight === 12 || (on(s.weight) && s.weight <= 12.6), JSON.stringify({ e, s })); }
 // the light week: on the grid, never heavier than its plan
 for (const w0 of [121, 100, 63.4, 46, 12]) for (const exposure of ['first', 'later']) {
   const a = { prev: { weight: w0, reps: 10, rir: 2 }, ex: machine, unit: 'lb', targetRir: 4, deload: true, deloadExposure: exposure };
@@ -113,6 +122,21 @@ for (const w0 of [121, 100, 185, 63.4]) {
   const win = L.weightRange(args); assert.ok(win && on(win.light) && on(win.heavy), JSON.stringify(win));
   const rr = L.recommendedRange({ prevWeight: w0, suggested: L.suggestSet(args).weight, window: win, ex: machine, unit: 'lb' });
   if (rr) assert.ok(on(rr.low) && on(rr.high) && rr.high <= w0 * 1.05 + 1e-9, JSON.stringify(rr));
+}
+
+// ---------- 4b. the smallest-jump setting: no 1 lb jump; a saved 1 lb is read as 2.5 lb; kg untouched ----------
+{
+  const saved = { lb: { Machine: 1, Cable: 1, Barbell: 5, Dumbbell: 1 }, kg: { Machine: 0.5, Dumbbell: 1 } };
+  const copy = JSON.stringify(saved);
+  L.setIncrements(saved);
+  assert.equal(JSON.stringify(saved), copy, 'the saved setting itself is not changed');
+  for (const k of ['Machine', 'Cable', 'Dumbbell']) assert.equal(L.increment({ equipment: k }, 'lb'), 2.5, `saved 1 lb ${k} → 2.5 lb`);
+  assert.equal(L.increment({ equipment: 'Barbell' }, 'lb'), 5, 'a saved 5 lb stays 5 lb');
+  assert.equal(L.increment({ equipment: 'Machine' }, 'kg'), 0.5, 'kg: a saved 0.5 kg stays 0.5 kg');
+  assert.equal(L.increment({ equipment: 'Dumbbell' }, 'kg'), 1, 'kg: a saved 1 kg stays 1 kg');
+  L.setIncrements({ lb: { other: 1.25 } }); assert.equal(L.increment({ equipment: 'Machine' }, 'lb'), 2.5, 'any jump under 2.5 lb → 2.5 lb');
+  L.setIncrements({});
+  assert.equal(L.increment({ equipment: 'Machine' }, 'lb'), 2.5); assert.equal(L.increment({ equipment: 'Dumbbell' }, 'lb'), 5, 'defaults unchanged');
 }
 
 // ---------- 5. kilograms: their own increments, no 2.5 kg steps ----------

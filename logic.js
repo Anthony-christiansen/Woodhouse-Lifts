@@ -847,6 +847,9 @@ let INC = JSON.parse(JSON.stringify(INC_DEFAULT));
 export function setIncrements(custom) {
   INC = JSON.parse(JSON.stringify(INC_DEFAULT));
   for (const u of ['lb', 'kg']) for (const [k, v] of Object.entries(custom?.[u] || {})) if (Number(v) > 0) INC[u][k] = Number(v);
+  // v1.32.0 (owner decision 2026-12-21): the smallest jump in pounds is 2.5 lb (the 1 lb option is gone). A saved
+  // 1 lb (or any jump under 2.5 lb) is read as 2.5 lb; the saved setting itself and training history are untouched.
+  for (const [k, v] of Object.entries(INC.lb)) if (v < LB_GRID) INC.lb[k] = LB_GRID;
 }
 export const incrementDefaults = () => JSON.parse(JSON.stringify(INC_DEFAULT));
 export function increment(ex, unit) {
@@ -977,8 +980,10 @@ export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, 
  * weight-selection rule, not a progression rule: the engine decides as before (more, the same or less, from RIR,
  * reps, recovery and the caps), and only its final number is placed on the 2.5 lb grid, keeping that decision:
  *   - more:     the nearest 2.5 lb (halfway rounds up); never past +5 % over last time, nor this meso's +20 % ceiling.
- *               If no 2.5 lb step fits under those limits, the weight is held instead (no forced increase).
- *   - the same: the nearest 2.5 lb that isn't heavier (121 → 120, 123.75 → 122.5): a hold never becomes an increase.
+ *               If no 2.5 lb step fits under those limits, the weight is held instead (no forced increase): the
+ *               same weight as last time, exactly.
+ *   - the same: exactly the weight you did last time, on the grid or not (121 → 121, 12 → 12, 120 → 120). A hold
+ *               stays a true hold: rounding never makes it heavier or lighter (owner decision 2026-12-21, #92 review).
  *   - less:     the nearest 2.5 lb that is still lighter than last time.
  * Loads under 2.5 lb are left as they are (no grid weight to go to).
  * Always computed from what you actually logged, so nothing accumulates week to week. Logged weights are never
@@ -997,7 +1002,7 @@ export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weekly
   // loads under one 2.5 lb step (a 1 lb plate on a belt) have no grid weight to go to: left as they are
   if (!(r >= LB_GRID) || (w > 0 && w < LB_GRID)) return { weight: raw, held: false };
   if (!(w > 0)) return { weight: some(lbNearest(r)), held: false };
-  const hold = () => { const n = lbNearest(w); return some(n > w + 1e-9 ? lbDown(w) : n); };
+  const hold = () => w;   // a hold is exactly last time's weight, on the grid or not (owner decision, #92 review)
   if (r > w + 1e-9) {
     let out = lbNearest(r);
     if (out <= w + 1e-9) out = lbDown(w) + LB_GRID;                      // still an increase: the next 2.5 lb up
