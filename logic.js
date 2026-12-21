@@ -847,6 +847,9 @@ let INC = JSON.parse(JSON.stringify(INC_DEFAULT));
 export function setIncrements(custom) {
   INC = JSON.parse(JSON.stringify(INC_DEFAULT));
   for (const u of ['lb', 'kg']) for (const [k, v] of Object.entries(custom?.[u] || {})) if (Number(v) > 0) INC[u][k] = Number(v);
+  // v1.30.0 (owner decision 2026-12-21): the smallest jump in pounds is 2.5 lb (the 1 lb option is gone). A saved
+  // 1 lb (or any jump under 2.5 lb) is read as 2.5 lb; the saved setting itself and training history are untouched.
+  for (const [k, v] of Object.entries(INC.lb)) if (v < LB_GRID) INC.lb[k] = LB_GRID;
 }
 export const incrementDefaults = () => JSON.parse(JSON.stringify(INC_DEFAULT));
 export function increment(ex, unit) {
@@ -973,6 +976,48 @@ export function safeMax(w0, ex, unit, fast = false) {
 /** True when one available weight step is more than the automatic limit (e.g. 40 → 45 lb dumbbells = +12.5 %). */
 export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, unit) / Number(w0) > GUARD.weeklyPct;
 /**
+ * v1.30.0 (owner decision 2026-12-21): every recommended weight in pounds is a multiple of 2.5 lb. This is a
+ * weight-selection rule, not a progression rule: the engine decides as before (more, the same or less, from RIR,
+ * reps, recovery and the caps), and only its final number is placed on the 2.5 lb grid, keeping that decision:
+ *   - more:     the nearest 2.5 lb (halfway rounds up); never past +5 % over last time, nor this meso's +20 % ceiling.
+ *               If no 2.5 lb step fits under those limits, the weight is held instead (no forced increase): the
+ *               same weight as last time, exactly.
+ *   - the same: exactly the weight you did last time, on the grid or not (121 → 121, 12 → 12, 120 → 120). A hold
+ *               stays a true hold: rounding never makes it heavier or lighter (owner decision 2026-12-21, #92 review).
+ *   - less:     the nearest 2.5 lb that is still lighter than last time.
+ * Loads under 2.5 lb are left as they are (no grid weight to go to).
+ * Always computed from what you actually logged, so nothing accumulates week to week. Logged weights are never
+ * changed, and you can still type any weight. Kilograms keep their own increments (no 2.5 kg steps).
+ */
+export const LB_GRID = 2.5;
+export const lbNearest = w => Math.round(Number(w) / LB_GRID + 1e-9) * LB_GRID;   // 121.25 → 122.5
+export const lbDown = w => Math.floor(Number(w) / LB_GRID + 1e-9) * LB_GRID;
+export const lbUp = w => Math.ceil(Number(w) / LB_GRID - 1e-9) * LB_GRID;
+const onLbGrid = unit => unit !== 'kg';
+/** The engine's weight `raw` for a set last done at `w0`, on the 2.5 lb grid. Returns { weight, held }: held = the
+ *  engine raised the weight but no 2.5 lb step fits under the limits, so it stays (see above). capPct: the engine's
+ *  weekly limit (weighted lifts); null where the engine has none (added load on bodyweight lifts). */
+export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weeklyPct } = {}) {
+  const r = Number(raw), w = Number(w0), some = x => (x > 0 ? x : LB_GRID);
+  // loads under one 2.5 lb step (a 1 lb plate on a belt) have no grid weight to go to: left as they are
+  if (!(r >= LB_GRID) || (w > 0 && w < LB_GRID)) return { weight: raw, held: false };
+  if (!(w > 0)) return { weight: some(lbNearest(r)), held: false };
+  const hold = () => w;   // a hold is exactly last time's weight, on the grid or not (owner decision, #92 review)
+  if (r > w + 1e-9) {
+    let out = lbNearest(r);
+    if (out <= w + 1e-9) out = lbDown(w) + LB_GRID;                      // still an increase: the next 2.5 lb up
+    if (capPct != null && out > w * (1 + capPct) + 1e-9) out = lbDown(w * (1 + capPct));
+    if (Number(mesoStart) > 0 && out > Number(mesoStart) * (1 + GUARD.mesoPct) + 1e-9) out = lbDown(Number(mesoStart) * (1 + GUARD.mesoPct));
+    return out > w + 1e-9 ? { weight: out, held: false } : { weight: hold(), held: true };
+  }
+  if (r < w - 1e-9) {
+    let out = lbNearest(r);
+    if (out >= w - 1e-9) out = lbUp(w) - LB_GRID;                        // still a decrease: the next 2.5 lb down
+    return { weight: some(out), held: false };
+  }
+  return { weight: hold(), held: false };
+}
+/**
  * v1.23.1 (review R75-05, LOG-01): the suggested reps are always inside the prescribed range, on every path (deload
  * keeps its own plan). Only the SUGGESTION is clamped — logged reps are stored as typed, whatever the number.
  * Exception: a hold (joint pain, "Too much" → speed 'hold' / jointHold) or poor recovery (poorRecovery: the muscle's
@@ -981,6 +1026,33 @@ export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, 
  * reps go to the top of the range and the note says what weight would match by hand.
  */
 export function suggestSet(args) {
+  const r = suggestSetEngine(args);
+  // v1.30.0: the engine's final weight on the 2.5 lb grid (pounds only; weighted and bodyweight-plus-load lifts;
+  // assisted lifts keep their machine's assistance steps). See lbRecommended.
+  const lt = args.ex?.load_type;
+  if (!r || r.weight == null || !onLbGrid(args.unit) || (lt !== 'weighted' && lt !== 'bodyweight') || !(Number(r.weight) > 0)) return r;
+  const raw = Number(r.weight), w0 = args.prev?.weight != null ? Number(args.prev.weight) : null;
+  if (args.deload) {   // the light week: never heavier than its plan
+    const d = x => (x > 0 ? Math.max(LB_GRID, lbDown(x)) : x), out = { ...r, weight: d(raw) };
+    if (r.high != null) out.high = d(r.high);
+    if (r.low != null) { out.low = d(r.low); if (out.high != null && out.low >= out.high && out.high - LB_GRID > 0) out.low = out.high - LB_GRID; }
+    return out;
+  }
+  const { weight, held } = lbRecommended(raw, w0, lt === 'weighted' ? { mesoStart: args.mesoStart } : { capPct: null });
+  if (weight === raw) return r;
+  const out = { ...r, weight }, u = 'lb', r2 = x => Math.round(x * 100) / 100;
+  if (held) {
+    const max = args.ex?.rep_max ?? 30, pr = Number(args.prev?.reps ?? r.reps);
+    out.reps = Math.min(max, Math.max(pr, r.reps ?? pr));
+    out.note = `Same weight — the next 2.5 lb step (${r2(lbDown(w0) + LB_GRID)} ${u}) is more than the automatic 5%`;
+  } else if (r.note && w0 > 0) {
+    const a0 = r2(raw - w0), a1 = r2(weight - w0);
+    if (a0 > 0 && a1 > 0) out.note = r.note.split(`+${a0} ${u}`).join(`+${a1} ${u}`);   // the note's "+x lb" matches the weight
+  }
+  return out;
+}
+/** The engine's own suggestion, before the 2.5 lb grid (tests compare the two). */
+export function suggestSetEngine(args) {
   const r = suggestSetCapped(args);
   if (!r || args.deload || r.reps == null) return r;
   const { prev, ex, unit } = args, min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, u = unit || 'lb';
@@ -990,7 +1062,8 @@ export function suggestSet(args) {
     if (weighted && w0 > 0 && r.weight > w0 && prev.reps != null) {
       // the lightest weight where matching last time's effort is ≤ rep_max reps (same model as repsAtLoad / weightRange)
       const bench = e1rm({ ...prev, rir: prev.rir ?? args.prevTargetRir ?? args.targetRir }, ex), inc = increment(ex, unit);
-      const x = bench ? Math.ceil(bench / (1 + (max + (args.targetRir ?? 0)) / 30) / inc - 1e-9) * inc : null;
+      let x = bench ? Math.ceil(bench / (1 + (max + (args.targetRir ?? 0)) / 30) / inc - 1e-9) * inc : null;
+      if (x && onLbGrid(unit)) x = lbUp(x);   // v1.30.0: 2.5 lb grid
       const keep = (r.note || '').split(' · ').filter(t => t && !/^above the /.test(t) && !/^Re-set into the rep range$/.test(t) && !/^automatic increases are about/.test(t));
       if (x && x > r.weight) keep.push(`matching last time's effort needs a bigger jump than the automatic 5% — about ${Math.round(x * 100) / 100} ${u} would fit ${min}–${max}; go heavier by hand if you want`);
       r.note = keep.length ? keep.join(' · ') : null;
@@ -1039,7 +1112,8 @@ function suggestSetCapped(args) {
     else {
       // The next available weight is more than 5% heavier (40 → 45 lb dumbbells): no automatic jump, and reps never go
       // past the range (audit 2026-12-19 §2-C). Add reps inside the range; at the top, hold and say what the jump takes.
-      const max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5, next = Math.round((w0 + inc) * 100) / 100, pct = Math.round(inc / w0 * 100);
+      const max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5, next = onLbGrid(unit) ? lbUp(w0 + inc) : Math.round((w0 + inc) * 100) / 100;   // v1.30.0: 2.5 lb grid
+      const pct = Math.round((next - w0) / w0 * 100);
       r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps), r.reps));
       const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
       notes.push(r.reps >= max
@@ -1063,7 +1137,9 @@ function suggestSetCapped(args) {
       // v1.17.0 (audit T10, goal transitions): week 1 of a new meso, and last time was clearly a different rep range
       // (e.g. a hypertrophy meso before this strength one). Within a meso the v1.11.1 rule below still holds. Stay inside the new range — fewer reps at the capped weight — and say what weight
       // would match last time's effort, so a bigger jump is your call (automatic increases stay ≤ +5 lb / 2.5 kg).
-      const est = e1rm(prev, ex), rm = ex.rep_max, match = est ? Math.floor(est / (1 + (rm + args.targetRir) / 30) / inc) * inc : null;
+      const est = e1rm(prev, ex), rm = ex.rep_max;
+      let match = est ? Math.floor(est / (1 + (rm + args.targetRir) / 30) / inc) * inc : null;
+      if (match && onLbGrid(unit)) match = lbDown(match);   // v1.30.0: 2.5 lb grid
       r.reps = rm; notes.length = 0;
       notes.push(`+${Math.round((r.weight - w0) * 100) / 100} ${unit || 'lb'} · new ${ex.rep_min}–${rm} rep range: ${rm} reps here is easier than last time${match && match > r.weight ? ` — about ${match} ${unit || 'lb'} would match your last effort, if you want to go heavier by hand` : ''}; the weight climbs a step a week`);
     } else if (r.reps > (ex?.rep_max ?? 30)) notes.push(`above the ${ex.rep_min}–${ex.rep_max} range — the weight climbs a step a week until it's back in`);
@@ -1251,8 +1327,9 @@ export function weightRange({ prev, ex, targetRir, prevTargetRir, bodyweight, un
   // window includes your reps instead of pushing you to a weight you don't use.
   const pr = Number(prev.reps), inc = increment(ex, unit), t = targetRir ?? 0;
   const min = Math.min(ex?.rep_min ?? 5, pr), max = Math.max(ex?.rep_max ?? 30, Math.min(30, pr + 1));
-  const heavy = Math.floor(bench / (1 + (min + t) / 30) / inc) * inc;
-  const light = Math.ceil(bench / (1 + (max + t) / 30) / inc) * inc;
+  let heavy = Math.floor(bench / (1 + (min + t) / 30) / inc) * inc;
+  let light = Math.ceil(bench / (1 + (max + t) / 30) / inc) * inc;
+  if (onLbGrid(unit)) { heavy = lbDown(heavy); light = lbUp(light); }   // v1.30.0: 2.5 lb grid, never wider than before
   return light <= heavy ? { light, heavy } : null;
 }
 
@@ -1271,6 +1348,7 @@ export function recommendedRange({ prevWeight, suggested, window = null, ex, uni
   // v1.23.1: the top is the automatic limit (≤ +5%, no flat 5 lb); light loads whose next step is > 5% top out at w0
   let low = Math.max(inc, w0 - loadStep(w0, ex, unit)), high = safeMax(w0, ex, unit, true);
   if (window) { low = Math.max(low, window.light); high = Math.min(high, window.heavy); }
+  if (onLbGrid(unit)) { low = lbUp(low); high = lbDown(high); }   // v1.30.0: 2.5 lb grid, inside the same limits
   low = Math.min(low, sug); high = Math.max(high, sug);
   const r = x => Math.round(x * 100) / 100;
   return low < high ? { low: r(low), high: r(high) } : null;

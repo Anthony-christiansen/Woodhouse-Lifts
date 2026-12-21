@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.30.0', title: 'Suggested weights in 2.5 lb steps', items: [
+    '<b>When the suggested weight in pounds changes, it moves in 2.5 lb steps</b> (e.g. 122.5, not 123.5), so it matches the plates you have. When the app says stay, you keep exactly the weight you used.',
+    '<b>Your progress works exactly as before:</b> the app still decides whether to go up, stay or go down the same way; only a new number is rounded, never past the usual weekly limit, and a “stay” is never made heavier or lighter.',
+    '<b>What you logged is never changed,</b> and you can still type any weight you actually lifted. The 1 lb smallest-jump choice is gone (a saved 1 lb now counts as 2.5 lb). Kilograms work as before.',
+  ] },
   { v: '1.29.0', title: 'Start your first plan in one tap', items: [
     '<b>After the setup questions you see your plan in plain words:</b> each day, its exercises and how many sets, fitted to the time you have.',
     '<b>Start this plan</b> and you’re ready for your first workout. Want to change something first? <b>Customize</b> opens the full editor, but you never have to use it.',

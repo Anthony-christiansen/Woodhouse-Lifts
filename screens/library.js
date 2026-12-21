@@ -1,16 +1,16 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=111';
-import * as LEARN from '../learn.js?v=111';
-import * as MD from '../md.js?v=111';
-import { ic } from '../icons.js?v=111';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=111';
-import { toast } from '../ui.js?v=111';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=111';
-import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=111';
-import { collectExport, downloadJson, totalRows } from '../export.js?v=111';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=111';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=111';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=111';
+import * as L from '../logic.js?v=112';
+import * as LEARN from '../learn.js?v=112';
+import * as MD from '../md.js?v=112';
+import { ic } from '../icons.js?v=112';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=112';
+import { toast } from '../ui.js?v=112';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=112';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=112';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=112';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=112';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=112';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=112';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -378,7 +378,7 @@ export async function renderSettings() {
       <button class="ghost block sm" data-go="#/exercises">Favorites &amp; exclusions → Exercise library</button></div>
     <div class="card"><h3>Smallest weight jumps</h3>
       <div class="muted small">What your gym can actually load (microplates, dumbbell pairs, pin stacks). Suggestions round to these and add about 2.5% at a time — never more than 5 lb / 2.5 kg in one step.</div>
-      ${['Machine', 'Cable', 'Barbell', 'Dumbbell'].map(k => { const v = L.increment({ equipment: k }, unit()); const opts = unit() === 'kg' ? [0.5, 1, 1.25, 2, 2.5, 5] : [1, 2.5, 5, 10];
+      ${['Machine', 'Cable', 'Barbell', 'Dumbbell'].map(k => { const v = L.increment({ equipment: k }, unit()); const opts = unit() === 'kg' ? [0.5, 1, 1.25, 2, 2.5, 5] : [2.5, 5, 10];   /* v1.30.0: no 1 lb jump (2.5 lb grid) */
         return `<div class="row inc-row"><label class="grow" for="inc-${k}">${k === 'Machine' ? 'Machines (pin / plate)' : k === 'Cable' ? 'Cables' : k === 'Barbell' ? 'Barbell & sled (per jump, both sides)' : 'Dumbbells (next pair up)'}</label>
           <select id="inc-${k}" data-inc="${k}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="muted small">${unit()}</span></div>`; }).join('')}
       <button class="block" id="saveInc">Save weight jumps</button></div>
