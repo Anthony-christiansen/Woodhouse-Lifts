@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=105';
-import { ic } from '../icons.js?v=105';
-import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=105';
-import { toast, openSheet, closeSheet } from '../ui.js?v=105';
-import { profile } from '../state.js?v=105';
-import { sb, saveState } from '../net.js?v=105';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=105';
+import * as L from '../logic.js?v=108';
+import { ic } from '../icons.js?v=108';
+import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=108';
+import { toast, openSheet, closeSheet } from '../ui.js?v=108';
+import { profile } from '../state.js?v=108';
+import { sb, saveState } from '../net.js?v=108';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=108';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {

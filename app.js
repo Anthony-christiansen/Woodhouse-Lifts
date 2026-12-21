@@ -1,19 +1,19 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { ENV } from './env.js?v=105';
-import { detailOf, markDetail } from './detail.js?v=105';
-import * as L from './logic.js?v=105';
-import * as LEARN from './learn.js?v=105';
-import * as MD from './md.js?v=105';
-import { ICONS, ic } from './icons.js?v=105';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=105';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=105';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=105';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=105';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=105';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=105';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=105';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=105';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=105';
+import { ENV } from './env.js?v=108';
+import { detailOf, markDetail } from './detail.js?v=108';
+import * as L from './logic.js?v=108';
+import * as LEARN from './learn.js?v=108';
+import * as MD from './md.js?v=108';
+import { ICONS, ic } from './icons.js?v=108';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=108';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=108';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=108';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=108';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=108';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=108';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=108';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=108';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=108';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)
@@ -33,7 +33,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.27.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.30.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -176,7 +176,10 @@ export async function liftInsights(ids, { excludeSessions = [], meso = null, rir
 
 export let prefsCache = null;
 export async function loadPrefs(force = false) {
-  if (!prefsCache || force) prefsCache = check(await sb.from('exercise_prefs').select('exercise_id, pref, substitute_id'));
+  // 1.30.0 (EX-DEL): a hidden exercise (removed by the user, kept in history) reaches the engine as 'exclude', so the
+  // training engine is unchanged: never suggested, never offered as a swap. `hidden: true` tells the screens to leave it out.
+  if (!prefsCache || force) prefsCache = check(await sb.from('exercise_prefs').select('exercise_id, pref, substitute_id'))
+    .map(p => p.pref === 'hidden' ? { ...p, pref: 'exclude', substitute_id: null, hidden: true } : p);
   return prefsCache;
 }
 export async function setPref(exerciseId, pref, substituteId = null) {
