@@ -507,6 +507,14 @@ export function rirSchedule(weeks) {
   if (W >= 3) out.push(4);
   return out;
 }
+/** The schedule before v1.31.0 (rounded steps; 4 weeks 3·1·0, 8 weeks two 0-RIR weeks). Only for reading old plans. */
+export function rirForWeekV1(week, weeks) {
+  const deload = weeks >= 3 && week === weeks;
+  if (deload) return { rir: 4, deload: true };
+  const n = weeks >= 3 ? weeks - 1 : weeks;
+  if (n <= 1) return { rir: 2, deload: false };
+  return { rir: Math.max(0, 3 - Math.round((week - 1) * 3 / (n - 1))), deload: false };
+}
 export function rirForWeek(week, weeks) {
   const deload = weeks >= 3 && week === weeks;
   if (deload) return { rir: 4, deload: true };
@@ -543,8 +551,10 @@ export function goalSetDelta(goal, delta) {
 }
 
 /** Target RIR for one exercise in one week. kind = 'compound' | 'isolation'. Hypertrophy → rirForWeek(). */
-export function targetRir(week, weeks, goal, kind, muscle = null) {
-  const base = rirForWeek(week, weeks), G = GOALS[goalOf(goal)];
+// `schedule` lets the reconciliation (supabase/ops/rir-reconcile-plan.mjs) ask what a meso built under the pre-1.31.0
+// schedule stored; everything in the app uses the default.
+export function targetRir(week, weeks, goal, kind, muscle = null, schedule = rirForWeek) {
+  const base = schedule(week, weeks), G = GOALS[goalOf(goal)];
   if (base.deload) return G.rirFloor && G.noSetIncrease ? { rir: Math.max(base.rir, 2), deload: true } : base;
   const k = kind === 'compound' ? 'compound' : 'isolation';
   if (G.rirLeg != null && muscle && LEG_CORE.includes(muscle)) return { rir: G.rirLeg, deload: false };
@@ -570,8 +580,8 @@ export const EXPERIENCE = {
   experienced: { name: 'Experienced', short: 'Experienced', effort: 'standard', blurb: 'Years of hard training and good at judging reps left. The full RP-style ramp.' },
 };
 export const experienceOf = x => (EXPERIENCE[x] ? x : null);
-export function effortRir(week, weeks, goal, kind, mode = 'standard', muscle = null) {
-  const r = targetRir(week, weeks, goal, kind, muscle);
+export function effortRir(week, weeks, goal, kind, mode = 'standard', muscle = null, schedule = rirForWeek) {
+  const r = targetRir(week, weeks, goal, kind, muscle, schedule);
   if (r.deload) return r;
   const f = EFFORT_MODES[effortOf(mode)].floor[kind === 'compound' ? 'compound' : 'isolation'];
   return { rir: Math.max(f, r.rir), deload: false };
