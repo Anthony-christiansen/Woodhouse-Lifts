@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.30.1', title: 'Clearer weekly targets', items: [
+    '<b>When this week asks for more reps at the same weight, it now says why:</b> for example “Same weight, 8 reps — today is 1 rep short instead of 3”. Stopping closer to failure at the same weight means a couple more reps.',
+    '<b>Workouts logged before 19 December now count fully.</b> They were done at that week’s planned reps-in-reserve, so the weight can go up from them like any other workout. Your logged sets are not changed.',
+    '<b>You never set reps-in-reserve yourself:</b> the app shows the target, you log the reps you actually did. If a target was too many, log what you got and next week adjusts.',
+  ] },
   { v: '1.30.0', title: 'Suggested weights in 2.5 lb steps', items: [
     '<b>When the suggested weight in pounds changes, it moves in 2.5 lb steps</b> (e.g. 122.5, not 123.5), so it matches the plates you have. When the app says stay, you keep exactly the weight you used.',
     '<b>Your progress works exactly as before:</b> the app still decides whether to go up, stay or go down the same way; only a new number is rounded, never past the usual weekly limit, and a “stay” is never made heavier or lighter.',

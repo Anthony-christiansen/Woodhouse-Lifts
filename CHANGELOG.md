@@ -12,6 +12,20 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.30.1 — 2026-12-21 · Older sets count at their week's planned RIR; clearer "more reps" note (owner report and decision 2026-12-21)
+
+**For people using the app**
+- Owner report: Cable Lateral Raise 5 lb × 6 and Leg Press 150 lb × 7/6/6 last week (3 reps short) → today (1 rep short) asked for 8–9 reps with the note "last time's reps-left wasn't recorded". The +2 reps came from the planned effort (3 → 1 reps short), not from missing data; the note blamed the wrong thing and implied the lifter should record RIR.
+- RIR is the prescription, never a number you set. A set logged before 1.23.1 (19 Dec) has no RIR stored; it is now read at that week's planned RIR, exactly like a newer set (which stores the target when logged). So older workouts progress normally (same weight and more reps, or more weight at the top of the range) instead of holding.
+- When the reps go up only because this week is closer to failure, the note says so: "Same weight, 8 reps — today is 1 rep short instead of 3". The "reps-left wasn't recorded" text is gone everywhere.
+- Logged sets are never changed (an older set stays stored without RIR, also when edited).
+
+**Underneath**
+- `logic.js`: `suggestSetCore` reads `prev.rir ?? prevTargetRir` (replaces the R75-04 "no evidence" rule; only with no stored RIR AND no week target does the weight hold, with a neutral note); `shortStreak` counts an older set at its week's target; `suggestSetRaw` adds the "today is N reps short instead of M" note when the reps rise only by the RIR change at the same weight. No database change.
+- Tests: `test/logic.test.mjs` — the owner's two lifts (3 → 1 short: 5×6 → 8, 150×7 → 9, 150×6 → 8, with and without stored RIR, exact note); 3,150 property cases that a null RIR gives exactly the recorded-at-target suggestion; 840 cases that no RIR and no target never raises or lowers in range; no source file contains "reps-left wasn't recorded". The new section fails on 1.30.0. Doc: training-logic §5a.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; older sets go back to holding the weight.
+
 ## 1.30.0 — 2026-12-21 · Suggested weights in pounds are multiples of 2.5 lb (owner decision 2026-12-21)
 
 **For people using the app**

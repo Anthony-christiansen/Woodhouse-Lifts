@@ -1155,8 +1155,12 @@ function finish(r, notes) {
 function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
+  // v1.30.1 (owner rule 2026-12-21, replaces review R75-04): RIR is the prescribed effort, never a number the lifter
+  // sets. A set saved before 1.23.1 has no RIR stored, but it was done at that week's prescription — so it is read as
+  // that target, exactly like a newer set (which stores the target when logged). History itself is never changed.
+  if (prev && prev.rir == null && prevTargetRir != null) prev = { ...prev, rir: prevTargetRir };
   // Load progression: the week's RIR drop is taken as more weight at the same reps (RP style), not +1 rep.
-  // v1.23.1 (review R75-04): a set with no recorded RIR (logged before 1.23.1) is no evidence for adding load.
+  // With no prescription at all (no RIR stored and no target), nothing is evidence for adding load.
   if (mode?.mode === 'load' && prev && prev.reps != null && prev.weight != null && prev.rir != null && !deload && !jointHold && ex?.load_type === 'weighted') {
     const loggedRir = prev.rir != null ? Number(prev.rir) : (prevTargetRir ?? targetRir);
     const drop = loggedRir - targetRir, min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30;
@@ -1207,7 +1211,7 @@ export function weightSanity(prevWeight, newWeight) {
  *   - within one increment of today's base weight (ctx.weight; default the latest entry's weight),
  *   - a completed working set, in the same slot (same: false = another day's copy), not a deload week,
  *   - a target RIR within 1 of the latest entry's,
- *   - an RIR on record (a missing RIR is never confirmed evidence of underperformance).
+ *   - an RIR on record or that week's target RIR (v1.30.1: a set saved before 1.23.1 counts at its week's target).
  *  The trail only ever holds this meso's weeks, so the block matches by construction. */
 export function shortStreak(trail, ex, ctx = {}) {
   const min = ex?.rep_min ?? 5, t = (trail || []).filter(Boolean), last = t[t.length - 1];
@@ -1217,7 +1221,7 @@ export function shortStreak(trail, ex, ctx = {}) {
   for (const x of [...t].reverse()) {
     if (x.reps == null || !(Number(x.reps) < min)) break;
     if (x.weight == null || !(Math.abs(Number(x.weight) - base) <= inc + 1e-6)) break;
-    if (x.completed === false || x.deload || x.same === false || x.rir == null) break;
+    if (x.completed === false || x.deload || x.same === false || (x.rir ?? x.targetRir) == null) break;   // v1.30.1: an older set counts at its week's target
     if (x.targetRir != null && last.targetRir != null && Math.abs(Number(x.targetRir) - Number(last.targetRir)) > 1) break;
     n++;
   }
@@ -1236,8 +1240,8 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
   const loggedRir = prev.rir != null ? Number(prev.rir) : (prevTargetRir ?? targetRir);
   const min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30;
   if (jointHold) return { weight, reps: Number(prev.reps), note: 'Holding — joint pain last time' };
-  // v1.23.1 (review R75-04): RIR is logged with every set from 1.23.1 on, so a null is legacy / unknown. The target is
-  // still the estimate for display, but it is no evidence for an automatic change: no load added, no extra rep.
+  // A null here means no RIR stored AND no target for that week (suggestSetCore reads an older set as its week's
+  // target). Then this week's target is only an estimate: no load added, no extra rep.
   const unknownRir = prev.rir == null;
   if (unknownRir) extraReps = 0;
   // reps mode: +1 rep per RIR dropped; fast adds one more, slow adds one fewer (never below last week's reps)
@@ -1276,12 +1280,10 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
     const nw = Math.max(inc, Math.round(bench / (1 + (goal + targetRir) / 30) / inc) * inc);
     return { weight: nw, reps: goal, note: 'Re-set into the rep range' };
   }
-  // v1.23.1 (review R75-04): no recorded RIR → same weight; reps progress inside the range when the estimate supports it.
+  // No prescription known for last time → same weight; reps progress inside the range when the estimate supports it.
   if (unknownRir && reps >= min && w != null) {
     const nr = Math.min(max, reps);
-    return { weight: w, reps: nr, note: nr > pr
-      ? `Same weight, ${nr} reps — last time's reps-left wasn’t recorded; the weight progresses from your next logged session`
-      : 'last time’s reps-left wasn’t recorded — same weight; it progresses from your next logged session' };
+    return { weight: w, reps: nr, note: nr > pr ? `Same weight, ${nr} reps` : `Same weight — aim for ${nr} reps` };
   }
   if (reps > max && w != null) {
     w = ex?.load_type === 'assisted' ? Math.max(0, w - inc) : ex?.load_type === 'weighted' ? w + loadStep(w, ex, unit) : w + inc;
@@ -1294,8 +1296,12 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
     return { weight: w, reps: Math.max(1, reps), note: plannedShift && !repeatedShort ? `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — this week leaves ${targetRir - loggedRir} more reps in reserve`
       : `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — under the ${min}–${max} range two sessions running` };
   }
+  // v1.30.1 (owner request): when the reps go up only because this week's prescription is closer to failure, say so.
+  if (w === weight && extraReps === 0 && reps > pr && loggedRir > targetRir && reps - pr === loggedRir - targetRir)
+    return { weight: w, reps, note: `Same weight, ${reps} reps — today is ${rirShort(targetRir)} instead of ${loggedRir}` };
   return { weight: w, reps: Math.max(1, reps) };
 }
+const rirShort = n => `${n} rep${Number(n) === 1 ? '' : 's'} short`;
 
 /**
  * Doc §4.1 — equivalent-effort reps when you pick a different weight than suggested.
