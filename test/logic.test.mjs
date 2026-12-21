@@ -12,7 +12,7 @@ add('Incline Dumbbell Press', 'Chest', 'compound', 'weighted', 'Dumbbell', 6, 15
 // RIR schedule
 assert.deepEqual([1, 2, 3, 4, 5].map(w => L.rirForWeek(w, 5).rir), [3, 2, 1, 0, 4]);
 assert.equal(L.rirForWeek(5, 5).deload, true);
-assert.deepEqual([1, 2, 3, 4].map(w => L.rirForWeek(w, 4).rir), [3, 1, 0, 4]);
+assert.deepEqual([1, 2, 3, 4].map(w => L.rirForWeek(w, 4).rir), [3, 2, 0, 4]);   // v1.31.0 owner schedule (was 3, 1, 0, 4)
 
 // Templates & autofill
 for (const focus of ['upper', 'lower', 'whole']) {
@@ -73,7 +73,7 @@ assert.equal(L.setAdjustment({ R: 2, L: 1, J: 0, F: -1 }).delta, -1);
 assert.equal(L.setAdjustment({ R: 0, L: 0, J: 3 }).flag != null, true);
 assert.equal(L.setAdjustment({ R: 0, L: 0, J: 2 }).delta, 0);
 assert.equal(L.setAdjustment({ R: 2, L: 1, J: 0, F: 1 }).delta, 0);
-assert.equal(L.setAdjustment({ R: 1, L: 3, J: 0 }).holdRir, true);
+assert.equal(L.setAdjustment({ R: 1, L: 3, J: 0 }).holdRir, undefined, 'v1.31.0: feedback never holds RIR');
 
 // Distribute with caps
 assert.deepEqual(L.distributeDelta([{ id: 'a', target_sets: 3 }, { id: 'b', target_sets: 2 }], 1, { sessionTotal: 5, weeklyTotal: 10 }), [{ id: 'b', target_sets: 3 }]);

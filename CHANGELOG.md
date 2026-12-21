@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.31.0 — 2026-12-21 · RIR schedule with one 0-RIR week; recovery never changes the prescribed RIR (owner policy 2026-12-21, PR B)
+
+**For people using the app**
+- New plans follow the owner-approved schedule (hypertrophy, Standard effort): 3 wk 3·0·light, 4 wk 3·2·0·light, 5 wk 3·2·1·0·light, 6 wk 3·3·2·1·0·light, 7 wk 3·3·2·2·1·0·light, 8 wk 3·3·2·2·1·1·0·light — exactly one 0-RIR week, right before the light week. Effort-mode floors (Main lifts ≥1, Conservative) and the Strength, Athleticism and Hybrid limits are unchanged.
+- Feedback no longer holds next week's RIR. The four cases that did (joint pain 3, "still beat up", performance down with poor recovery, workload "Too much") now hold last time's weight and reps; set changes are as before. The toast no longer says "RIR held".
+- **Existing plans keep their stored targets.** Updating future, unstarted workouts of existing plans is a separate, owner-approved reconciliation (PR D); nothing in the database changes here.
+
+**Underneath**
+- `logic.js`: `rirSchedule(weeks)` (new) and `rirForWeek` use it; `setAdjustment` returns no `holdRir`; `progressionSpeed` returns a hold for soreness 3 and for performance −1 with soreness ≥ 2; the +2-rep cap also corrects the "Same weight, N reps" note (found by the new tests: a 3 → 0 step said 9 reps while suggesting 8). `screens/workout.js`: the feedback write no longer sends `target_rir` (and no longer reads the source day's RIR).
+- Tests: new `test/rirpolicy.test.mjs` (58,368 checks; RIR-01 schedule × 5 goals × 3 effort modes × main/accessory × lower/upper; RIR-02/09 recovery; RIR-03/04 actual reps at the prescribed RIR, incl. 90 × 12 @2 → 90 × 13 @1; RIR-05 per-set matching; RIR-06 repeated targets; RIR-07 2.5 lb grid; RIR-12 note consistency; RIR-15 properties). The RIR-01, RIR-02/09 and RIR-15 sections fail on 1.30.1. In CI's engine job.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change.
+
 ## 1.30.1 — 2026-12-21 · Older sets count at their week's planned RIR; clearer "more reps" note (owner report and decision 2026-12-21)
 
 **For people using the app**

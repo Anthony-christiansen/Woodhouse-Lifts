@@ -491,12 +491,27 @@ export function placedSets(plan) {
 }
 
 // Doc §1.2 — target RIR 3 → 0 across accumulation weeks; final week deload at 4 RIR.
+// v1.31.0 (owner policy 2026-12-21, "Approved RIR & Recovery Progression Policy" §2): exactly ONE hard week at 0 RIR,
+// the last one before the light week. The weeks before it count down 3 → 1, repeating values EARLY, never repeating 0:
+//   3 wk: 3, 0, 4 · 4 wk: 3, 2, 0, 4 · 5 wk: 3, 2, 1, 0, 4 · 6 wk: 3, 3, 2, 1, 0, 4 · 7 wk: 3, 3, 2, 2, 1, 0, 4 ·
+//   8 wk: 3, 3, 2, 2, 1, 1, 0, 4. (A short meso has to skip values.) A coaching choice, not a scientific requirement.
+// Goal and effort-mode floors (targetRir / effortRir) are applied on top and are unchanged.
+export function rirSchedule(weeks) {
+  const W = Math.max(1, Math.floor(Number(weeks) || 1)), n = W >= 3 ? W - 1 : W, out = [];
+  if (n <= 1) out.push(2);
+  else {
+    const m = n - 1, base = Math.floor(m / 3), extra = m % 3;   // m weeks share 3, 2, 1; leftovers go to the earliest
+    for (const v of [3, 2, 1]) { const c = base + (3 - v < extra ? 1 : 0); for (let i = 0; i < c; i++) out.push(v); }
+    out.push(0);
+  }
+  if (W >= 3) out.push(4);
+  return out;
+}
 export function rirForWeek(week, weeks) {
   const deload = weeks >= 3 && week === weeks;
   if (deload) return { rir: 4, deload: true };
-  const n = weeks >= 3 ? weeks - 1 : weeks;
-  if (n <= 1) return { rir: 2, deload: false };
-  return { rir: Math.max(0, 3 - Math.round((week - 1) * 3 / (n - 1))), deload: false };
+  const s = rirSchedule(weeks), i = Math.min(Math.max(1, Math.floor(Number(week) || 1)), s.length) - 1;
+  return { rir: s[i], deload: false };
 }
 
 // Doc §1.10 — training goal per mesocycle. Hypertrophy IS the original engine and is returned unchanged;
@@ -920,6 +935,10 @@ export function progressionSpeed(fb) {
   if (!fb) return { speed: 'normal', why: null };
   if ((fb.joint_pain ?? 0) >= 2) return { speed: 'hold', why: 'joint pain last time' };
   if (fb.workload === 3) return { speed: 'hold', why: 'you rated last time "Too much"' };
+  // v1.31.0 (owner policy 2026-12-21): the recovery signals that used to hold next week's RIR now hold the weight and
+  // reps instead, while the prescribed RIR follows the schedule.
+  if (fb.soreness === 3) return { speed: 'hold', why: 'you were still beat up from last time' };
+  if (fb.performance === -1 && fb.soreness != null && fb.soreness >= 2) return { speed: 'hold', why: 'performance dropped and recovery was poor' };
   if (fb.workload === 2) return { speed: 'slow', why: 'you pushed your limit last time' };
   // Faster (a bigger-than-normal weight jump) only when the workload was too easy AND the muscle never got sore
   // and no joint pain at all — otherwise one normal step (v1.9.1, the owner's rule).
@@ -1144,7 +1163,11 @@ function suggestSetCapped(args) {
       notes.push(`+${Math.round((r.weight - w0) * 100) / 100} ${unit || 'lb'} · new ${ex.rep_min}–${rm} rep range: ${rm} reps here is easier than last time${match && match > r.weight ? ` — about ${match} ${unit || 'lb'} would match your last effort, if you want to go heavier by hand` : ''}; the weight climbs a step a week`);
     } else if (r.reps > (ex?.rep_max ?? 30)) notes.push(`above the ${ex.rep_min}–${ex.rep_max} range — the weight climbs a step a week until it's back in`);
   }
-  if (prev.reps != null && r.weight >= w0 && r.reps > Number(prev.reps) + GUARD.maxRepJump) r.reps = Number(prev.reps) + GUARD.maxRepJump;
+  if (prev.reps != null && r.weight >= w0 && r.reps > Number(prev.reps) + GUARD.maxRepJump) {
+    r.reps = Number(prev.reps) + GUARD.maxRepJump;
+    // v1.31.0 (RIR-12, found by test/rirpolicy): a 3 → 0 step asks for +3 reps; the +2 cap must also fix the note's number
+    if (r.note) r.note = r.note.replace(/^Same weight, \d+ reps/, `Same weight, ${r.reps} reps`);
+  }
   return finish(r, notes);
 }
 const targetRirOk = t => t != null && t >= 0;
@@ -1368,12 +1391,13 @@ export function recommendedRange({ prevWeight, suggested, window = null, ex, uni
 export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 1, justAdded = false }) {
   const n = v => (v == null ? null : Number(v));
   R = n(R); L = n(L); J = n(J); P = n(P); F = n(F);
-  // holdRir: next week keeps this week's RIR for this muscle instead of stepping closer to failure (doc §5.1).
-  if (J === 3) return { delta: -1, holdRir: true, flag: 'Joint pain — consider swapping this exercise', rule: 1, why: 'joint pain was high — one set fewer, and the exercise is flagged to swap' };
-  if (R === 3) return { delta: -1, holdRir: true, rule: 2, why: 'you were still beat up from last time — one set fewer' };
-  if (F === -1 && R != null && R >= 2) return { delta: -1, holdRir: true, rule: 3, why: 'performance dropped and recovery was poor — one set fewer' };
+  // v1.31.0 (owner policy 2026-12-21): feedback never changes next week's prescribed RIR (the old holdRir is gone).
+  // Recovery works through the weight and reps instead (progressionSpeed → a hold) and through the sets here.
+  if (J === 3) return { delta: -1, flag: 'Joint pain — consider swapping this exercise', rule: 1, why: 'joint pain was high — one set fewer, and the exercise is flagged to swap' };
+  if (R === 3) return { delta: -1, rule: 2, why: 'you were still beat up from last time — one set fewer' };
+  if (F === -1 && R != null && R >= 2) return { delta: -1, rule: 3, why: 'performance dropped and recovery was poor — one set fewer' };
   if (J === 2) return { delta: 0, rule: 4, why: 'joint discomfort — sets held' };
-  if (L === 3) return { delta: 0, holdRir: true, rule: 5, why: 'the workload was too much — sets held' };
+  if (L === 3) return { delta: 0, rule: 5, why: 'the workload was too much — sets held' };
   if (R != null && R <= 1 && L != null && L <= 1 && (F == null || F >= 0)) {
     // Doc §5.5 — what a "ready for more" signal means depends on the muscle's priority.
     if (priority === 'maintain' || priority === 'skip') return { delta: 0, rule: 8, why: 'maintain muscle — volume stays low on purpose' };
