@@ -127,7 +127,10 @@ begin
   insert into public.activity_sessions (id, user_id, client_key, mesocycle_id, workout_day_id, position, slot, category, modality, mode, name, equipment,
       status, performed_on, started_at, completed_at, planned, units, duration_s, distance_m, session_rpe, avg_hr, max_hr, calories, reps, contacts,
       next_day, symptoms, notes, legacy_source, legacy_id, copied_from, created_at, updated_at)
-    select x.new_id, uid, gen_random_uuid(), mid, x.new_day, a.position, a.slot, a.category, a.modality, a.mode, a.name, a.equipment,
+    select x.new_id, uid, gen_random_uuid(), mid, x.new_day, a.position,
+      -- 1.31.0: a cardio exercise's machine numbers (1.26.0, slot 'we:<row>') follow the row to its copy, so they show there
+      coalesce((select 'we:' || w.new_id::text from _fk_wes w where a.slot = 'we:' || w.old_id::text), a.slot),
+      a.category, a.modality, a.mode, a.name, a.equipment,
       a.status, a.performed_on, a.started_at, a.completed_at, a.planned, a.units, a.duration_s, a.distance_m, a.session_rpe, a.avg_hr, a.max_hr, a.calories, a.reps, a.contacts,
       a.next_day, a.symptoms, a.notes, a.legacy_source, a.legacy_id, a.id, a.created_at, a.updated_at
       from public.activity_sessions a join _fk_acts x on x.old_id = a.id;

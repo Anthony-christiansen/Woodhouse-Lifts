@@ -63,6 +63,13 @@ const cf = await copiedFrom(x.r.id);
 for (const [label, w] of Object.entries(P1.rows)) ok(`${label.includes('(drop)') ? 'left out' : 'copied'}: ${label}`, label.includes('(drop)') ? !cf.has(w) : cf.has(w));
 ok('every set copied (nothing logged is lost)', await sets(x.r.id) === before.s, `${await sets(x.r.id)} vs ${before.s}`);
 ok('the original is unchanged', await count(P1.meso) === before.n && await sets(P1.meso) === before.s);
+{ // machine numbers saved on a cardio row (1.26.0, slot 'we:<row>') follow the row to its copy, so the copy shows them
+  const src = P1.rows['w3d2 bike measures typed, no set'];
+  const copy = (await as(db, A, `select we.id from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1 and we.copied_from = $2`, [x.r.id, src]))[0]?.id;
+  const slots = (await as(db, A, `select slot from public.activity_sessions where mesocycle_id = $1`, [x.r.id])).map(r => r.slot);
+  ok('copied machine numbers point at the copied row (they show on the Hybrid)', !!copy && slots.includes('we:' + copy) && !slots.includes('we:' + src), JSON.stringify(slots));
+  ok('…and the original keeps its own', (await as(db, A, `select count(*)::int n from public.activity_sessions where slot = $1`, ['we:' + src]))[0].n === 1);
+}
 
 // 2. keep_cardio: everything copied
 const P2 = await program('Program Two');
