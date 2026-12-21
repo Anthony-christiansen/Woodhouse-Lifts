@@ -3,9 +3,13 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
-  { v: '1.27.0', title: 'Remove exercises you don’t want', items: [
+  { v: '1.30.0', title: 'Remove exercises you don’t want', items: [
     '<b>Every exercise in the Library now has Remove.</b> One you made and never used is removed for good. One your past workouts use, or a built-in one, is <b>hidden</b>: it’s no longer listed, suggested or offered as a swap, and your history keeps it.',
     '<b>Changed your mind?</b> Library → <b>Hidden</b> → Restore.',
+  ] },
+  { v: '1.27.0', title: 'Choose how much the app explains', items: [
+    '<b>New in Settings: Guided, Balanced or Detailed.</b> It only changes how much is explained on screen; your plan, weights, sets and reps-in-reserve stay exactly the same in every view. The Guided and Detailed screens arrive in the next updates, so for now all three look the same.',
+    '<b>Nothing changes until you choose:</b> everyone starts on Balanced, which is the screen you know. Your choice is saved to your account, so it follows you to another phone.',
   ] },
   { v: '1.26.0', title: 'Cardio logs what your machine shows', items: [
     '<b>Treadmill:</b> log minutes, speed (mph) and incline.',

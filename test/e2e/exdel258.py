@@ -1,4 +1,4 @@
-# 1.27.0 (EX-DEL, owner request 2026-12-20: "I can't delete an exercise if I don't want it anymore"). Synthetic data.
+# 1.30.0 (EX-DEL, owner request 2026-12-20: "I can't delete an exercise if I don't want it anymore"). Synthetic data.
 #  - every exercise in the Library has Remove (built-in ones too)
 #  - your own, never-used exercise: removed for good (one delete, no preference written)
 #  - your own exercise a workout uses: the database refuses the delete (23503), so it's hidden instead, never "can't delete"

@@ -6,8 +6,9 @@ import { ic } from '../icons.js?v=108';
 import { esc, fmt, dayName, isoDay } from '../format.js?v=108';
 import { toast, openSheet, closeSheet } from '../ui.js?v=108';
 import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=108';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=108';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=108';
 import { collectExport, downloadJson, totalRows } from '../export.js?v=108';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=108';
 import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=108';
 import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=108';
 
@@ -251,7 +252,7 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
   const prefs = new Map(prefList.map(p => [p.exercise_id, p]));
   let mf = decodeURIComponent(filter || ''), q = '';
   const draw = () => {
-    // 1.27.0 (EX-DEL): exercises you removed but your history uses are hidden: not listed here, never suggested.
+    // 1.30.0 (EX-DEL): exercises you removed but your history uses are hidden: not listed here, never suggested.
     const hiddenIds = new Set(prefList.filter(p => p.hidden).map(p => p.exercise_id)), hidden = list.filter(e => hiddenIds.has(e.id));
     const shown = list.filter(e => !hiddenIds.has(e.id) && (!mf || e.muscle_group === mf) && (!q || e.name.toLowerCase().includes(q)));
     app.innerHTML = head + `
@@ -291,7 +292,7 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
     $$('[data-fav]').forEach(b => b.onclick = async () => { const id = b.dataset.fav; await setPref(id, prefs.get(id)?.pref === 'favorite' ? null : 'favorite'); refresh(); });
     $$('[data-excl]').forEach(b => b.onclick = async () => { const id = b.dataset.excl; await setPref(id, prefs.get(id)?.pref === 'exclude' ? null : 'exclude'); refresh(); });
     $$('[data-sub]').forEach(sel => sel.onchange = async () => { await setPref(sel.dataset.sub, 'exclude', sel.value || null); toast('Saved'); refresh(); });
-    // 1.27.0 (EX-DEL, owner request): Remove works on every exercise. Your own, never used: removed for good. Used by any
+    // 1.30.0 (EX-DEL, owner request): Remove works on every exercise. Your own, never used: removed for good. Used by any
     // workout (the database keeps history pointing at it) or built in: hidden. It leaves this list, the builder and swaps;
     // past workouts and progress keep it; Hidden, Restore brings it back. Nothing in your training history changes.
     $$('[data-rm]').forEach(b => b.onclick = () => {
@@ -323,7 +324,7 @@ export async function renderExercises(filter = '', head = '', wireTabs = () => {
   draw();
 }
 
-// 1.27.0 (EX-DEL): remove one of your own exercises. The database refuses (23503) when any workout uses it.
+// 1.30.0 (EX-DEL): remove one of your own exercises. The database refuses (23503) when any workout uses it.
 const removeOwnExercise = id => sb.from('exercises').delete().eq('id', id);
 
 // ---------- injuries & sore spots (shared by Settings and the meso builder) ----------
@@ -394,6 +395,11 @@ export async function renderSettings() {
       <div class="seg c3 theme-seg" role="radiogroup" aria-label="Theme">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Normal']].map(([v, l]) =>
         `<button type="button" role="radio" data-theme-pick="${v}" aria-checked="${themePref() === v}" class="${themePref() === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="muted tiny mt6">Saved on this phone. The sun / moon button at the top of every screen switches between Dark and Normal in one tap.</div></div>
+    <div class="card" id="detailCard"><h3>How much the app explains</h3>
+      <div class="seg c3" role="radiogroup" aria-label="How much the app explains">${DETAIL_LEVELS.map(v =>
+        `<button type="button" role="radio" data-detail-pick="${v}" aria-checked="${detailOf(session) === v}" class="${detailOf(session) === v ? 'on' : ''}">${DETAIL_LABELS[v].name}</button>`).join('')}</div>
+      <div class="muted small mt6" id="detailBlurb">${DETAIL_LABELS[detailOf(session)].blurb}</div>
+      <div class="muted tiny mt6">Only changes how much is shown. Your plan, weights, sets and reps-in-reserve are exactly the same in every view. Saved to your account; change it any time.</div></div>
     <div class="card"><h3>Training preferences</h3>
       <div class="muted small">Used when the app builds a mesocycle for you. These are your choices; you can still add any exercise by hand.</div>
       <fieldset class="plain"><legend class="small">Equipment I have</legend>
@@ -440,6 +446,17 @@ export async function renderSettings() {
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('#out').onclick = async () => { await sb.auth.signOut(); go('#/'); };
   $$('[data-theme-pick]').forEach(b => b.onclick = () => setTheme(b.dataset.themePick));
+  // 1.27.0 (readiness plan O1): display preference, saved to the account; never read by the training engine.
+  $$('[data-detail-pick]').forEach(b => b.onclick = async () => {
+    const v = b.dataset.detailPick; if (v === detailOf(session)) return;
+    $$('[data-detail-pick]').forEach(x => { x.disabled = true; });
+    try {
+      const user = await saveDetail(sb, v);
+      setSession({ ...session, user: user || { ...session.user, user_metadata: { ...(session.user.user_metadata || {}), detail: v } } });
+      markDetail(v); toast(`${DETAIL_LABELS[v].name} view — saved`);
+    } catch (e) { toast(isNetErr(e) ? 'Not saved — check your signal and try again' : 'Not saved — please try again', true); }
+    const y = window.scrollY; await renderSettings(); window.scrollTo(0, y);
+  });
   // v1.14.0: tapping an area saves at once (no separate Save), keeping any other avoid tags the account has.
   $$('[data-area]').forEach(b => b.onclick = async () => { if (await toggleArea(b.dataset.area, b)) { const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } });
   $$('[data-unallow]').forEach(b => b.onclick = async () => { b.disabled = true; if (await setAllowed(b.dataset.unallow, false)) { toast('Taken back'); const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } else b.disabled = false; });

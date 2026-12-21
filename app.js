@@ -1,5 +1,6 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
 import { ENV } from './env.js?v=108';
+import { detailOf, markDetail } from './detail.js?v=108';
 import * as L from './logic.js?v=108';
 import * as LEARN from './learn.js?v=108';
 import * as MD from './md.js?v=108';
@@ -32,7 +33,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.27.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.30.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -175,7 +176,7 @@ export async function liftInsights(ids, { excludeSessions = [], meso = null, rir
 
 export let prefsCache = null;
 export async function loadPrefs(force = false) {
-  // 1.27.0 (EX-DEL): a hidden exercise (removed by the user, kept in history) reaches the engine as 'exclude', so the
+  // 1.30.0 (EX-DEL): a hidden exercise (removed by the user, kept in history) reaches the engine as 'exclude', so the
   // training engine is unchanged: never suggested, never offered as a swap. `hidden: true` tells the screens to leave it out.
   if (!prefsCache || force) prefsCache = check(await sb.from('exercise_prefs').select('exercise_id, pref, substitute_id'))
     .map(p => p.pref === 'hidden' ? { ...p, pref: 'exclude', substitute_id: null, hidden: true } : p);
@@ -210,6 +211,7 @@ export async function route() {
     else if (!session) { tabs.hidden = true; return renderAuth('signin', linkProblem(r)); }
   }
   if (!session) { tabs.hidden = true; return renderAuth(); }
+  markDetail(detailOf(session));   // 1.27.0: display preference only (detail.js)
   if (awaitingNewPassword) return renderNewPassword(true);
   qMigrateLegacy();
   if (Object.keys(qLoad()).length || oLoad().length) { syncBadge(); syncAll(); }

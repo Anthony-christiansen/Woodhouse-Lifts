@@ -1,4 +1,4 @@
-// 1.27.0 (EX-DEL): the "hidden" exercise preference, on a fresh database with every migration.
+// 1.30.0 (EX-DEL): the "hidden" exercise preference, on a fresh database with every migration.
 // - an exercise used by a workout can't be deleted (history keeps it), but can be hidden by its owner;
 // - 'hidden' is accepted, an unknown value is refused, a substitute is only allowed with 'exclude';
 // - one account can't read or change another's hidden list;
