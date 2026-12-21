@@ -1,4 +1,4 @@
-# 1.26.0 (readiness plan O2, ONB-01/02): five-question setup, then the builder with the answers filled in. Synthetic data.
+# 1.28.0 (readiness plan O2, ONB-01/02): five-question setup, then the builder with the answers filled in. Synthetic data.
 #  - a new account's "Build my first plan" opens the setup; Skip goes straight to today's builder;
 #  - the answers write the existing settings only (profile equipment, sore spots, account experience / session length /
 #    detail) and nothing else; the builder opens with goal, days, time, experience and starting effort filled in;
