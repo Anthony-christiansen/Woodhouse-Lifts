@@ -5,7 +5,7 @@
 //
 // Input (one meso):
 //   meso: { id, weeks, goal, status, source, variant, hybrid, light_week_undo }
-//   days: [{ id, week, day_index, completed_at, started_at, skipped_at, superseded_at, has_sets }]
+//   days: [{ id, week, day_index, completed_at, started_at, skipped_at, superseded_at, has_sets, has_skips }]
 //   wes:  [{ id, workout_day_id, target_rir, skipped_at, kind, muscle_group, load_type }]
 // Output: { meso_id, decision, mode, changes:[{ we_id, day_id, week, from, to }], kept:{ reason: count }, flags:[…] }
 //   decision: 'change' | 'no_change' | 'excluded' | 'manual_review'
@@ -21,7 +21,7 @@ const old = (w, week, meso, mode, kind = kindOf(w)) => L.effortRir(week, meso.we
 const now = (w, week, meso, mode) => L.effortRir(week, meso.weeks, meso.goal, kindOf(w), mode, w.muscle_group).rir;
 
 /** A day is "touched" (never changed) when any evidence says it was started; no evidence is needed to protect it. */
-export const touched = d => !!(d.completed_at || d.started_at || d.skipped_at || d.superseded_at || d.has_sets);
+export const touched = d => !!(d.completed_at || d.started_at || d.skipped_at || d.superseded_at || d.has_sets || d.has_skips);
 
 export function planMeso({ meso, days, wes }) {
   const out = { meso_id: meso.id, decision: 'no_change', mode: null, changes: [], kept: {}, flags: [] };
@@ -66,7 +66,7 @@ export function planMeso({ meso, days, wes }) {
     if (d.completed_at) { keep('completed'); continue; }
     if (d.skipped_at) { keep('skipped'); continue; }
     if (d.superseded_at) { keep('superseded'); continue; }
-    if (d.started_at || d.has_sets) { keep('started'); continue; }
+    if (d.started_at || d.has_sets || d.has_skips) { keep('started'); continue; }
     if (w.skipped_at) { keep('exercise skipped'); continue; }
     if (d.week <= curWeek) { keep('current week (may be in progress offline)'); continue; }
     if (next && d.week === next.week) { keep('next workout’s week (may be in progress offline)'); continue; }

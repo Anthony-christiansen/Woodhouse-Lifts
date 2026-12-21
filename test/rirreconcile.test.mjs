@@ -87,6 +87,18 @@ for (const mode of ['main1', 'conservative']) {
   ok(r.changes.every(c => c.week > 6), 'everything up to the latest active week is protected');
   ok(touched({ has_sets: true }) && touched({ started_at: 'x' }) && !touched({}), 'touched');
 }
+// ---- a skipped exercise on a not-yet-started day is evidence the day was opened (rehearsal finding, 21 Dec): its whole
+//      week is protected, so an Undo of that skip can never show an old target in a week whose other rows changed ----
+{
+  const p = done(build(), [1, 2]);
+  p.days.find(d => d.id === 'd5.1').has_skips = true; p.wes.find(w => w.id === 'w5.1.press').skipped_at = 't';
+  const r = planMeso(p);
+  ok(!r.changes.some(c => c.week <= 5), 'a skipped exercise in week 5 protects week 5 and every week before it');
+  ok(r.changes.some(c => c.week > 5), 'later weeks still change');
+  ok(touched({ has_skips: true }), 'touched: a skipped exercise counts');
+  for (const w of [6, 7]) { const wk = p.wes.filter(x => p.days.find(d => d.id === x.workout_day_id).week === w && x.kind === 'compound');
+    const after = new Set(wk.map(x => (r.changes.find(c => c.we_id === x.id) || { to: x.target_rir }).to)); ok(after.size === 1, `week ${w}: one main-lift target after the change`); }
+}
 // ---- meso-level exclusions and manual review ----
 for (const [o, want] of [[{ status: 'completed' }, 'excluded'], [{ status: 'abandoned' }, 'excluded'], [{ source: 'rp_import' }, 'excluded'],
   [{ variant: 'hybrid_soccer', goal: 'hybrid' }, 'excluded'], [{ light_week_undo: { weeks: 8 } }, 'excluded']]) {

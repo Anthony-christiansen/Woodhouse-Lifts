@@ -41,6 +41,7 @@ create or replace function public.rir_reconcile_day_unstarted(p_day uuid)
 returns boolean language sql stable set search_path = '' as $$
   select d.completed_at is null and d.started_at is null and d.skipped_at is null and d.superseded_at is null
      and not exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id)
+     and not exists (select 1 from public.workout_exercises we where we.workout_day_id = d.id and we.skipped_at is not null)
     from public.workout_days d where d.id = p_day
 $$;
 

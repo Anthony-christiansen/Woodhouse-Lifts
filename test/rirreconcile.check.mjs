@@ -46,7 +46,8 @@ const snap = async () => JSON.stringify((await db.query(`select
 async function input(meso) {
   const m = (await db.query(`select id, weeks, goal, status, source, variant, hybrid, light_week_undo from public.mesocycles where id = $1`, [meso])).rows[0];
   const days = (await db.query(`select d.id, d.week, d.day_index, d.completed_at, d.started_at, d.skipped_at, d.superseded_at,
-      exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id) has_sets
+      exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id) has_sets,
+          exists (select 1 from public.workout_exercises we where we.workout_day_id = d.id and we.skipped_at is not null) has_skips
     from public.workout_days d where d.mesocycle_id = $1`, [meso])).rows;
   const wes = (await db.query(`select we.id, we.workout_day_id, we.target_rir, we.skipped_at, e.kind, e.muscle_group, e.load_type
     from public.workout_exercises we join public.exercises e on e.id = we.exercise_id join public.workout_days d on d.id = we.workout_day_id where d.mesocycle_id = $1`, [meso])).rows;
@@ -127,6 +128,16 @@ must((await rollback(A, 'run-1')).rolled_back === 0, 'rollback twice changes not
 // ---- re-apply after rollback works ----
 const r3 = await apply(A, 'run-1', applied);
 must(r3.applied === applied.length, 'RIR-11 re-apply after rollback ' + JSON.stringify(r3));
+// ---- a skipped exercise counts as "started" (rehearsal finding, 21 Dec): preview B, then the lifter opens a week-4 day
+//      and skips one exercise without logging a set. Week 4 and every week before it must be left alone. ----
+const planB = planMeso(await input(MB));
+must(planB.changes.some(c => c.week === 4) && planB.changes.some(c => c.week > 4), 'B has changes in and after week 4');
+const skipRow = planB.changes.find(c => c.week === 4);
+await db.exec(`update public.workout_exercises set skipped_at = now() where id = '${skipRow.we_id}'`);
+const rB = await apply(B, 'run-b', planB.changes.filter(c => c.we_id !== skipRow.we_id));
+const inSkip = planB.changes.filter(c => c.week <= 4 && c.we_id !== skipRow.we_id).length;
+must(rB.skipped['week in progress'] === inSkip && rB.applied === planB.changes.length - 1 - inSkip, 'a skipped exercise protects its whole week ' + JSON.stringify(rB));
+must(!planMeso(await input(MB)).changes.some(c => c.week <= 4), 'a fresh plan also leaves week 4 and earlier alone');
 // ---- migration rollback script: functions gone, log kept ----
 await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261230000000_rir_reconcile.sql', import.meta.url), 'utf8'));
 must((await db.query(`select count(*)::int c from pg_proc where proname like 'rir_reconcile%'`)).rows[0].c === 0, 'rollback script drops the functions');

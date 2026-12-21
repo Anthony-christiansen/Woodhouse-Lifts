@@ -29,7 +29,8 @@ try {
     const plans = [], byUser = {};
     for (const m of mesos) {
       const days = (await db.query(`select d.id, d.week, d.day_index, d.completed_at, d.started_at, d.skipped_at, d.superseded_at,
-          exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id) has_sets
+          exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id) has_sets,
+          exists (select 1 from public.workout_exercises we where we.workout_day_id = d.id and we.skipped_at is not null) has_skips
         from public.workout_days d where d.mesocycle_id = $1`, [m.id])).rows;
       const wes = (await db.query(`select we.id, we.workout_day_id, we.target_rir, we.skipped_at, e.kind, e.muscle_group, e.load_type
         from public.workout_exercises we join public.exercises e on e.id = we.exercise_id join public.workout_days d on d.id = we.workout_day_id
