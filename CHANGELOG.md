@@ -12,6 +12,21 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.29.0 — 2026-12-21 · Start a suggested plan without the editor (readiness plan O3, owner's acceptance requirement)
+
+**For people using the app**
+- After the five setup questions, **Build my plan** shows the suggested plan in plain words: the goal in the setup's own words, how many weeks, days and minutes, then each day with its exercises and sets. Nothing is created yet.
+- **Start this plan** creates it and opens it, ready for the first workout. **Customize** opens the existing editor with the same plan (exercises, sets, days); it is offered, never required.
+- If a day has no exercise that suits your equipment and sore spots, the plan says so and Start waits until Customize fills it.
+- No signal on Start: "No connection — nothing was saved. Tap Start this plan again…"; the retry can't make a duplicate.
+- This completes onboarding's acceptance requirement: a beginner can sign up, answer the setup questions and start a usable program without the advanced builder.
+
+**Underneath**
+- No second plan engine: the quick view is a view of the builder (`screens/mesos.js`, `quick()`), using the builder's own suggestion, autofill and time fit (`buildFit`) and its own `create()` (one `create_mesocycle` call with an idempotency key). `screens/setup.js` sets `quick: true` and the goal's plain label. No database change.
+- Tests: e2e `start261.py` (21 checks, fails on 1.28.0: the beginner path, the started plan identical to what the editor creates from the same answers, Customize, no signal and retry, focus, 44 px, 320 px); `setup257.py` updated (Build now shows the plan; Customize → Back reaches the builder's first step with the answers filled in).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; setup then ends in the builder again.
+
 ## 1.28.0 — 2026-12-21 · First-run setup: five plain questions (readiness plan O2; ONB-01, ONB-02)
 
 **For people using the app**

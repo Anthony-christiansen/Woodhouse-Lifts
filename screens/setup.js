@@ -3,16 +3,16 @@
 // twice: experience, session length and the detail level go to the account (and this phone), equipment and sore
 // spots to the profile (the same saves Settings uses). Goal and days only fill in the builder. The plan itself still
 // comes from the existing builder and engine; this screen calculates nothing.
-import * as L from '../logic.js?v=110';
-import { esc } from '../format.js?v=110';
-import { ic } from '../icons.js?v=110';
-import { toast } from '../ui.js?v=110';
-import { profile, setProfile, setBuilder } from '../state.js?v=110';
-import { sb, session, setSession, isNetErr } from '../net.js?v=110';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=110';
-import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=110';
-import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=110';
-import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=110';
+import * as L from '../logic.js?v=111';
+import { esc } from '../format.js?v=111';
+import { ic } from '../icons.js?v=111';
+import { toast } from '../ui.js?v=111';
+import { profile, setProfile, setBuilder } from '../state.js?v=111';
+import { sb, session, setSession, isNetErr } from '../net.js?v=111';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=111';
+import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=111';
+import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=111';
+import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=111';
 
 // Plain-language labels (draft for the owner's review). Keys are the app's existing goal / experience ids.
 export const GOAL_CHOICES = [
@@ -84,7 +84,7 @@ export async function renderSetup(stepArg) {
       <li>${A.days} days a week, about ${A.minutes} min each</li>
       <li>${A.equipment.length === EQUIPMENT.length ? 'All equipment' : esc(A.equipment.join(', ') || 'Bodyweight only')}</li>
       <li>${areas.length ? `Going easy on ${esc(areas.map(a => L.BODY_AREAS[a].name).join(', '))}` : 'No sore spots'}</li></ul>
-    <div class="muted small">Next, the app suggests a plan from these answers. You can change anything before you start. A plan runs for a few weeks (a “mesocycle”), and the first week is the easiest.</div>
+    <div class="muted small">Next, the app suggests a plan from these answers. You can start it as it is, or customize it first. A plan runs for a few weeks (a “mesocycle”), and the first week is the easiest.</div>
     ${nav(5, 'Build my plan')}`;
   }
   app.innerHTML = `<div class="card setup">${body}</div>`;
@@ -107,7 +107,7 @@ export async function renderSetup(stepArg) {
   };
 }
 
-// "Build my plan": save the answers that are settings, then open the builder with the rest filled in.
+// "Build my plan": save the answers that are settings, then show the suggested plan, ready to start (O3).
 async function finish(btn) {
   btn.disabled = true; btn.textContent = 'Saving…';
   const detail = A.detail || DETAIL_FOR[A.exp] || 'balanced';
@@ -131,7 +131,8 @@ async function finish(btn) {
   lsSet0('wl_experience', A.exp); lsSet0('wl_session_minutes', String(A.minutes)); markDetail(detail);
   const b = freshBuilder();   // starting effort from experience, unless you chose an effort mode yourself (as the builder does)
   setBuilder({ ...b, goal: L.goalOf(A.goal), days: A.days, daysTouched: true, minutes: A.minutes, exp: A.exp,
-    effort: lsGet0('wl_effort_mode') ? b.effort : L.EXPERIENCE[A.exp].effort, injOpen: myAreas().length > 0 });
+    effort: lsGet0('wl_effort_mode') ? b.effort : L.EXPERIENCE[A.exp].effort, injOpen: myAreas().length > 0,
+    quick: true, goalLabel: GOAL_CHOICES.find(g => g[0] === A.goal)?.[1] });   // O3: show the suggested plan in plain words, ready to start (Customize opens the editor)
   A = null;
   go('#/new');
 }
