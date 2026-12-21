@@ -1,15 +1,16 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=114';
-import { ic } from '../icons.js?v=114';
-import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=114';
-import { toast, openSheet, closeSheet } from '../ui.js?v=114';
-import { profile, builder, setBuilder } from '../state.js?v=114';
-import { sb } from '../net.js?v=114';
-import { syncQuietly } from '../account-prefs.js?v=114';
-import { $, $$, app, check, effortShort, go, mesoRanges, weekEffortShort, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=114';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=114';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=114';
-import { isHybrid } from '../hybrid.js?v=114';
+import * as L from '../logic.js?v=115';
+import { ic } from '../icons.js?v=115';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=115';
+import { plainError } from '../errors.js?v=115';
+import { toast, openSheet, closeSheet } from '../ui.js?v=115';
+import { profile, builder, setBuilder } from '../state.js?v=115';
+import { sb } from '../net.js?v=115';
+import { syncQuietly } from '../account-prefs.js?v=115';
+import { $, $$, app, check, effortShort, go, mesoRanges, weekEffortShort, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=115';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=115';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=115';
+import { isHybrid } from '../hybrid.js?v=115';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -359,7 +360,7 @@ export async function renderBuilder() {
       carry_meso_id: S.carry?.meso || null, carry_week: S.carry?.week || null } });
     if (error) {
       btn.disabled = false; btn.textContent = btn.dataset.label || 'Create mesocycle';
-      return toast(/fetch|network|failed to fetch/i.test(error.message) ? `No connection — nothing was saved. Tap ${btn.dataset.label || 'Create'} again when you’re back online.` : `Couldn’t create the mesocycle: ${error.message}`, true);
+      return toast(/fetch|network|failed to fetch/i.test(error.message) ? `No connection — nothing was saved. Tap ${btn.dataset.label || 'Create'} again when you’re back online.` : plainError(error, 'Couldn’t create the mesocycle'), true);
     }
     setBuilder(null); toast('Mesocycle created'); go('#/meso/' + mesoId);
   }

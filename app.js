@@ -1,21 +1,22 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { ENV } from './env.js?v=114';
-import { detailOf, markDetail } from './detail.js?v=114';
-import { hydrateFromAccount } from './account-prefs.js?v=114';
-import { renderSetup } from './screens/setup.js?v=114';
-import * as L from './logic.js?v=114';
-import * as LEARN from './learn.js?v=114';
-import * as MD from './md.js?v=114';
-import { ICONS, ic } from './icons.js?v=114';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=114';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=114';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=114';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=114';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=114';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=114';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=114';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=114';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=114';
+import { ENV } from './env.js?v=115';
+import { detailOf, markDetail } from './detail.js?v=115';
+import { hydrateFromAccount } from './account-prefs.js?v=115';
+import { renderSetup } from './screens/setup.js?v=115';
+import * as L from './logic.js?v=115';
+import * as LEARN from './learn.js?v=115';
+import * as MD from './md.js?v=115';
+import { ICONS, ic } from './icons.js?v=115';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=115';
+import { plainError } from './errors.js?v=115';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=115';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=115';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=115';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=115';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=115';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=115';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=115';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=115';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)
@@ -35,7 +36,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.31.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.31.1'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -86,7 +87,7 @@ export const unit = () => profile?.unit || 'lb';
 export const W = v => L.toUnit(v, unit()), toLb = v => L.fromUnit(v, unit());
 export const bwD = () => W(profile?.bodyweight); // bodyweight in display units
 // Local calendar date (not UTC — an evening workout behind UTC must not land on tomorrow).
-export function check(res) { if (res.error) { console.error(res.error); toast(res.error.message, true); throw res.error; } return res.data; }
+export function check(res) { if (res.error) { toast(plainError(res.error), true); throw res.error; } return res.data; }   // plainError logs the detail
 /**
  * v1.22.5 (WL-09): first and last FINISHED workout per meso, for the date lines — one paged query for all of them
  * (two columns), not one query per meso. Skipped days don't count as training.
@@ -225,7 +226,7 @@ export async function route() {
   catch (e) {
     console.error(e);
     app.innerHTML = `<div class="card warn" role="alert"><b>${isNetErr(e) ? 'No connection' : 'Something went wrong'}</b>
-      <p class="muted small">${isNetErr(e) ? (storageAtRisk ? 'Check your signal and try again. Keep the app open: this phone isn’t keeping an offline copy of unsynced sets.' : 'Check your signal and try again. Sets you logged are kept on this phone and sync when you’re back online.') : esc(e.message)}</p>
+      <p class="muted small">${isNetErr(e) ? (storageAtRisk ? 'Check your signal and try again. Keep the app open: this phone isn’t keeping an offline copy of unsynced sets.' : 'Check your signal and try again. Sets you logged are kept on this phone and sync when you’re back online.') : esc(e?.code ? plainError(e) : 'This screen couldn’t load. Try again — if it keeps happening, tell the app owner.')}</p>
       <button class="primary block" id="retry">Try again</button></div>`;
     $('#retry').onclick = () => route();
   } finally { clearTimeout(slow); app.removeAttribute('aria-busy'); }
@@ -459,7 +460,7 @@ export const pendingHere = () => Object.keys(qLoad()).length + oLoad().length;
 export async function startLightWeek(meso) {
   if (pendingHere()) { await syncAll(); if (pendingHere()) { toast('Some changes on this phone are still waiting to sync — try again once they have', true); return false; } }
   const pv = await sb.rpc('light_week_preview', { p_meso: meso.id });
-  if (pv.error) { toast(rpcMissing(pv.error) ? 'This needs a small database update first — ask the app owner' : isNetErr(pv.error) ? 'No signal — try again when you’re back online' : pv.error.message, true); return false; }
+  if (pv.error) { toast(rpcMissing(pv.error) ? 'This needs a small database update first — ask the app owner' : isNetErr(pv.error) ? 'No signal — try again when you’re back online' : plainError(pv.error), true); return false; }
   const p = pv.data;
   if (!p.ok) { toast(p.reason === 'before week 3' ? 'A light week can start from week 3' : p.reason === 'light week already next' ? 'The light week is already next' : 'This meso isn’t running'); return false; }
   const behind = p.not_done + p.started_unfinished;
@@ -487,7 +488,7 @@ export async function startLightWeek(meso) {
             if (!again.error && again.data.revision > p.revision) { closeSheet(); toast('It went through — the light week is set'); return done(true); }
             e.target.disabled = false; return toast('No signal — nothing changed yet. Try again when you’re back online.', true);
           }
-          e.target.disabled = false; toast(r.error.message, true);
+          e.target.disabled = false; toast(plainError(r.error), true);
         };
       });
     const obs = new MutationObserver(() => { if (sheet.hidden) { obs.disconnect(); done(false); } }); obs.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
@@ -496,7 +497,7 @@ export async function startLightWeek(meso) {
 export async function undoLightWeek(meso) {
   if (!confirm(`Undo the early light week?\n\nThe meso goes back to ${meso.light_week_undo.weeks} weeks, the hidden workouts come back, and this week's targets return to what they were.`)) return false;
   const r = await sb.rpc('undo_light_week', { p_meso: meso.id, p_revision: meso.revision });
-  if (r.error) { toast(r.error.code === '40001' ? 'This meso changed on another device or tab — have another look' : isNetErr(r.error) ? 'No signal — try again when you’re back online' : r.error.message, true); return r.error.code === '40001'; }
+  if (r.error) { toast(r.error.code === '40001' ? 'This meso changed on another device or tab — have another look' : isNetErr(r.error) ? 'No signal — try again when you’re back online' : plainError(r.error), true); return r.error.code === '40001'; }
   toast(`Back to ${r.data.weeks} weeks`); return true;
 }
 // Sets that landed on hidden days (logged on another device before it synced) — kept; you choose what to do.

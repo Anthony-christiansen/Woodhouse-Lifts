@@ -1,15 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=114';
-import { ic } from '../icons.js?v=114';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=114';
-import { toast, openSheet, closeSheet } from '../ui.js?v=114';
-import { conditioningCard } from '../screens/hybrid.js?v=114';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=114';
-import { isHybrid } from '../hybrid.js?v=114';
-import * as CM from '../cardio-measures.js?v=114';
-import { profile, setBuilder } from '../state.js?v=114';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=114';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=114';
+import * as L from '../logic.js?v=115';
+import { ic } from '../icons.js?v=115';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=115';
+import { plainError } from '../errors.js?v=115';
+import { toast, openSheet, closeSheet } from '../ui.js?v=115';
+import { conditioningCard } from '../screens/hybrid.js?v=115';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=115';
+import { isHybrid } from '../hybrid.js?v=115';
+import * as CM from '../cardio-measures.js?v=115';
+import { profile, setBuilder } from '../state.js?v=115';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=115';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=115';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -970,7 +971,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       last.dataset.busy = '1';
       const error = await deleteSet(we.id, +last.dataset.idx);
       delete last.dataset.busy;
-      if (error) return toast(isNetErr(error) ? 'No signal — can’t remove a set offline. Try again when you’re connected.' : `Couldn’t remove that set: ${error.message}`, true);
+      if (error) return toast(isNetErr(error) ? 'No signal — can’t remove a set offline. Try again when you’re connected.' : plainError(error, 'Couldn’t remove that set'), true);
       last.remove();
     };
   });
@@ -1070,7 +1071,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           if (navigator.onLine === false) return toast('No signal — Replace needs a connection. Nothing was changed.', true);
           panel.querySelectorAll('[data-scope]').forEach(y => y.disabled = true);
           const fail = (error, undone) => { panel.querySelectorAll('[data-scope]').forEach(y => y.disabled = false);
-            toast(`${isNetErr(error) ? 'Lost the connection' : `Couldn’t replace it (${error.message})`} — ${undone ? 'nothing was changed' : 'your logged sets were put back'}. Try again.`, true, 6000); };
+            toast(`${isNetErr(error) ? 'Lost the connection' : `Couldn’t replace it (${plainError(error).replace(/\.$/, '')})`} — ${undone ? 'nothing was changed' : 'your logged sets were put back'}. Try again.`, true, 6000); };
           let gone = [], goneFb = null;
           if (logged) { const r = await sb.from('sets').delete().eq('workout_exercise_id', we.id).select('*'); if (r.error) return fail(r.error, true); gone = r.data || []; }
           if (exFbOn && exFb[we.id]) { const r = await sb.from('exercise_feedback').delete().eq('workout_exercise_id', we.id).select('*'); if (!r.error) goneFb = (r.data || [])[0] || null; }
@@ -1086,10 +1087,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
             const lr = await sb.from('workout_exercises').select('id, workout_days!inner(id, week, day_index, mesocycle_id, completed_at)')
               .eq('exercise_id', we.exercise_id).eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).gt('workout_days.week', day.week);
             const later = lr.data || [];
-            if (lr.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be read (${isNetErr(lr.error) ? 'no signal' : lr.error.message}) — they still have ${we.exercises.name}.`, true, 7000); return renderWorkout(dayId); }
+            if (lr.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be read (${isNetErr(lr.error) ? 'no signal' : plainError(lr.error).replace(/\.$/, '')}) — they still have ${we.exercises.name}.`, true, 7000); return renderWorkout(dayId); }
             const ids = later.filter(w => !w.workout_days.completed_at).map(w => w.id);
             const r = ids.length ? await sb.from('workout_exercises').update({ exercise_id: pick.id }).in('id', ids) : { error: null };
-            if (r.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be changed (${isNetErr(r.error) ? 'no signal' : r.error.message}) — they still have ${we.exercises.name}; replace them there.`, true, 7000); return renderWorkout(dayId); }
+            if (r.error) { closeSheet(); toast(`${we.exercises.name} → ${pick.name} for today. Later weeks couldn’t be changed (${isNetErr(r.error) ? 'no signal' : plainError(r.error).replace(/\.$/, '')}) — they still have ${we.exercises.name}; replace them there.`, true, 7000); return renderWorkout(dayId); }
             n = ids.length;
           }
           closeSheet(); toast(`${we.exercises.name} → ${pick.name}${x.dataset.scope === 'future' ? ` today + ${n} later week${n === 1 ? '' : 's'}` : ' for today'}`, false, 3500);
@@ -1251,7 +1252,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     $('#switchProg') && ($('#switchProg').onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;
       const r = await sb.rpc('switch_mesocycle', { p_to: meso.id });
-      if (r.error) { btn.disabled = false; return toast(isNetErr(r.error) ? 'No signal — nothing changed. Switch when you’re back online.' : `Couldn’t switch: ${r.error.message}`, true); }
+      if (r.error) { btn.disabled = false; return toast(isNetErr(r.error) ? 'No signal — nothing changed. Switch when you’re back online.' : plainError(r.error, 'Couldn’t switch'), true); }
       toast(`${meso.name} is now your current program`);
       if (location.hash !== '#/workout/' + dayId) location.hash = '#/workout/' + dayId; else renderWorkout(dayId);
     });
@@ -1273,7 +1274,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         toast(`${dayName(live)} has sets logged now (maybe from another phone), so it stays your workout. Nothing was changed.`, true, 6000);
         return go('#/workout/' + live.id);
       } else if (isNetErr(r.error)) toast('No signal — nothing was changed. Try again when you’re back online.', true, 5000);
-      else toast(r.error.message, true);
+      else toast(plainError(r.error), true);
       btn.disabled = false;
     });
     $('#finish') && ($('#finish').hidden = true);
@@ -1457,7 +1458,7 @@ export async function renderCardio() {
     if (!confirm('Delete this cardio entry?')) return;
     b.disabled = true;
     const { error } = await sb.from('cardio_sessions').delete().eq('id', b.dataset.del);
-    if (error) { b.disabled = false; return toast(isNetErr(error) ? 'No signal — nothing was deleted. Try again when you’re back online.' : `Couldn’t delete: ${error.message}`, true); }
+    if (error) { b.disabled = false; return toast(isNetErr(error) ? 'No signal — nothing was deleted. Try again when you’re back online.' : plainError(error, 'Couldn’t delete'), true); }
     renderCardio();
   });
 }

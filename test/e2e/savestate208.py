@@ -88,7 +88,11 @@ async def main():
         if SHOTS: await pg.screenshot(path=os.path.join(SHOTS,'summary-refused.png'))
         await pg.click('#sumFix'); await pg.wait_for_timeout(900)
         st=await pg.inner_text('main')
-        ok('Settings: Sync problems card lists the set', 'Sync problems' in st and 'Set 3' in st and '70 lb × 10 reps' in st and 'sets_reps_check' in st, st[:400])
+        ok('Settings: Sync problems card lists the set', 'Sync problems' in st and 'Set 3' in st and '70 lb × 10 reps' in st, st[:400])
+        # 1.31.1 (owner: plain-language errors): the reason is in plain words; the raw server message sits under "Technical detail"
+        ok('Settings: the reason is plain language (no raw database text)', 'didn’t accept one of the numbers' in st and 'violates' not in st, st[:400])
+        det=await pg.evaluate("[...document.querySelectorAll('#syncProblems details')].map(d => d.textContent).join(' ')")
+        ok('Settings: the technical detail is kept (code and raw message)', 'Technical detail' in det and '23514' in det and 'sets_reps_check' in det, det)
         if SHOTS: await pg.screenshot(path=os.path.join(SHOTS,'settings-sync-problems.png'))
         await pg.click('#clearFailed'); await pg.wait_for_timeout(700)
         ok('Clear the list removes the card', 'Sync problems' not in await pg.inner_text('main'))

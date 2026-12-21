@@ -1,9 +1,10 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
-import { startEnv } from './env.js?v=114';
+import { startEnv } from './env.js?v=115';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import * as L from './logic.js?v=114';
-import { toast } from './ui.js?v=114';
+import * as L from './logic.js?v=115';
+import { toast } from './ui.js?v=115';
+import { plainError, techDetail, isNetErr as netErr } from './errors.js?v=115';
 
 // Public by design: access is enforced by row-level security in the database. Which project: env.js (1.23.4).
 const ENV = startEnv();   // 1.23.4: the real site → production; localhost → an explicit test project only; else refuse
@@ -42,9 +43,9 @@ export const qFailed = () => { const k = qFailedKey(); try { return k ? JSON.par
 export const qResolveFailed = p => { const k = qFailedKey(); if (!k) return; const list = qFailed();
   const rest = list.filter(f => f.op || f.workout_exercise_id !== p.workout_exercise_id || f.set_index !== p.set_index);
   if (rest.length !== list.length) lsSet(k, JSON.stringify(rest)); };
-export const qAddFailed = (p, msg) => { const k = qFailedKey(); if (!k) return;
+export const qAddFailed = (p, msg, detail = null) => { const k = qFailedKey(); if (!k) return;
   const same = f => !p.op && !f.op && f.workout_exercise_id === p.workout_exercise_id && f.set_index === p.set_index;
-  lsSet(k, JSON.stringify([...qFailed().filter(f => !same(f)), { ...p, _error: msg, _at: new Date().toISOString() }].slice(-50))); };
+  lsSet(k, JSON.stringify([...qFailed().filter(f => !same(f)), { ...p, _error: msg, ...(detail ? { _detail: detail } : {}), _at: new Date().toISOString() }].slice(-50))); };
 // One-time move of the old shared queue (before 1.8.0) into the signed-in account's queue; the database's row-level
 // security rejects anything that isn't this user's, and those land in the failed list rather than being lost.
 export function qMigrateLegacy() {
@@ -56,7 +57,7 @@ export const loadIncrements = () => { try { return JSON.parse(localStorage.getIt
 L.setIncrements(loadIncrements());
 // Permanent = the database refused the row (constraint, permission); anything else (network, 5xx, timeouts) is retried.
 export const isPermanentErr = e => /^(22|23|42)/.test(e?.code || '') || e?.code === 'PGRST116';
-export const isNetErr = e => !navigator.onLine || /failed to fetch|network|load failed|timeout|fetch/i.test(e?.message || '');
+export const isNetErr = netErr;   // one definition, in errors.js
 export const setKey = p => p.workout_exercise_id + ':' + p.set_index;
 // v1.12.1 (outside audit, finding 2): no stale writes.
 //  - Write-ahead: every edit is stored on the phone (with a version) BEFORE it is sent, so closing the app mid-save
@@ -138,8 +139,8 @@ export function sendQueued(k, qk, uid) {
     if (session?.user?.id !== uid) return 'queued';
     if (!error) { const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); } qResolveFailed(cur); return 'saved'; }
     if (!isPermanentErr(error)) return 'queued';                     // network or server hiccup → keep & retry
-    const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); qAddFailed(stripLocal(cur), error.message); }
-    return Object.assign(new String('failed'), { message: error.message });
+    const q = qLoadFor(qk); if (sameVersion(q[k], cur)) { delete q[k]; qStoreFor(qk, q); qAddFailed(stripLocal(cur), plainError(error), techDetail(error)); }
+    return Object.assign(new String('failed'), { message: error.message, err: error });
   });
 }
 export const lastSent = new Map();   // newest value of every set edited in this app session (for finishing with no signal)
@@ -158,7 +159,7 @@ export async function saveSet(payload) {
   const q = qLoadFor(qk); q[k] = { ...payload, _v: newVer() }; qStoreFor(qk, q);   // on the phone first
   const res = await sendQueued(k, qk, uid);
   syncBadge();
-  if (String(res) === 'failed') { toast(`Couldn’t save that set: ${res.message}`, true); return 'failed'; }
+  if (String(res) === 'failed') { toast(`${plainError(res.err, 'Couldn’t save that set')} It’s kept in Settings → Sync problems.`, true); return 'failed'; }
   if (res === 'skipped') { toast('That set was removed on another phone, so this change wasn’t saved. It’s listed in Settings → Sync problems.', true, 6000); return 'failed'; }
   if (res === 'queued' && storageAtRisk) warnAtRisk();
   return res === 'queued' ? 'queued' : 'saved';
@@ -171,7 +172,7 @@ export async function flushQueue() {
   try {
     for (const k of Object.keys(qLoadFor(qk))) {
       const res = await sendQueued(k, qk, uid);
-      if (String(res) === 'failed') toast(`A saved-offline set was refused by the server and kept aside: ${res.message}`, true);
+      if (String(res) === 'failed') toast(`A saved-offline set was refused by the server and kept aside in Settings → Sync problems. ${plainError(res.err)}`, true);
       if (res === 'queued') break;                                   // still offline: try again later
     }
   } finally { flushing = false; syncBadge(); }
@@ -249,8 +250,8 @@ export function flushOps() {
       }
       if (!error) { oStore(k, oLoad(k).filter(x => x.id !== op.id)); continue; }
       if (!isPermanentErr(error)) return 'queued';               // no signal: keep everything, in order
-      oStore(k, oLoad(k).filter(x => x.id !== op.id)); opFailed.add(op.id); qAddFailed({ op }, error.message);
-      toast(`A change saved on your phone was refused by the server and kept aside: ${error.message}`, true);
+      oStore(k, oLoad(k).filter(x => x.id !== op.id)); opFailed.add(op.id); qAddFailed({ op }, plainError(error), techDetail(error));
+      toast(`A change saved on your phone was refused by the server and kept aside in Settings → Sync problems. ${plainError(error)}`, true);
     }
   })().finally(() => { opsFlushing = null; syncBadge(); });
   return opsFlushing;

@@ -1,13 +1,14 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=114';
-import { ic } from '../icons.js?v=114';
-import { esc, today as localToday } from '../format.js?v=114';
-import * as CM from '../cardio-measures.js?v=114';
-import { toast, openSheet, closeSheet } from '../ui.js?v=114';
-import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=114';
-import { check, go, unit } from '../app.js?v=114';
-import { sprintLogger, uuid } from './sprint.js?v=114';
+import * as H from '../hybrid.js?v=115';
+import { ic } from '../icons.js?v=115';
+import { esc, today as localToday } from '../format.js?v=115';
+import { plainError } from '../errors.js?v=115';
+import * as CM from '../cardio-measures.js?v=115';
+import { toast, openSheet, closeSheet } from '../ui.js?v=115';
+import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=115';
+import { check, go, unit } from '../app.js?v=115';
+import { sprintLogger, uuid } from './sprint.js?v=115';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -31,7 +32,7 @@ export async function forkSheet(meso, days) {
   if (!rows.length) return toast('There are no unstarted workouts left in this meso to make a hybrid version of', true);
   const key = crypto.randomUUID();
   const dry = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, dry_run: true, plan: [] } });
-  if (dry.error) return toast(/function|schema cache|Could not find/i.test(dry.error.message) ? 'This needs a database update first — ask the app owner' : isNetErr(dry.error) ? 'No signal — try again when you’re back online' : dry.error.message, true);
+  if (dry.error) return toast(/function|schema cache|Could not find/i.test(dry.error.message) ? 'This needs a database update first — ask the app owner' : isNetErr(dry.error) ? 'No signal — try again when you’re back online' : plainError(dry.error), true);
   if (dry.data.id) { toast('A hybrid version of this meso already exists'); return go('#/meso/' + dry.data.id); }
   const d = dry.data, exCount = new Set(rows.map(r => r.name)).size;
   const draw = mode => {
@@ -68,7 +69,7 @@ export async function forkSheet(meso, days) {
         const r = await sb.rpc('fork_mesocycle', { p: { source: meso.id, key, cutoff: d.cutoff, plan: v.plan, name: `${meso.name} — Hybrid Athlete`,
           hybrid: { start_week: startWeek, phase_offset: 0, impact_cleared: false, volume_mode: mode } } });
         if (r.error) { e.target.disabled = false; e.target.textContent = 'Create the hybrid version';
-          return toast(isNetErr(r.error) ? 'No signal — nothing was created. Try again when you’re back online.' : r.error.message, true); }
+          return toast(isNetErr(r.error) ? 'No signal — nothing was created. Try again when you’re back online.' : plainError(r.error), true); }
         closeSheet(); toast(r.data.existing ? 'Opened your existing hybrid version' : 'Hybrid version created — it’s now your current program');
         go('#/meso/' + r.data.id);
       };
@@ -79,7 +80,7 @@ export async function forkSheet(meso, days) {
 // Switch the running program (keeps both exactly where they are).
 export async function switchTo(meso, after) {
   const r = await sb.rpc('switch_mesocycle', { p_to: meso.id });
-  if (r.error) return toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : r.error.message, true);
+  if (r.error) return toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : plainError(r.error), true);
   toast(`${meso.name} is now your current program`); after?.();
 }
 
@@ -103,7 +104,7 @@ export async function mesoBits(meso) {
     if (c) c.onchange = async () => {
       if (c.checked && !confirm('Confirm: a clinician or sports physical therapist has cleared you for impact work (jogging, sprints, jumps)?\n\nThe app can’t clear you — it only follows what you tell it.')) { c.checked = false; return; }
       const r = await sb.from('mesocycles').update({ hybrid: { ...(meso.hybrid || {}), impact_cleared: c.checked } }).eq('id', meso.id);
-      if (r.error) { c.checked = !c.checked; return toast(isNetErr(r.error) ? 'No signal — not saved' : r.error.message, true); }
+      if (r.error) { c.checked = !c.checked; return toast(isNetErr(r.error) ? 'No signal — not saved' : plainError(r.error), true); }
       meso.hybrid = { ...(meso.hybrid || {}), impact_cleared: c.checked };
       toast(c.checked ? 'Impact work turned on' : 'Impact work off — low-impact only');
     };

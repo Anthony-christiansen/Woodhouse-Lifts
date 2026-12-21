@@ -3,6 +3,10 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.31.1', title: 'Clearer error messages', items: [
+    '<b>When something can’t be saved, the app now says why in plain words</b> (for example “the server didn’t accept one of the numbers — check them and try again”) instead of showing a database message.',
+    '<b>Nothing is hidden:</b> a refused change is still kept in Settings → Sync problems, now with a “Technical detail” line you can share if you need help.',
+  ] },
   { v: '1.31.0', title: 'A steadier effort plan', items: [
     '<b>Exactly one all-out week per block:</b> effort now counts down evenly and reaches 0 reps short only in the last hard week before the light week (a 4-week block is 3, 2, 0, then light). Hybrid, strength and athletic plans keep their higher limits.',
     '<b>How you recover no longer changes the planned effort.</b> If you were still beat up, had joint pain, rated it “Too much”, or performance dropped with poor recovery, the app keeps last time’s weight and reps (and trims sets as before) instead of moving the effort target.',
