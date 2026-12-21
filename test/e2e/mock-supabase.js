@@ -20,7 +20,7 @@ const wes = [
   { id: 'w4', exercise_id: 'e17', target_sets: 2, target_rir: 2, position: 4, flag: null, exercises: lib[16], sets: [] },
   { id: 'w5', exercise_id: 'c1', target_sets: 1, target_rir: 2, position: 5, flag: null, exercises: { id: 'c1', name: 'Assault Bike', muscle_group: 'Cardio', load_type: 'cardio', rep_min: 1, rep_max: 60 }, sets: [] },
 ];
-const cardio = [{ id: 'c1', activity: 'Incline walk', performed_on: now.slice(0,10), minutes: 35, rpe: 4, distance: 1.8, distance_unit: 'mi' },
+const cardio = [{ id: 'c1', activity: 'Incline walk', performed_on: (() => { const x = new Date(); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()   /* today on the phone's own clock (the UTC date put it in next week on Sunday evenings in the Americas) */, minutes: 35, rpe: 4, distance: 1.8, distance_unit: 'mi' },
   // always one week before today (last week's bar) (was a fixed 2026-11-12, which drifted into another weekly bar as time passed)
   { id: 'c2', activity: 'Bike', performed_on: (() => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7) - 5); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })()   /* Wednesday of last week: the same chart bar on any weekday */, minutes: 25, rpe: 6 }];
 const setsRows = [1,2,3].map(i => ({ weight: 180 + i*5, reps: 10, rir: 2, completed_at: `2026-11-0${i}T10:00:00Z`, workout_exercises: { id: 'x'+i, exercise_id: 'e5', exercises: lib[4] } }));
