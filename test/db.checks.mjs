@@ -428,6 +428,8 @@ export async function runChecks(db) {
         days: W.flatMap(w => [1, 2].map(di => ({ week: w, day_index: di, label: 'Day ' + di,
           exercises: [{ exercise_id: ex.press.id, target_sets: 4, target_rir: 3 - w + 1 }, { exercise_id: ex.pull.id, target_sets: 3, target_rir: 3 - w + 1 }] }))) };
       const [{ create_mesocycle: src }] = await as(db, A, 'select public.create_mesocycle($1)', [pl]);
+      // one active program per account (proposal 20261223000000): pause the others first, as switch_mesocycle does
+      await as(db, A, `update public.mesocycles set status = 'paused' where status = 'active' and id <> $1`, [src]);
       await as(db, A, `update public.mesocycles set status = 'active' where id = $1`, [src]);
       const dayOf = async (m, w, di) => (await as(db, A, 'select * from public.workout_days where mesocycle_id = $1 and week = $2 and day_index = $3', [m, w, di]))[0];
       const wesOf = async dayId => as(db, A, 'select * from public.workout_exercises where workout_day_id = $1 order by position', [dayId]);
@@ -597,6 +599,7 @@ export async function runChecks(db) {
   }
   // ---- v1.23.0 (audit PR C, WL-04/WL-07): canonical activity sessions + ordered segments
   {
+    await as(db, A, `update public.mesocycles set status = 'paused' where status = 'active'`); // one active program per account
     const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week, status) values ('ACT', 3, 1, 'active') returning id`))[0].id;
     const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label, completed_at) values ($1, 1, 1, 'D', now() - interval '1 hour') returning id`, [m]))[0].id;
     const save = (who, p) => as(db, who, 'select public.save_activity_session($1) r', [p]).then(r => r[0].r);
