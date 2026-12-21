@@ -4,10 +4,10 @@
 // watts / RPM on a bike, split on an erg. No RPE, no "% effort": a day that feels harder but isn't faster isn't progress.
 // After each rep the app shows how far it fell from today's best and says stop at 10 % slower. "Last time" compares
 // only the same kind at the same rep distance or length. Saved as one activity session (offline-safe, replay-safe).
-import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=113';
-import { esc, today as localToday } from '../format.js?v=113';
-import { toast } from '../ui.js?v=113';
-import * as A from '../activity.js?v=113';
+import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=114';
+import { esc, today as localToday } from '../format.js?v=114';
+import { toast } from '../ui.js?v=114';
+import * as A from '../activity.js?v=114';
 
 const KEY = 'wl_sprint_kind';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };

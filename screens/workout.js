@@ -1,15 +1,15 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=113';
-import { ic } from '../icons.js?v=113';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=113';
-import { toast, openSheet, closeSheet } from '../ui.js?v=113';
-import { conditioningCard } from '../screens/hybrid.js?v=113';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=113';
-import { isHybrid } from '../hybrid.js?v=113';
-import * as CM from '../cardio-measures.js?v=113';
-import { profile, setBuilder } from '../state.js?v=113';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=113';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=113';
+import * as L from '../logic.js?v=114';
+import { ic } from '../icons.js?v=114';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=114';
+import { toast, openSheet, closeSheet } from '../ui.js?v=114';
+import { conditioningCard } from '../screens/hybrid.js?v=114';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=114';
+import { isHybrid } from '../hybrid.js?v=114';
+import * as CM from '../cardio-measures.js?v=114';
+import { profile, setBuilder } from '../state.js?v=114';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=114';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=114';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -64,13 +64,10 @@ export async function applyAdjustment(fb, R, meso) {
     // v1.22.0: the meso's goal (mode) has the last word on the change — Hybrid Athlete holds or trims, never adds.
     const gd = L.goalSetDelta(isHybrid(meso) ? 'hybrid' : meso.goal, adj.delta);
     const changes = L.distributeDelta(sess, gd.delta, { sessionTotal: sess.reduce((a, w) => a + w.target_sets, 0), weeklyTotal, prevWeeklyTotal });
-    const srcWes = check(await sb.from('workout_exercises').select('target_rir, exercises!inner(muscle_group)').eq('workout_day_id', src.id).eq('exercises.muscle_group', fb.muscle_group));
-    const srcRir = srcWes[0]?.target_rir;
     // Everything below goes to the database as ONE call that runs at most once per feedback entry
     // (apply_feedback_adjustment) — a retry after a dropped connection can't add the sets twice.
     const pChanges = sess.map(w => { const c = changes.find(x => x.id === w.id), patch = { id: w.id, flag: adj.flag || '' };
       if (c) patch.target_sets = c.target_sets;
-      if (adj.holdRir && srcRir != null && srcRir > w.target_rir) patch.target_rir = srcRir;
       return patch; });
     let pDeload = [];
     if (target.week === meso.weeks - 1 && meso.weeks >= 3) {   // deload volume follows the last accumulation week (doc §1.8)
@@ -89,7 +86,7 @@ export async function applyAdjustment(fb, R, meso) {
     const applied_delta = changes.reduce((a, c) => a + c.target_sets - (sess.find(w => w.id === c.id)?.target_sets || 0), 0);
     const after = weeklyTotal + applied_delta;
     const why = gd.capped ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but ${gd.why}` : adj.delta > 0 && applied_delta < adj.delta ? `${adj.why.replace(/ — (one|two) sets? added$/, '')}, but it's at the weekly limit for this muscle — ${applied_delta > 0 ? `+${applied_delta} only` : 'held'}` : adj.why;
-    if (applied) toast(`${fb.muscle_group}: ${applied_delta ? `${weeklyTotal} → ${after}` : `kept at ${weeklyTotal}`} weekly sets — ${why}${adj.holdRir ? '; RIR held' : ''}.`, false, 5000);
+    if (applied) toast(`${fb.muscle_group}: ${applied_delta ? `${weeklyTotal} → ${after}` : `kept at ${weeklyTotal}`} weekly sets — ${why}.`, false, 5000);
     return;
   }
   check(await sb.from('muscle_feedback').update(update).eq('id', fb.id));
@@ -1140,10 +1137,21 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           // normal target shows a floor (main lifts ≥1, or Conservative).
           const above = k => wes.filter(z => (z.exercises.kind === 'compound') === (k === 'compound') && z.target_rir != null && z.target_rir > L.targetRir(day.week, meso.weeks, goalName, k, z.exercises.muscle_group).rir).map(z => z.target_rir);
           const mode = above('isolation').length || above('compound').some(r => r >= 2) ? 'conservative' : above('compound').length ? 'main1' : 'standard';
-          const rirAt = w => L.effortRir(w, meso.weeks, goalName, kind, mode, pick.muscle_group);
-          const row = (dId, w, pos) => { const r = rirAt(w); return { workout_day_id: dId, exercise_id: pick.id, position: pos, target_sets: r.deload ? L.deloadSets(sets) : sets, target_rir: r.rir }; };
+          // v1.31.0 (owner: one saved RIR per week on every screen): an added lift takes the SAVED target of the same kind
+          // of lift that day, else that week (plans built before 1.31.0, Hybrid plans); the schedule only when none is saved.
+          const flat = (rows, w) => rows.map(z => ({ target_rir: z.target_rir, kind: z.exercises?.kind, load_type: z.exercises?.load_type, muscle_group: z.exercises?.muscle_group, week: w }));
+          const byDay = new Map([[day.id, flat(wes, day.week)]]), byWeek = new Map();
+          const rirAt = (dId, w) => { const r = L.effortRir(w, meso.weeks, goalName, kind, mode, pick.muscle_group);
+            const sib = L.savedRirFor(byDay.get(dId), kind) ?? L.savedRirFor(byWeek.get(w), kind); return { ...r, rir: sib ?? r.rir }; };
+          const row = (dId, w, pos) => { const r = rirAt(dId, w); return { workout_day_id: dId, exercise_id: pick.id, position: pos, target_sets: r.deload ? L.deloadSets(sets) : sets, target_rir: r.rir }; };
           const pos = Math.max(0, ...wes.map(w => w.position || 0)) + 1;
           try {
+            const look = all.filter(d => d.week >= day.week && d.id !== day.id && !d.superseded_at);
+            if (look.length) { const wk = new Map(look.map(d => [d.id, d.week]));
+              for (const z of check(await sb.from('workout_exercises').select('workout_day_id, target_rir, exercises(kind, load_type, muscle_group)').in('workout_day_id', look.map(d => d.id)))) {
+                const w = wk.get(z.workout_day_id); if (w == null) continue; const f = flat([z], w)[0];
+                byDay.set(z.workout_day_id, [...(byDay.get(z.workout_day_id) || []), f]); byWeek.set(w, [...(byWeek.get(w) || []), f]); } }
+            byWeek.set(day.week, [...(byWeek.get(day.week) || []), ...byDay.get(day.id)]);
             check(await sb.from('workout_exercises').insert(row(day.id, day.week, pos)));
             let n = 0;
             if (x.dataset.ax === 'future') {
