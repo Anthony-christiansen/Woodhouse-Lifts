@@ -110,7 +110,7 @@ log('synthetic population:', USERS, 'users,', kinds.mesos, 'mesos,', kinds.days,
 // ---- helpers ----
 const TABLES = ['mesocycles', 'workout_days', 'workout_exercises', 'sets', 'exercises'];
 const hash = async (t, where = '') => createHash('sha256').update(JSON.stringify(await q(`select * from public.${t} t ${where} order by 1`))).digest('hex');
-const snapAll = async () => Object.fromEntries(await Promise.all(TABLES.map(async t => [t, await hash(t)])));
+const snapAll = async () => { const o = {}; for (const t of TABLES) o[t] = await hash(t); return o; };
 const wes = async () => new Map((await q(`select * from public.workout_exercises`)).map(r => [r.id, r]));
 const PRIV = (await import('node:os')).tmpdir() + '/rir-rehearsal-' + process.pid; rmSync(PRIV, { recursive: true, force: true }); execFileSync('mkdir', ['-p', PRIV]);
 const runner = (...a) => execFileSync('node', [repo + '/supabase/ops/rir_reconcile.mjs', ...a], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
