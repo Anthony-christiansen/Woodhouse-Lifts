@@ -100,9 +100,10 @@ const r2 = await apply(A, 'run-1', plan.changes);
 must(r2.applied === 0, 'RIR-11 re-running applies nothing ' + JSON.stringify(r2));
 const again = planMeso(await input(MA));
 must(!again.changes.some(c => c.day_id !== race.day_id && c.we_id !== edited.we_id && !plan.changes.some(p => p.we_id === c.we_id && cur[c.we_id] !== p.to)), 'a fresh plan proposes nothing new for applied rows');
-// ---- the log: own rows readable, nobody can write ----
-must((await as(db, A, `select count(*)::int c from public.rir_reconcile_log`))[0].c === r1.applied, 'A reads its own log rows');
-must((await as(db, B, `select count(*)::int c from public.rir_reconcile_log`))[0].c === 0, 'B reads none of A’s');
+// ---- the log: operator-only (the app can neither read nor write it) ----
+must((await db.query(`select count(*)::int c from public.rir_reconcile_log where user_id = $1`, [A])).rows[0].c === r1.applied, 'the log holds A’s changes');
+let read = true; try { await as(db, A, `select count(*) from public.rir_reconcile_log`); } catch { read = false; }
+must(!read, 'the lifter cannot read the log');
 let wrote = true; try { await as(db, A, `insert into public.rir_reconcile_log (user_id, run_key, workout_exercise_id, from_rir, to_rir) values ('${A}', 'x', '${bRow.id}', 1, 1)`); } catch { wrote = false; }
 must(!wrote, 'the lifter cannot write the log');
 // ---- rollback: only rows still at the new target on still-unstarted days ----

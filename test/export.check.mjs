@@ -16,6 +16,13 @@ const q = async (s, p) => (await db.query(s, p)).rows;
 const owned = await q(`select table_name t, column_name c from information_schema.columns
   where table_schema = 'public' and data_type = 'uuid' and column_name in ('user_id', 'owner_id') order by 1`);
 const listed = new Map(EXPORT_TABLES.map(([t, c, k]) => [t, { c, k }]));
+// operator-only tables: owned by an account but closed to the app (no grant), so the signed-in export cannot read them
+const OPERATOR_ONLY = ['rir_reconcile_log'];
+for (const t of OPERATOR_ONLY) {
+  const g = await q(`select privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = $1 and grantee in ('anon', 'authenticated')`, [t]);
+  assert.deepEqual(g, [], `${t} is operator-only: no app grants`);
+}
+owned.splice(0, owned.length, ...owned.filter(({ t }) => !OPERATOR_ONLY.includes(t)));
 for (const { t, c } of owned) assert.equal(listed.get(t)?.c, c, `export covers ${t} (owner column ${c})`);
 assert.equal(listed.get('profiles')?.c, 'id', 'export covers profiles by id');
 assert.equal(listed.size, owned.length + 1, 'no extra or duplicate tables listed');

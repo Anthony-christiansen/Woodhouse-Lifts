@@ -30,10 +30,11 @@ create table if not exists public.rir_reconcile_log (
   unique (run_key, workout_exercise_id)
 );
 alter table public.rir_reconcile_log enable row level security;
-drop policy if exists "own rir_reconcile_log rows (read)" on public.rir_reconcile_log;
-create policy "own rir_reconcile_log rows (read)" on public.rir_reconcile_log for select to authenticated using (user_id = auth.uid());
-revoke insert, update, delete on public.rir_reconcile_log from anon, authenticated;
-comment on table public.rir_reconcile_log is 'Before-image of every prescribed-RIR change made by rir_reconcile_apply (owner-approved operations only). Read-only to the lifter.';
+-- Operator-only: no policy and no grants, so the app (anon/authenticated) can neither read nor write it. It is an
+-- operations record, not the lifter's content, and "Download my data" reads through the signed-in session only
+-- (test/export.check.mjs lists it as operator-only and checks the app cannot read it).
+revoke all on public.rir_reconcile_log from anon, authenticated;
+comment on table public.rir_reconcile_log is 'Before-image of every prescribed-RIR change made by rir_reconcile_apply (owner-approved operations only). Operator-only: not readable by the app.';
 
 -- "unstarted" exactly as start_light_week defines it, plus skipped exercises
 create or replace function public.rir_reconcile_day_unstarted(p_day uuid)
