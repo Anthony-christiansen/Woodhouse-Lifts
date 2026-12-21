@@ -2,7 +2,7 @@
 // Matrix RIR-10 (statuses) at planner level; the database check (rirreconcile.check.mjs) re-tests them at commit time.
 import assert from 'node:assert/strict';
 import * as L from '../logic.js';
-import { planMeso, planAll, touched } from '../supabase/ops/rir-reconcile-plan.mjs';
+import { planMeso, planAll, touched, guarded } from '../supabase/ops/rir-reconcile-plan.mjs';
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; }; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 const EX = { press: { kind: 'compound', muscle_group: 'Chest', load_type: 'weighted' }, fly: { kind: 'isolation', muscle_group: 'Chest', load_type: 'weighted' },
@@ -95,7 +95,8 @@ for (const mode of ['main1', 'conservative']) {
   const r = planMeso(p);
   ok(!r.changes.some(c => c.week <= 5), 'a skipped exercise in week 5 protects week 5 and every week before it');
   ok(r.changes.some(c => c.week > 5), 'later weeks still change');
-  ok(touched({ has_skips: true }), 'touched: a skipped exercise counts');
+  ok(!touched({ has_skips: true }) && guarded({ has_skips: true }), 'a skipped exercise guards the week but is not "started"');
+  ok(r.kept['exercise skipped on this day (week protected; the day is not started)'] >= 1 && !(r.kept.started > 0), 'reported as a skip, never as started ' + JSON.stringify(r.kept));
   for (const w of [6, 7]) { const wk = p.wes.filter(x => p.days.find(d => d.id === x.workout_day_id).week === w && x.kind === 'compound');
     const after = new Set(wk.map(x => (r.changes.find(c => c.we_id === x.id) || { to: x.target_rir }).to)); ok(after.size === 1, `week ${w}: one main-lift target after the change`); }
 }

@@ -36,12 +36,12 @@ alter table public.rir_reconcile_log enable row level security;
 revoke all on public.rir_reconcile_log from anon, authenticated;
 comment on table public.rir_reconcile_log is 'Before-image of every prescribed-RIR change made by rir_reconcile_apply (owner-approved operations only). Operator-only: not readable by the app.';
 
--- "unstarted" exactly as start_light_week defines it, plus skipped exercises
+-- "unstarted" exactly as start_light_week defines it. A skipped exercise is NOT "started" (here or anywhere in the app);
+-- it is checked separately below, only as a reason to leave its week (and earlier weeks) alone.
 create or replace function public.rir_reconcile_day_unstarted(p_day uuid)
 returns boolean language sql stable set search_path = '' as $$
   select d.completed_at is null and d.started_at is null and d.skipped_at is null and d.superseded_at is null
      and not exists (select 1 from public.workout_exercises we join public.sets s on s.workout_exercise_id = we.id where we.workout_day_id = d.id)
-     and not exists (select 1 from public.workout_exercises we where we.workout_day_id = d.id and we.skipped_at is not null)
     from public.workout_days d where d.id = p_day
 $$;
 
@@ -79,6 +79,8 @@ begin
       when r.week >= r.weeks then 'light week'
       when r.skipped_at is not null then 'exercise skipped'
       when not public.rir_reconcile_day_unstarted(r.day_id) or not public.rir_reconcile_week_unstarted(r.meso_id, r.week) then 'week in progress'
+      when exists (select 1 from public.workout_exercises s join public.workout_days sd on sd.id = s.workout_day_id
+        where sd.mesocycle_id = r.meso_id and sd.week >= r.week and sd.superseded_at is null and s.skipped_at is not null) then 'exercise skipped in this or a later week (week protected)'
       when r.target_rir is distinct from (c->>'from')::smallint then 'target changed since the preview'
       else null end; end if;
     if why is not null then skipped := jsonb_set(skipped, array[why], to_jsonb(coalesce((skipped->>why)::int, 0) + 1)); continue; end if;
@@ -106,6 +108,8 @@ begin
     why := case when day is null then 'not found'
       when cur is distinct from l.to_rir then 'target changed since the run'
       when not public.rir_reconcile_day_unstarted(day) or not public.rir_reconcile_week_unstarted(mid, wk) then 'week in progress since the run'
+      when exists (select 1 from public.workout_exercises s join public.workout_days sd on sd.id = s.workout_day_id
+        where sd.mesocycle_id = mid and sd.week >= wk and sd.superseded_at is null and s.skipped_at is not null) then 'exercise skipped since the run (week protected)'
       else null end;
     if why is not null then skipped := jsonb_set(skipped, array[why], to_jsonb(coalesce((skipped->>why)::int, 0) + 1)); continue; end if;
     update public.workout_exercises set target_rir = l.from_rir where id = l.workout_exercise_id;

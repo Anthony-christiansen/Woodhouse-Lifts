@@ -4,7 +4,7 @@
 // It always starts its own throwaway cluster (like pg.concurrency.mjs) and deletes it afterwards: it never takes a URL.
 // Usage: node test/rirreconcile.rehearsal.mjs   (PostgreSQL server binaries: initdb/pg_ctl; PG_BIN = their folder;
 //        SEEDS=1,2,3 to choose the populations)
-import { readdirSync, readFileSync, existsSync, rmSync, mkdtempSync, chmodSync, symlinkSync, lstatSync, unlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, existsSync, rmSync, mkdtempSync, chmodSync, symlinkSync, lstatSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -139,11 +139,30 @@ const editTo = [0, 1, 2, 3, 4].find(v => v !== editC.from && v !== editC.to);
 await q(`update public.workout_exercises set target_rir = $2 where id = $1`, [editC.we_id, editTo]);
 const sPre = await snapAll(), wPre = await wes();
 
-// ---- 3. apply ----
+// ---- 2b. the run stops partway (crash, lost connection): only the first half of the users got their call ----
+const halfUsers = users.slice(0, Math.ceil(users.length / 2));
+writeFileSync(PRIV + '/half.json', JSON.stringify({ ...p1, byUser: Object.fromEntries(halfUsers.map(u => [u, p1.byUser[u]])) }));
+const apHalf = lines(runner('--apply', '--run', 'rehearsal-1', '--from', PRIV + '/half.json'));
+const wH = await wes(), appliedHalf = apHalf.reduce((a, r) => a + (r.applied || 0), 0);
+const changedH = [...wH.values()].filter(r => r.target_rir !== wPre.get(r.id).target_rir);
+must(changedH.length === appliedHalf && changedH.every(r => halfUsers.includes(r.user_id)), 'stopped partway: only the users whose call ran changed');
+// what every screen reads (the saved rows) is consistent in this in-between state: each week one target per kind
+const midRows = await q(`select we.id, we.target_rir, e.kind, e.load_type, d.week, d.mesocycle_id from public.workout_exercises we
+  join public.exercises e on e.id = we.exercise_id join public.workout_days d on d.id = we.workout_day_id where d.superseded_at is null`);
+const midMesos = new Set(changedH.map(r => planned.get(r.id).meso)); let midWeeks = 0;
+for (const m of midMesos) for (const w of new Set(changedH.filter(r => planned.get(r.id).meso === m).map(r => planned.get(r.id).week))) {
+  for (const k of ['compound', 'isolation']) { const t = new Set(midRows.filter(r => r.mesocycle_id === m && r.week === w && r.kind === k && r.load_type !== 'cardio' && r.target_rir != null && r.id !== editC.we_id).map(r => r.target_rir));
+    must(t.size <= 1, `stopped partway: meso week ${w} still has one ${k} target`); }
+  midWeeks++; }
+log('stopped partway:', halfUsers.length, 'of', users.length, 'users applied,', appliedHalf, 'rows; weeks checked', midWeeks);
+
+// ---- 3. apply (resume the same run: users already done are skipped as "already applied") ----
 const ap = lines(runner('--apply', '--run', 'rehearsal-1', '--from', PRIV + '/p1.json'));
 const wA = await wes();
 const changed = [...wA.values()].filter(r => r.target_rir !== wPre.get(r.id).target_rir);
-const applied = ap.reduce((a, r) => a + (r.applied || 0), 0);
+const already = ap.reduce((a, r) => a + (r.skipped?.['already applied'] || 0), 0);
+must(already === appliedHalf, `resume: the ${appliedHalf} rows done before the stop are "already applied" (${already})`);
+const applied = appliedHalf + ap.reduce((a, r) => a + (r.applied || 0), 0);
 log('apply results (per user, counts):', JSON.stringify(ap.slice(0, 3)), '…', ap.length, 'users');
 must(changed.length === applied, `changed rows (${changed.length}) = reported (${applied})`);
 must(changed.every(r => planned.has(r.id) && planned.get(r.id).to === r.target_rir), 'only planned rows, only to the planned value');

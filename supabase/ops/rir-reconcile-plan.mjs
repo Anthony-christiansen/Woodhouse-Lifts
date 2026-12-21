@@ -21,7 +21,10 @@ const old = (w, week, meso, mode, kind = kindOf(w)) => L.effortRir(week, meso.we
 const now = (w, week, meso, mode) => L.effortRir(week, meso.weeks, meso.goal, kindOf(w), mode, w.muscle_group).rir;
 
 /** A day is "touched" (never changed) when any evidence says it was started; no evidence is needed to protect it. */
-export const touched = d => !!(d.completed_at || d.started_at || d.skipped_at || d.superseded_at || d.has_sets || d.has_skips);
+export const touched = d => !!(d.completed_at || d.started_at || d.skipped_at || d.superseded_at || d.has_sets);
+/** A skipped exercise does NOT mean the workout was started (the app never treats it so, and this never writes any day):
+ *  it is only a reason to leave that day's week, and every earlier week, as they are. */
+export const guarded = d => touched(d) || !!d.has_skips;
 
 export function planMeso({ meso, days, wes }) {
   const out = { meso_id: meso.id, decision: 'no_change', mode: null, changes: [], kept: {}, flags: [] };
@@ -57,8 +60,8 @@ export function planMeso({ meso, days, wes }) {
   // of the next unstarted day, are protected too. Whole weeks, so a week is never half old and half new targets: the
   // overview shows one number per week and must match every workout in it (owner: no conflicting RIR between screens).
   const order = [...days].sort((a, b) => a.week - b.week || a.day_index - b.day_index);
-  const active = order.filter(touched), curWeek = active.length ? Math.max(...active.map(d => d.week)) : 0;
-  const next = order.find(d => !touched(d) && d.week >= curWeek);
+  const active = order.filter(guarded), curWeek = active.length ? Math.max(...active.map(d => d.week)) : 0;
+  const next = order.find(d => !guarded(d) && d.week >= curWeek);
   for (const w of lifts) {
     const d = dayOf.get(w.workout_day_id);
     if (!d) { keep('no day'); continue; }
@@ -66,7 +69,8 @@ export function planMeso({ meso, days, wes }) {
     if (d.completed_at) { keep('completed'); continue; }
     if (d.skipped_at) { keep('skipped'); continue; }
     if (d.superseded_at) { keep('superseded'); continue; }
-    if (d.started_at || d.has_sets || d.has_skips) { keep('started'); continue; }
+    if (d.started_at || d.has_sets) { keep('started'); continue; }
+    if (d.has_skips) { keep('exercise skipped on this day (week protected; the day is not started)'); continue; }
     if (w.skipped_at) { keep('exercise skipped'); continue; }
     if (d.week <= curWeek) { keep('current week (may be in progress offline)'); continue; }
     if (next && d.week === next.week) { keep('next workout’s week (may be in progress offline)'); continue; }

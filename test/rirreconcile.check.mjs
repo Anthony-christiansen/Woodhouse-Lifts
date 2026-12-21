@@ -132,11 +132,19 @@ must(r3.applied === applied.length, 'RIR-11 re-apply after rollback ' + JSON.str
 //      and skips one exercise without logging a set. Week 4 and every week before it must be left alone. ----
 const planB = planMeso(await input(MB));
 must(planB.changes.some(c => c.week === 4) && planB.changes.some(c => c.week > 4), 'B has changes in and after week 4');
+// ---- a failure partway through one call changes nothing for that user (one transaction per user) ----
+const bBefore = JSON.stringify(await wesOf(MB));
+let threw = false; try { await apply(B, 'run-bad', [...planB.changes, { we_id: 'not-a-row-id', from: 1, to: 2 }]); } catch { threw = true; }
+must(threw && JSON.stringify(await wesOf(MB)) === bBefore, 'a call that fails partway leaves every target as it was');
+must((await db.query(`select count(*)::int c from public.rir_reconcile_log where run_key = 'run-bad'`)).rows[0].c === 0, 'and logs nothing');
 const skipRow = planB.changes.find(c => c.week === 4);
 await db.exec(`update public.workout_exercises set skipped_at = now() where id = '${skipRow.we_id}'`);
 const rB = await apply(B, 'run-b', planB.changes.filter(c => c.we_id !== skipRow.we_id));
 const inSkip = planB.changes.filter(c => c.week <= 4 && c.we_id !== skipRow.we_id).length;
-must(rB.skipped['week in progress'] === inSkip && rB.applied === planB.changes.length - 1 - inSkip, 'a skipped exercise protects its whole week ' + JSON.stringify(rB));
+must(rB.skipped['exercise skipped in this or a later week (week protected)'] === inSkip && !rB.skipped['week in progress'] && rB.applied === planB.changes.length - 1 - inSkip, 'a skipped exercise protects its whole week ' + JSON.stringify(rB));
+const skipDay = (await db.query(`select d.started_at, d.completed_at, d.skipped_at from public.workout_days d join public.workout_exercises we on we.workout_day_id = d.id where we.id = $1`, [skipRow.we_id])).rows[0];
+must(skipDay.started_at === null && skipDay.completed_at === null && skipDay.skipped_at === null, 'the day with the skipped exercise is still not started, completed or skipped');
+must((await db.query(`select public.rir_reconcile_day_unstarted($1) u`, [skipRow.day_id])).rows[0].u === true, 'a skipped exercise does not make the day "started"');
 must(!planMeso(await input(MB)).changes.some(c => c.week <= 4), 'a fresh plan also leaves week 4 and earlier alone');
 // ---- migration rollback script: functions gone, log kept ----
 await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261230000000_rir_reconcile.sql', import.meta.url), 'utf8'));
