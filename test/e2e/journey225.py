@@ -74,7 +74,7 @@ async def journey(br, tag, init, slow):
     # 6) cardio last → its own breathing question
     await pg.evaluate("window.__DELAY = null")
     crow=pg.locator('.card[data-we="w5"] .set').first
-    await crow.locator('[data-f="duration"]').fill('15'); await crow.locator('[data-f="rpe"]').fill('6'); await crow.locator('.check').click(); await pg.wait_for_timeout(700)
+    await crow.locator('[data-f="duration"]').fill('15'); await crow.locator('.set-more summary').click(); await crow.locator('[data-f="rpe"]').fill('6'); await crow.locator('.check').click(); await pg.wait_for_timeout(700)
     s=await sheet(pg); seen.append(s)
     ok(f'{tag}: cardio asks its breathing question', s is not None and s[2], s)
     if s: await pg.locator('#sheet [data-k="breathing"][data-v="1"]').click(); await pg.locator('#sheet #allNormal').click(); await pg.wait_for_timeout(700)   # breathing has no "normal": pick it
