@@ -1,5 +1,6 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
 import { ENV } from './env.js?v=109';
+import { detailOf, markDetail } from './detail.js?v=109';
 import * as L from './logic.js?v=109';
 import * as LEARN from './learn.js?v=109';
 import * as MD from './md.js?v=109';
@@ -32,7 +33,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.29.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.31.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.
@@ -207,6 +208,7 @@ export async function route() {
     else if (!session) { tabs.hidden = true; return renderAuth('signin', linkProblem(r)); }
   }
   if (!session) { tabs.hidden = true; return renderAuth(); }
+  markDetail(detailOf(session));   // 1.27.0: display preference only (detail.js)
   if (awaitingNewPassword) return renderNewPassword(true);
   qMigrateLegacy();
   if (Object.keys(qLoad()).length || oLoad().length) { syncBadge(); syncAll(); }

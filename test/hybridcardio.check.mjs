@@ -1,4 +1,4 @@
-// 1.29.0 (CNV-01): converting to Hybrid Athlete leaves out the extra cardio by default; history is always copied.
+// 1.31.0 (CNV-01): converting to Hybrid Athlete leaves out the extra cardio by default; history is always copied.
 // Fresh database with every migration. A program (3 weeks), hybrid from week 2:
 //   week 1: lift + Assault Bike with a logged bout                       → copied (before the start week)
 //   week 2 day 1 (started): lift + Sprints, nothing logged               → left out (the owner's W2D2 case)

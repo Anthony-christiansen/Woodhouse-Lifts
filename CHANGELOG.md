@@ -12,7 +12,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
-## 1.29.0 — 2026-12-20 · Hybrid conversion leaves out the extra cardio by default (CNV-01, owner decision 2026-12-20)
+## 1.31.0 — 2026-12-21 · Hybrid conversion leaves out the extra cardio by default (CNV-01, owner decision 2026-12-20)
 
 **For people using the app**
 - "Make a Hybrid Athlete version" no longer copies the original program's cardio exercises on top of the hybrid's conditioning block. The preview says what's left out, by name, before anything is created.
@@ -28,6 +28,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - Tests: `test/hybridcardio.check.mjs` (36, real function on a fresh database: what's left out and kept (saved machine measures count as history), keep option, original unchanged, other account refused; one active program after converting an active, paused or planned program, the paused program's history unchanged value for value, a retry pauses nothing (3 of these fail on the old function); rollback and re-apply); e2e `cnv260.py` (14).
 
 **Rollback:** if #80's one-active-program migration is applied, roll that back first (reverse order). Then run `supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql` (restores the previous function; converted programs keep what they were created with), then revert the merge and bump the version and every `?v=`.
+
+## 1.27.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
+
+**For people using the app**
+- Settings → **How much the app explains**: Guided, Balanced or Detailed. Display only: your plan, weights, sets and RIR are identical in every view. This release adds the setting; the Guided and Detailed workout views come in later releases, so for now all three look the same.
+- Everyone starts on **Balanced** (what you see today). The choice is saved to your account (it follows you to another phone). No signal or a refused save says "Not saved" and keeps your previous choice.
+
+**Underneath**
+- New `detail.js`: `detailOf(session)` (missing/unknown → balanced), `saveDetail` (`sb.auth.updateUser({ data: { detail } })`, which merges into the existing metadata), `markDetail` (`<body data-detail>`). No database change: auth user metadata, as the plan proposed (no new column).
+- Engine invariance: `test/detail.test.mjs` fails if logic.js, hybrid.js or activity.js, or anything they import, reads the setting (mutation-checked); e2e `detail255.py` (22 checks) compares the same workout's targets under all three levels.
+- Test mock: `auth.updateUser` and `user_metadata` (`__META`, `__metaWrites`, `__UPDATE_ERR`).
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A, no DB change; a saved `detail` key in user metadata is simply ignored.
 
 ## 1.26.0 — 2026-12-20 · Cardio logs the machine's own numbers (CAR-03, owner decision 2026-12-20)
 

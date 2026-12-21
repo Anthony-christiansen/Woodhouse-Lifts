@@ -1,4 +1,4 @@
-# v1.29.0 (CNV-01, owner decision 2026-12-20): converting to Hybrid Athlete leaves out the original's extra cardio by
+# v1.31.0 (CNV-01, owner decision 2026-12-20): converting to Hybrid Athlete leaves out the original's extra cardio by
 # default; the person can choose to keep it.
 #  - the dry run tells the database the hybrid's start week
 #  - the preview names what's left out (from the dry run) and says the original keeps it, logged work is always copied

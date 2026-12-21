@@ -3,10 +3,14 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
-  { v: '1.29.0', title: 'Hybrid Athlete without doubled-up cardio', items: [
+  { v: '1.31.0', title: 'Hybrid Athlete without doubled-up cardio', items: [
     '<b>Making a Hybrid Athlete version no longer copies your program’s own cardio on top of the conditioning block.</b> The preview names what’s left out (e.g. Sprints, Zone 2 Cardio) before you create it.',
     '<b>Want them anyway?</b> Tick “Keep my other cardio too”.',
     '<b>Nothing you’ve logged is ever left out,</b> and your original program keeps everything.',
+  ] },
+  { v: '1.27.0', title: 'Choose how much the app explains', items: [
+    '<b>New in Settings: Guided, Balanced or Detailed.</b> It only changes how much is explained on screen; your plan, weights, sets and reps-in-reserve stay exactly the same in every view. The Guided and Detailed screens arrive in the next updates, so for now all three look the same.',
+    '<b>Nothing changes until you choose:</b> everyone starts on Balanced, which is the screen you know. Your choice is saved to your account, so it follows you to another phone.',
   ] },
   { v: '1.26.0', title: 'Cardio logs what your machine shows', items: [
     '<b>Treadmill:</b> log minutes, speed (mph) and incline.',

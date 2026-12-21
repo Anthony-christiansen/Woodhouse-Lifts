@@ -34,7 +34,7 @@ export async function forkSheet(meso, days) {
   if (dry.error) return toast(/function|schema cache|Could not find/i.test(dry.error.message) ? 'This needs a database update first — ask the app owner' : isNetErr(dry.error) ? 'No signal — try again when you’re back online' : dry.error.message, true);
   if (dry.data.id) { toast('A hybrid version of this meso already exists'); return go('#/meso/' + dry.data.id); }
   const d = dry.data, exCount = new Set(rows.map(r => r.name)).size;
-  // v1.29.0 (CNV-01): the original's own cardio from the start week (nothing logged on it) is left out by default — the
+  // v1.31.0 (CNV-01): the original's own cardio from the start week (nothing logged on it) is left out by default — the
   // conditioning block replaces it. Ticking "keep" copies it too. Older databases don't report it: nothing changes then.
   const extra = d.extra_cardio > 0 ? d.extra_cardio : 0;
   const extraNames = (d.extra_cardio_names || []).map(c => `${c.name}${c.n > 1 ? ` ×${c.n}` : ''}`).join(', ');

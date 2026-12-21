@@ -1,4 +1,4 @@
--- v1.29.0 (CNV-01, owner decision 2026-12-20): converting a program to Hybrid Athlete leaves out the cardio exercises
+-- v1.31.0 (CNV-01, owner decision 2026-12-20): converting a program to Hybrid Athlete leaves out the cardio exercises
 -- the hybrid's own conditioning replaces, unless the person chooses to keep them (p.keep_cardio = true).
 --
 -- Root cause (Hybrid cleanup 2026-12-20): hybridPlan only plans lifts, but this function copied every workout_exercises
@@ -23,7 +23,7 @@ declare
   src record; mid uuid; key uuid := nullif(p->>'key', '')::uuid;
   cutoff timestamptz := coalesce(nullif(p->>'cutoff', '')::timestamptz, now());
   dry boolean := coalesce((p->>'dry_run')::boolean, false);
-  -- v1.29.0 (CNV-01): cardio rows the hybrid's own conditioning replaces are left out unless the person keeps them
+  -- v1.31.0 (CNV-01): cardio rows the hybrid's own conditioning replaces are left out unless the person keeps them
   keep_cardio boolean := coalesce((p->>'keep_cardio')::boolean, false);
   sw int := greatest(coalesce(nullif(p->'hybrid'->>'start_week', '')::int, 1), 1);
   n_drop int; extra jsonb;
