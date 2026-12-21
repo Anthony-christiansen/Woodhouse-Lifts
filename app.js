@@ -1,18 +1,18 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { ENV } from './env.js?v=102';
-import * as L from './logic.js?v=102';
-import * as LEARN from './learn.js?v=102';
-import * as MD from './md.js?v=102';
-import { ICONS, ic } from './icons.js?v=102';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=102';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=102';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=102';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=102';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=102';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=102';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=102';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=102';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=102';
+import { ENV } from './env.js?v=108';
+import * as L from './logic.js?v=108';
+import * as LEARN from './learn.js?v=108';
+import * as MD from './md.js?v=108';
+import { ICONS, ic } from './icons.js?v=108';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=108';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=108';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=108';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=108';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=108';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=108';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=108';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=108';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=108';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)

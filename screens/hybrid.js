@@ -1,12 +1,13 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=102';
-import { ic } from '../icons.js?v=102';
-import { esc } from '../format.js?v=102';
-import { toast, openSheet, closeSheet } from '../ui.js?v=102';
-import { sb, durableWrite, isNetErr } from '../net.js?v=102';
-import { check, go, unit } from '../app.js?v=102';
-import { sprintLogger } from './sprint.js?v=102';
+import * as H from '../hybrid.js?v=108';
+import { ic } from '../icons.js?v=108';
+import { esc, today as localToday } from '../format.js?v=108';
+import * as CM from '../cardio-measures.js?v=108';
+import { toast, openSheet, closeSheet } from '../ui.js?v=108';
+import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=108';
+import { check, go, unit } from '../app.js?v=108';
+import { sprintLogger, uuid } from './sprint.js?v=108';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -112,7 +113,7 @@ export async function mesoBits(meso) {
 // ---------- the conditioning card on a hybrid workout ----------
 const FIELDS = {
   warmup: [['minutes', 'min']],
-  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],
+  aerobic: [['minutes', 'min'], ['session_rpe', 'RPE 0–10'], ['activity', 'bike / walk…']],   // v1.26.0: drawn by aerobicHtml (machine numbers, RPE optional)
   walk_jog: [['minutes', 'min'], ['distance_m', 'miles', 'mi'], ['session_rpe', 'RPE 0–10']],
   accel: [['reps', 'reps'], ['distance_m', 'yd each', 'yd'], ['intensity_pct', '% effort'], ['session_rpe', 'RPE 0–10']],
   plyo: [['contacts', 'jump contacts'], ['session_rpe', 'RPE 0–10']],
@@ -147,13 +148,28 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
     .map(a => ({ id: a.id, src: 'activity', kind: 'sprint', next_day: a.next_day, performed_on: a.performed_on, created_at: a.completed_at }));
   const impact = [...logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id && H.hasActivity(l)), ...actImpact]
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  // v1.26.0 (CAR-03): easy aerobic logs the machine's numbers (treadmill mph + incline, assault bike RPM …) in
+  // activity_sessions (slot 'aerobic'); its minutes stay on the conditioning row, which is what the week counts.
+  const units = unit() === 'kg' ? 'metric' : 'imperial';
+  let aer = await sb.from('activity_sessions').select('id, client_key, modality, activity_segments(*)').eq('workout_day_id', day.id).eq('slot', 'aerobic').limit(1).then(r => r.data?.[0] || null, () => null);
+  const aerQ = oLoad().filter(o => o.kind === 'rpc' && o.fn === 'save_activity_session' && o.args?.p?.session?.workout_day_id === day.id && o.args.p.session.slot === 'aerobic').at(-1);
+  if (aerQ) aer = { ...(aer || {}), client_key: aerQ.args.p.client_key, modality: aerQ.args.p.session.modality, activity_segments: aerQ.args.p.segments, pending: true };
+  const aerMk = aer?.modality || (mine.aerobic?.activity ? CM.MACHINES.find(x => x.name.toLowerCase() === mine.aerobic.activity.toLowerCase())?.key || 'other' : null) || lsGet('wl_cm_aerobic') || 'treadmill';
+  const moreSum = m => `${m.more.length ? 'RPE, ' + m.more.map(f => CM.FIELDS[f].label(units)).join(', ') : 'RPE'} (optional)`;
+  const aerobicHtml = (it, l, done) => { const m = CM.machine(aerMk), vals = CM.shown(aerMk, aer?.activity_segments?.[0] || {}, units);
+    return `<label class="small cm-pick">Machine <select data-cm-aer aria-label="${esc(it.title)}: machine">${CM.MACHINES.map(x => `<option value="${x.key}"${x.key === aerMk ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="hyb-fields"><input type="number" inputmode="decimal" min="0" data-hf="minutes" placeholder="min" aria-label="${esc(it.title)} minutes" value="${esc(l.minutes ?? '')}"><span class="cm-more" data-cm-main>${CM.inputsHtml(aerMk, m.main, vals, units, it.title, esc)}</span>
+        <input type="text" maxlength="60" data-hf="activity" placeholder="what you did" aria-label="${esc(it.title)}: what you did" value="${esc(l.activity ?? '')}"${aerMk === 'other' ? '' : ' hidden'}>
+        <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>
+      <details class="small mt6"${l.session_rpe != null || m.more.some(f => vals[f] !== '') ? ' open' : ''}><summary data-cm-sum>${esc(moreSum(m))}</summary>
+        <div class="hyb-fields"><input type="number" inputmode="numeric" min="0" max="10" data-hf="session_rpe" placeholder="RPE 0–10" aria-label="${esc(it.title)} RPE 0–10 (optional)" value="${esc(l.session_rpe ?? '')}"><span class="cm-more" data-cm-extra>${CM.inputsHtml(aerMk, m.more, vals, units, it.title, esc)}</span></div></details>`; };
   const ask = impact.find(l => l.next_day == null), worse = impact.some(l => l.next_day === 2 && l.performed_on >= new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10));
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
   const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
   const itemHtml = it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
-    return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
+    return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"${it.kind === 'aerobic' ? ` data-cm="${aerMk}"` : ''}><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
+      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : it.kind === 'aerobic' ? aerobicHtml(it, l, done) : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
         <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
   const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind))
     .sort((x, y) => ['accel', 'plyo'].includes(y.kind) - ['accel', 'plyo'].includes(x.kind));   // sprints/jumps before steady cardio: freshest legs
@@ -194,15 +210,33 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const save = async (kind, extra = {}) => {
     const box = el.querySelector(`[data-kind="${kind}"]`) || after?.querySelector(`[data-kind="${kind}"]`), values = { mesocycle_id: meso.id, workout_day_id: day.id, kind, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString(), ...extra };
     box?.querySelectorAll('[data-hf]').forEach(i => { const v = i.value.trim(); values[i.dataset.hf] = v === '' ? null : i.dataset.hf === 'activity' ? v : i.dataset.u ? toMetres(v, i.dataset.u) : Number(v); });
+    let cmSeg = null; const mk = kind === 'aerobic' ? box?.dataset.cm : null;
+    if (mk) { const pr = CM.parse(mk, Object.fromEntries([...box.querySelectorAll('[data-m]')].map(i => [i.dataset.m, i.value])), units);
+      box.querySelectorAll('[data-m]').forEach(i => i.dataset.m === pr.error ? i.setAttribute('aria-invalid', 'true') : i.removeAttribute('aria-invalid'));
+      if (pr.error) { box.querySelector(`[data-m="${pr.error}"]`)?.closest('details')?.setAttribute('open', ''); return toast(pr.message, true); }
+      cmSeg = pr.seg; if (mk !== 'other') values.activity = CM.machine(mk).name; }
     if (!extra.next_day && !H.hasActivity(values)) return toast('Enter what you did (minutes, reps, contacts or RPE) to log it', true);   // v1.22.6 (WL-01): no empty "logged" rows
     if (values.session_rpe != null && (values.session_rpe < 0 || values.session_rpe > 10)) return toast('RPE is 0–10', true);
     if (values.minutes != null && (values.minutes <= 0 || values.minutes > 300)) return toast('Minutes: 1–300', true);
     if (values.distance_m != null && values.distance_m > 80000) return toast('Distance looks too long — miles, e.g. 1.6', true);
     const res = await durableWrite({ kind: 'upsert', table: 'conditioning_logs', values, onConflict: 'workout_day_id,kind' });
     if (res === 'failed') return toast('Couldn’t save — check Sync problems', true);
+    if (mk) { lsSet('wl_cm_aerobic', mk);
+      const p = CM.sessionPayload({ clientKey: aer?.client_key || uuid(), machineKey: mk, meso, day, slot: 'aerobic', name: items.find(x => x.kind === 'aerobic')?.title || 'Easy aerobic',
+        bouts: [{ minutes: values.minutes || 0, done: values.minutes > 0, seg: cmSeg }], units, today: localToday(), now: new Date().toISOString(), existed: !!aer });
+      if (p && await durableWrite({ kind: 'rpc', fn: 'save_activity_session', args: { p } }) === 'failed') toast('Minutes logged, but the machine numbers weren’t saved — check Sync problems', true); }
     toast(res === 'queued' ? 'Saved on this phone — will sync' : 'Logged'); redraw();
   };
   [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-hsave]').forEach(b => b.onclick = () => save(b.dataset.hsave)));
+  // v1.26.0 (CAR-03): another machine → its own fields (minutes and RPE stay as typed)
+  [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-cm-aer]').forEach(sel => sel.onchange = () => {
+    const box = sel.closest('[data-kind]'), mk = sel.value, m = CM.machine(mk), title = items.find(x => x.kind === 'aerobic')?.title || '';
+    box.dataset.cm = mk;
+    box.querySelector('[data-cm-main]').innerHTML = CM.inputsHtml(mk, m.main, {}, units, title, esc);
+    box.querySelector('[data-cm-extra]').innerHTML = CM.inputsHtml(mk, m.more, {}, units, title, esc);
+    box.querySelector('[data-cm-sum]').textContent = moreSum(m);
+    box.querySelector('[data-hf="activity"]').hidden = mk !== 'other';
+  }));
   // v1.22.6 (WL-01): "Slept poorly" is a readiness answer. It's stored on the day's first conditioning row as poor_sleep
   // only — no activity values, no "logged" badge, no impact session, no totals — and changes only that one column if the
   // row already holds an activity. Unticking it just clears the flag.

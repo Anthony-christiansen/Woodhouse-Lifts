@@ -1,14 +1,15 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=102';
-import * as LEARN from '../learn.js?v=102';
-import * as MD from '../md.js?v=102';
-import { ic } from '../icons.js?v=102';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=102';
-import { toast, openSheet, closeSheet } from '../ui.js?v=102';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=102';
-import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed } from '../net.js?v=102';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=102';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=102';
+import * as L from '../logic.js?v=108';
+import * as LEARN from '../learn.js?v=108';
+import * as MD from '../md.js?v=108';
+import { ic } from '../icons.js?v=108';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=108';
+import { toast, openSheet, closeSheet } from '../ui.js?v=108';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=108';
+import { sb, session, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=108';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=108';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=108';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=108';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -406,6 +407,10 @@ export async function renderSettings() {
         return `<div class="row inc-row"><label class="grow" for="inc-${k}">${k === 'Machine' ? 'Machines (pin / plate)' : k === 'Cable' ? 'Cables' : k === 'Barbell' ? 'Barbell & sled (per jump, both sides)' : 'Dumbbells (next pair up)'}</label>
           <select id="inc-${k}" data-inc="${k}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select><span class="muted small">${unit()}</span></div>`; }).join('')}
       <button class="block" id="saveInc">Save weight jumps</button></div>
+    <div class="card" id="dataCard"><h3>Your data</h3>
+      <div class="muted small">Download a copy of everything in your account — programs, workouts, every set, cardio, ratings and settings — as one file (JSON). It holds only your own data.</div>
+      <div class="spacer"></div><button class="block" id="exportBtn">Download my data</button>
+      <div class="muted tiny mt6" id="exportNote" aria-live="polite"></div></div>
     <div class="card small"><a href="#/logic">How it works — training logic &amp; evidence</a> <span class="muted">— why the app sets your weights, sets and RIR the way it does.</span></div>
     <button class="block" id="pw">Change password</button><div class="spacer"></div>
     <button class="block" id="out">Sign out</button>
@@ -439,5 +444,19 @@ export async function renderSettings() {
   $$('[data-area]').forEach(b => b.onclick = async () => { if (await toggleArea(b.dataset.area, b)) { const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } });
   $$('[data-unallow]').forEach(b => b.onclick = async () => { b.disabled = true; if (await setAllowed(b.dataset.unallow, false)) { toast('Taken back'); const y = window.scrollY; await renderSettings(); window.scrollTo(0, y); } else b.disabled = false; });
   $('#pw').onclick = () => renderNewPassword(false);
+  // v1.25.0 (PRIV-01, part 1): read-only copy of every row this account owns; all or nothing (a failed read offers no file).
+  $('#exportBtn').onclick = async () => {
+    const b = $('#exportBtn'), note = $('#exportNote'), waiting = saveState().state !== 'synced';
+    b.disabled = true; b.textContent = 'Preparing your file…'; note.textContent = '';
+    try {
+      const data = await collectExport(sb, session.user, { appVersion: APP_VERSION });
+      const name = downloadJson(data);
+      const n = totalRows(data);
+      note.textContent = `${name} — ${n} record${n === 1 ? '' : 's'}.${waiting ? ' Some changes on this phone haven’t synced yet, so they aren’t in it. Download again once they have.' : ''}`;
+      toast('Downloaded');
+    } catch (e) {
+      toast(isNetErr(e.cause || e) ? 'Not downloaded — check your signal and try again' : 'Not downloaded — please try again', true);
+    } finally { b.disabled = false; b.textContent = 'Download my data'; }
+  };
 }
 
