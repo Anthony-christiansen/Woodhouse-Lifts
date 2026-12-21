@@ -28,7 +28,18 @@ Last updated: November 20, 2026. This doc explains how the Woodhouse Lifts app b
 - **Trained lifters estimate RIR well.** On the bench press, predictions of 1 and 3 RIR were accurate within about ±1 rep, with a slight tendency to underpredict. Refalo et al., 2024, *J Strength Cond Res*. [doi:10.1519/JSC.0000000000004653](https://doi.org/10.1519/JSC.0000000000004653)
 - **Reporting caveats.** RIR definitions and how "failure" is measured vary a lot between studies. Pelland et al., 2022, *Sports Med*. [doi:10.1007/s40279-022-01667-2](https://doi.org/10.1007/s40279-022-01667-2)
 
-**App rule:** RIR is set by the program, not chosen by you. Week 1 starts at 3 RIR and steps down to 0 by the last accumulation week, spaced to fit the mesocycle length. For example, a 5-week block (4 working weeks + deload) runs 3 → 2 → 1 → 0 → deload at 4 RIR. Most working weeks therefore land at 0–2 RIR, the zone the evidence favors for growth. Your feedback can hold a muscle's RIR steady for a week (see 5.1). You don't log RIR. Each set is assumed to be taken to that week's target, which keeps the math consistent.
+**App rule (owner policy 2026-12-21, from v1.31.0; see §5.7):** RIR is set by the program, not chosen by you. Week 1 starts at 3 RIR and counts down to **exactly one 0-RIR week, the last hard week before the light week**; values repeat early, never at 0. Standard hypertrophy, by meso length including the light week:
+
+| Weeks | RIR by week |
+|---|---|
+| 3 | 3 · 0 · light (4) |
+| 4 | 3 · 2 · 0 · light |
+| 5 | 3 · 2 · 1 · 0 · light |
+| 6 | 3 · 3 · 2 · 1 · 0 · light |
+| 7 | 3 · 3 · 2 · 2 · 1 · 0 · light |
+| 8 | 3 · 3 · 2 · 2 · 1 · 1 · 0 · light |
+
+(Before v1.31.0 the steps were spaced by rounding, which gave 4 weeks 3 · 1 · 0 and 8 weeks two 0-RIR weeks.) Effort styles (§2.5) and the Strength, Athleticism and Hybrid goals (§1.10–1.11) put floors on top of this schedule and are unchanged. Feedback never changes the prescribed RIR (§5.1). You don't log RIR: each set is saved at that week's prescription with the reps you actually did. This is a coaching choice, not a scientific requirement; RIR is an assumed target, not a measurement.
 
 ### 1.3 Load and rep range
 
@@ -537,6 +548,7 @@ The ratings you give set **how big next week's jump is**. Since v1.10 each lift 
 | Workload **Pretty good**, or no rating | Normal | 320 × 27 | 70 × 12 |
 | Workload **Pushed my limit** | **Slower** — smaller jump | **315 × 28** (same weight, +1 rep) | **70 × 11** (match last week) |
 | Workload **Too much**, or joint pain 2+ | **Hold** | 315 × 27 | 70 × 11 |
+| Recovery **still beat up** (soreness 3), or performance down with soreness 2+ (v1.31.0, replaces the old RIR hold §5.1) | **Hold** | 315 × 27 | 70 × 11 |
 
 - The reason shows on the exercise, e.g. "⤴︎ This week: +10 lb, same reps — faster: last time felt easy and you never got sore" or "⏸︎ This week: Holding — you rated last time "Too much"".
 - **Pump does not change the load.** Pump and cell swelling are not supported as drivers of muscle growth [14], so pump only feeds the set (volume) rules in §5, together with soreness and workload. It appears in the note as context only.
@@ -680,9 +692,9 @@ When joint pain is present the card says so separately. With pain rated "a lot" 
 - Each change explains itself, e.g. *"Chest: kept at 10 weekly sets — performance improved and recovery was good, so no extra volume is needed yet."* or *"Quads: 12 → 13 weekly sets — recovery was good but performance didn't move — one set added."*
 - The change is written in **one database transaction that runs at most once per rating** (`apply_feedback_adjustment`), so a dropped connection and a retry can never apply it twice.
 
-### 5.1 RIR adjustment from feedback
+### 5.1 Feedback never changes the prescribed RIR (v1.31.0; replaces the old "RIR hold")
 
-When rule 1, 2, 3 or 5 fires (joint pain 3, still sore, performance down with slow recovery, or workload "too much"), that muscle's session **keeps this week's RIR next week** instead of stepping closer to failure. Going closer to failure adds fatigue, and these signals say recovery is already the bottleneck (1.2, 1.6). The normal step-down resumes the week after.
+Until v1.30.1, rules 1, 2, 3 and 5 (joint pain 3, still sore, performance down with slow recovery, workload "too much") also kept that muscle's RIR for a week. **The owner policy of 2026-12-21 removes that.** The prescribed RIR always follows the schedule (§1.2). The same signals now act on the workload: the sets change as in the table above, and the next suggestion **holds last time's weight and reps** (progression speed "hold", §4.3: soreness 3, or performance down with soreness ≥ 2, join the existing joint-pain and "Too much" holds). Pain or symptoms can still mean swapping or skipping an exercise; a safety skip is not a change to the schedule.
 
 ### 5.2 When the questions appear
 
@@ -725,7 +737,7 @@ Logged sets of the old exercise on today's workout are removed (you're told firs
 
 ### 5.3b RIR is the prescription (v1.23.1, owner's rule)
 
-RIR is the effort the plan prescribes, not a number you correct. You train each set to the target reps-in-reserve and correct the **reps** you did; the set is saved as those reps at the prescribed RIR (90 × 10 suggested at 2 RIR, 14 done → saved 90 × 14 at 2 RIR). There is no RIR picker (the set-1 "reps left" picker was removed in v1.23.1, see §4.7). Sets logged before v1.23.1 without an RIR stay empty, never back-filled, and never count as evidence for an automatic weight change.
+RIR is the effort the plan prescribes, not a number you correct. You train each set to the target reps-in-reserve and correct the **reps** you did; the set is saved as those reps at the prescribed RIR (90 × 10 suggested at 2 RIR, 14 done → saved 90 × 14 at 2 RIR). There is no RIR picker (the set-1 "reps left" picker was removed in v1.23.1, see §4.7). Sets logged before v1.23.1 have no RIR stored, are never back-filled, and are read at their week's prescribed RIR (v1.30.1). The next suggestion starts from the reps you actually did at the RIR prescribed then: 90 × 10 suggested at 2, 12 done, next week at 1 → 90 × 13 ("Same weight, 13 reps — today is 1 rep short instead of 2"). Two extra reps are never re-read as a different RIR.
 
 **Minimum RIR for compounds (builder option):** "Keep main (compound) lifts at least 1 rep from failure" — compounds stop at 1 RIR in the hardest week; isolations still reach 0.
 
@@ -779,6 +791,39 @@ The cardio **progression indicator** compares session load (minutes × RPE) with
 - **No adjustments during the deload week.**
 
 ---
+
+### 5.7 RIR & recovery policy and its test matrix (owner policy 2026-12-21)
+
+Authoritative: the owner's "Approved RIR & Recovery Progression Policy" (Drive, 2026-12-21). Decision order for every suggestion:
+
+1. **Plan:** the prescribed RIR comes from the goal, effort style, week, exercise kind/muscle and light week (`rirSchedule`, `rirForWeek`, `targetRir`, `effortRir` in `logic.js`). It is stored on each future workout when the plan is built; nothing else writes it.
+2. **Evidence:** last time's sets, matched by set number (`prevSetFor`), at their actual weight and reps, with the RIR prescribed then (an older set without a stored RIR reads its week's target; with no target known either, it is treated as unknown and the weight holds).
+3. **Base suggestion:** the usual weight/rep progression at the new prescribed RIR, inside the rep range, the 2.5 lb grid and the +5 % automatic limit (`suggestSet`).
+4. **Recovery:** joint pain, poor recovery, "Too much" and performance down with poor recovery hold the weight and reps (`progressionSpeed`/`liftSpeed`), trim sets (`setAdjustment`), or flag a swap. They never write `target_rir`.
+5. **Explain:** the note separates the scheduled step ("today is 1 rep short instead of 3") from recovery ("Holding — you were still beat up …").
+6. **Save:** the reps you did, at the prescribed RIR. No RIR input anywhere.
+
+**Existing plans.** Plans keep the targets stored when they were built. Updating the future, unstarted workouts of existing plans to this schedule is a separate reconciliation (PR D) that needs the owner's production approval. Completed and started workouts, and their sets, are never changed.
+
+**Test matrix** (`test/rirpolicy.test.mjs` unless noted):
+
+| ID | What | Where |
+|---|---|---|
+| RIR-01 | Exact sequences 3–8 weeks; exactly one 0; light week last; every goal × effort style × main/accessory × lower/upper keeps its floor and never rises | rirpolicy, logic.test (schedule) |
+| RIR-02 | The four recovery cases never change RIR; the feedback write sends no `target_rir`; no "RIR held" toast | rirpolicy |
+| RIR-03 | 90 × 12 at 0 → the next 0-RIR exposure matches the 12 you did | rirpolicy |
+| RIR-04 | 90 × 12 at 2 → next at 1 is 90 × 13; two extra reps never push past +5 % or +2 reps | rirpolicy |
+| RIR-05 | Sets 1/2/3 each from their own set (150 × 7/6/6); editing one changes no other | rirpolicy, logset250 (e2e) |
+| RIR-06 | Repeated targets (6–8 weeks) add no reps or load by themselves | rirpolicy |
+| RIR-07 | 2.5 lb grid, exact holds off the grid, +5 % cap | rirpolicy, lbgrid.test |
+| RIR-08 | Older sets without RIR read at their week's target; unknown stays unknown | logic.test (v1.30.1 section) |
+| RIR-09 | Recovery holds weight and reps while RIR follows the schedule | rirpolicy |
+| RIR-10 | Completed, started, skipped, superseded, queued and paused cases in the reconciliation | PR D (database checks) |
+| RIR-11 | Idempotent replay, rollback of only changed targets, race with starting a workout, account isolation | PR D (database checks) |
+| RIR-12 | Notes never ask for an RIR and their numbers match the suggestion | rirpolicy |
+| RIR-13 | Blank reps need a confirming tap; typed reps persist, unclamped; set RIR kept on edit/undo | logset250 (e2e) |
+| RIR-14 | Targets come from the stored plan, not the phone's current effort setting | PR C |
+| RIR-15 | Deterministic, plausible, capped suggestions (property cases) | rirpolicy |
 
 ## 6. Things the app tracks for you to review
 
