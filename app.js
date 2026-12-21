@@ -395,6 +395,15 @@ export async function mesoDays(mesoId) {
   if (r.error && /superseded_at/.test(r.error.message)) r = await sb.from('workout_days').select('id, week, day_index, label, started_at, completed_at, skipped_at, mesocycle_id').eq('mesocycle_id', mesoId).order('week').order('day_index');
   return overlayDays(check(r).filter(d => !d.superseded_at));
 }
+// The saved per-week targets of a meso's days, for overviews (L.weekRirFromTargets). Read-only; one query.
+export async function mesoWeekRir(meso, days) {
+  const ids = (days || []).map(d => d.id); if (!meso || !ids.length) return w => L.weekRirFromTargets([], w, meso?.weeks, meso?.goal);
+  let rows = [];
+  try { const data = await fetchAll(() => sb.from('workout_exercises').select('id, workout_day_id, target_rir, exercises(kind, load_type)').in('workout_day_id', ids).order('id'));
+    const wk = new Map(days.map(d => [d.id, d.week]));
+    rows = data.filter(x => wk.has(x.workout_day_id)).map(x => ({ week: wk.get(x.workout_day_id), target_rir: x.target_rir, kind: x.exercises?.kind, load_type: x.exercises?.load_type })); } catch {}   // unreadable → the schedule
+  return w => L.weekRirFromTargets(rows, w, meso.weeks, meso.goal);
+}
 export const openDays = days => days.filter(d => !d.completed_at && !d.skipped_at);
 export async function cardioSince(fromIso) {
   return check(await sb.from('cardio_sessions').select('*').gte('performed_on', fromIso).order('performed_on', { ascending: false }));
