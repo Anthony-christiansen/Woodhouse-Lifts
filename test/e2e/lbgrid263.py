@@ -1,4 +1,4 @@
-# v1.32.0 (owner decision 2026-12-21): recommended weights in pounds are multiples of 2.5 lb; weights you typed stay
+# v1.30.0 (owner decision 2026-12-21): recommended weights in pounds are multiples of 2.5 lb; weights you typed stay
 # exactly as typed. Synthetic data (the mock's Incline press, last week logged by hand at 71 lb × 11 and × 10).
 #  - the sets already logged still read 71 (history is never rounded);
 #  - the engine holds (same RIR), so the next set suggests exactly 71: a hold stays a true hold, never 70 or 72.5

@@ -595,13 +595,13 @@ Jumps of 4% or less almost always worked; bigger jumps usually cost reps. By equ
 
 So, "less is more":
 - **One step ≈ 2.5% of the load, rounded down** to what your gym can load, at least one increment and **never more than 5 lb (2.5 kg)** — and never more than your own usual jump for that lift. Examples: sled 315 → **320** (not 325); pec dec 185 → **187.5**; leg press 295 → **300**; 100 lb machine → 102.5.
-- **Default smallest jumps:** 2.5 lb (1.25 kg) for machines, cables, barbells and sleds; 5 lb (2 kg) for dumbbells. Change them in **Settings → Smallest weight jumps** to match your gym (kept on your phone). Since v1.32.0 the pound choices are 2.5, 5 and 10 lb (no 1 lb); a 1 lb saved earlier is read as 2.5 lb, and the saved setting is only rewritten if you press Save. Kilogram choices are unchanged.
+- **Default smallest jumps:** 2.5 lb (1.25 kg) for machines, cables, barbells and sleds; 5 lb (2 kg) for dumbbells. Change them in **Settings → Smallest weight jumps** to match your gym (kept on your phone). Since v1.30.0 the pound choices are 2.5, 5 and 10 lb (no 1 lb); a 1 lb saved earlier is read as 2.5 lb, and the saved setting is only rewritten if you press Save. Kilogram choices are unchanged.
 - **Weekly cap tightened to +5%** (was 10%), with one increment always allowed on light loads, and (v1.9.1) never more than +5 lb / 2.5 kg automatically. "Faster" weeks (§4.3) may add two steps (≤ +10 lb), still inside the 5% cap.
 - **Light loads progress by reps:** if one step is more than ~5% of the load (e.g. 2.5 lb on a 20 lb cable, 5 lb on a 40 lb dumbbell) the lift adds reps until it reaches the top of its rep range, then takes one step.
 - **Choosing weight vs reps (§4.0) now uses several signals:** the majority of this meso's week-to-week changes (latest breaks a tie), reps at the top of the range → add weight, and the light-load rule above.
 - Warm-up sets still round to 5 lb / 2.5 kg plates.
 
-**Recommended weights in pounds are multiples of 2.5 lb (v1.32.0, owner decision 2026-12-21).** This is a rule for which weight is shown, not a progression rule. The engine decides exactly as above (more, the same or less, from RIR, reps, recovery, the +5% week and the meso's +20% ceiling); a weight that **changes** is placed on the 2.5 lb grid, keeping that decision. A hold is exactly last time's weight, on the grid or not:
+**Recommended weights in pounds are multiples of 2.5 lb (v1.30.0, owner decision 2026-12-21).** This is a rule for which weight is shown, not a progression rule. The engine decides exactly as above (more, the same or less, from RIR, reps, recovery, the +5% week and the meso's +20% ceiling); a weight that **changes** is placed on the 2.5 lb grid, keeping that decision. A hold is exactly last time's weight, on the grid or not:
 
 | The engine says | Shown | Examples |
 |---|---|---|

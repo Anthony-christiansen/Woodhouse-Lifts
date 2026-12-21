@@ -1,4 +1,4 @@
-// v1.32.0 (owner decision 2026-12-21): recommended weights in pounds are multiples of 2.5 lb. A weight-selection rule,
+// v1.30.0 (owner decision 2026-12-21): recommended weights in pounds are multiples of 2.5 lb. A weight-selection rule,
 // not a progression rule: the engine's decision (more, the same, less) and its limits are kept; only a weight that
 // CHANGES moves to the 2.5 lb grid. A hold is exactly last time's weight, on the grid or not (owner decision
 // 2026-12-21, #92 review: 121 → 121, 12 → 12, 120 → 120). Run: node test/lbgrid.test.mjs

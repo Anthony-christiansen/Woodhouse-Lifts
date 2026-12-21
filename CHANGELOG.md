@@ -12,7 +12,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
-## 1.32.0 — 2026-12-21 · Suggested weights in pounds are multiples of 2.5 lb (owner decision 2026-12-21)
+## 1.30.0 — 2026-12-21 · Suggested weights in pounds are multiples of 2.5 lb (owner decision 2026-12-21)
 
 **For people using the app**
 - Every suggested weight in pounds is a multiple of 2.5 lb: 121 → 120, 123.4 → 122.5, 124 → 125, and a weight halfway between rounds up (121.25 → 122.5).
@@ -22,9 +22,26 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 **Underneath**
 - `logic.js`: `setIncrements` reads any saved jump under 2.5 lb as 2.5 lb (the saved setting in `wl_increments` and training history are untouched); `screens/library.js` offers 2.5/5/10 lb. `suggestSet` now passes the engine's own result (`suggestSetEngine`, unchanged) through `lbRecommended` (pounds only; a hold returns last time's weight exactly; weighted lifts and added load on bodyweight lifts; assisted lifts and loads under 2.5 lb as they were). `weightRange` and `recommendedRange` round inward in pounds; the "about X lb by hand" hints use the same steps. Always computed from the logged weight, so nothing accumulates. No database change, no change to progression decisions (checked on 120,000 engine cases).
-- Tests: `test/lbgrid.test.mjs` (the owner's table, halfway, up/same/down, the +5 % cap and meso ceiling, held at a limit (exactly last time's weight), off-grid holds 121/12/120, small lifts, light week, ranges, saved 1 lb jumps, kg unchanged, switching units; 120,000 property cases comparing the rounded and unrounded engine; fails on 1.27.0); e2e `lbgrid263.py` (11: a set typed at 71 lb still reads 71 and is saved as 71, the engine holds and the next suggestion is exactly 71, "Range today" 70–72.5; on-grid history unchanged; Settings shows no 1 lb jump, a saved 1 lb shows as 2.5 lb and is not rewritten; 4 fail on 1.27.0). The existing engine suites pass unchanged (including 374,400 property cases and the long-term simulation). Doc: training-logic §4.6.
+- Tests: `test/lbgrid.test.mjs` (the owner's table, halfway, up/same/down, the +5 % cap and meso ceiling, held at a limit (exactly last time's weight), off-grid holds 121/12/120, small lifts, light week, ranges, saved 1 lb jumps, kg unchanged, switching units; 120,000 property cases comparing the rounded and unrounded engine; fails on 1.28.0); e2e `lbgrid263.py` (11: a set typed at 71 lb still reads 71 and is saved as 71, the engine holds and the next suggestion is exactly 71, "Range today" 70–72.5; on-grid history unchanged; Settings shows no 1 lb jump, a saved 1 lb shows as 2.5 lb and is not rewritten; 4 fail on 1.28.0). The existing engine suites pass unchanged (including 374,400 property cases and the long-term simulation). Doc: training-logic §4.6.
 
 **Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; suggestions go back to the gym-increment numbers.
+
+## 1.28.0 — 2026-12-21 · First-run setup: five plain questions (readiness plan O2; ONB-01, ONB-02)
+
+**For people using the app**
+- A new account's **Build my first plan** now opens a short setup, one topic per screen: your goal (Build muscle; Get stronger; Build muscle and improve athletic performance; Improve power and speed (experimental), each with a plain explanation of the training it includes), how much lifting you've done (plus how much the app should explain, suggested from that), equipment, your week (days, minutes, sore spots), then a plain summary. **Build my plan** opens the plan builder with everything filled in; nothing is created until you start the plan there, exactly as before. **Skip, I'll set it up myself** goes straight to the builder.
+- Every answer is a setting the app already had, so nothing is asked twice: equipment and sore spots are the ones in Settings; experience, workout length and the detail level are saved to your account.
+- Experience, workout length and effort mode now follow the account (ONB-01): a phone that has none takes them from the account; a phone that has its own keeps it. The builder's own taps also save them to the account.
+- No signal on **Build my plan**: "Not saved", nothing changes, your answers stay.
+- Existing accounts with a plan see no change.
+
+**Underneath**
+- New `screens/setup.js` (route `#/setup`) and `account-prefs.js` (`hydrateFromAccount`, `saveToAccount`, `syncQuietly`; auth user metadata keys `experience`, `session_minutes`, `effort_mode`). No database change.
+- The plan still comes from the existing builder and engine; setup calculates nothing. Goal labels are the owner's approved wording (2026-12-20).
+- Tests: `test/setup.test.mjs` (the engine reaches neither module; account values fill gaps only and are validated; setup writes only existing settings, the same way Settings does) and e2e `setup257.py` (46 checks).
+- **Onboarding is not complete with this release (owner's acceptance requirement).** A beginner must be able to accept a recommended plan without entering the exercise editor; the editor stays available through **Customize** but is never required. This release still ends in the existing builder. That is follow-up O3, a separate PR.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. Saved metadata keys are simply ignored; the welcome button goes back to the builder.
 
 ## 1.27.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
 

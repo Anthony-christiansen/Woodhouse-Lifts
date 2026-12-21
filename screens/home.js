@@ -76,7 +76,7 @@ export async function renderHome() {
       : !meso && !mesoCount ? `<div class="card info" id="welcome"><h3>Welcome ${ic('smile', 'accent')}</h3>
         <div class="small">Your first plan takes about a minute: how many days you train, how long, your goal and experience, and any sore spots. The app suggests a plan — you can change anything before you start.</div>
         <ol class="small welcome-steps"><li>Build a mesocycle (a 3–8 week block)</li><li>Do the workouts — log weight and reps</li><li>Rate how each muscle felt — the plan adjusts week to week</li></ol>
-        <button class="primary block" data-go="#/new">Build my first plan</button></div>`
+        <button class="primary block" data-go="#/setup">Build my first plan</button></div>`
       : `<div class="card"><h3>${meso ? `Mesocycle finished ${ic('party', 'accent')}` : 'No active mesocycle'}</h3>
         <p class="muted">Start from a base template or one of your saved ones.</p>
         <div class="grid2"><button class="primary" data-go="#/new">+ New mesocycle</button><button data-go="#/templates">Templates</button></div></div>`}

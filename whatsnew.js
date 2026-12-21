@@ -3,10 +3,14 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
-  { v: '1.32.0', title: 'Suggested weights in 2.5 lb steps', items: [
+  { v: '1.30.0', title: 'Suggested weights in 2.5 lb steps', items: [
     '<b>When the suggested weight in pounds changes, it moves in 2.5 lb steps</b> (e.g. 122.5, not 123.5), so it matches the plates you have. When the app says stay, you keep exactly the weight you used.',
     '<b>Your progress works exactly as before:</b> the app still decides whether to go up, stay or go down the same way; only a new number is rounded, never past the usual weekly limit, and a “stay” is never made heavier or lighter.',
     '<b>What you logged is never changed,</b> and you can still type any weight you actually lifted. The 1 lb smallest-jump choice is gone (a saved 1 lb now counts as 2.5 lb). Kilograms work as before.',
+  ] },
+  { v: '1.28.0', title: 'A simpler way to set up your first plan', items: [
+    '<b>New accounts get five quick questions:</b> your goal, how much lifting you’ve done, your equipment, your week and any sore spots. The plan builder then opens with your answers filled in.',
+    '<b>Your experience and workout length now follow your account</b>, so a second phone starts with them too. Anything already set on a phone stays as it is.',
   ] },
   { v: '1.27.0', title: 'Choose how much the app explains', items: [
     '<b>New in Settings: Guided, Balanced or Detailed.</b> It only changes how much is explained on screen; your plan, weights, sets and reps-in-reserve stay exactly the same in every view. The Guided and Detailed screens arrive in the next updates, so for now all three look the same.',
