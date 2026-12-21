@@ -150,6 +150,17 @@ for (const [name, exFb, mFb] of recov) {
   ok(L.weekRirFromTargets([{ week: 1, target_rir: 1, kind: 'isolation' }], 1, 5, 'hypertrophy').rir === 1, 'accessory only: accessory target');
   ok(L.weekRirFromTargets([{ week: 2, target_rir: 2, kind: 'compound' }, { week: 2, target_rir: 3, kind: 'compound' }], 2, 5, 'hypertrophy').rir === 3, 'tie: the more conservative value');
   ok(L.weekRirFromTargets([{ week: 2, target_rir: null, kind: 'compound' }], 2, 5, 'hypertrophy').stored === false, 'no saved target: schedule fallback');
+  // Hybrid weeks: main lifts saved at different targets (legs 3, upper body 2) -> the overview carries the saved range
+  const hyb = L.weekRirFromTargets([{ week: 2, target_rir: 3, kind: 'compound' }, { week: 2, target_rir: 2, kind: 'compound' }, { week: 2, target_rir: 2, kind: 'compound' }, { week: 2, target_rir: 0, kind: 'isolation' }], 2, 5, 'hybrid');
+  ok(hyb.lo === 2 && hyb.hi === 3 && hyb.stored, 'hybrid week: saved main-lift range 2–3 (accessories do not widen it) ' + JSON.stringify(hyb));
+  const one = L.weekRirFromTargets(rows, 2, 4, 'hypertrophy'); ok(one.lo === one.hi && one.lo === one.rir, 'one saved value: lo = hi = rir');
+  const none = L.weekRirFromTargets([], 2, 5, 'hypertrophy'); ok(none.lo === none.rir && none.hi === none.rir && !none.stored, 'fallback: lo = hi = schedule');
+  // an exercise added mid-plan takes the saved target of its kind (never a second number for one kind in a day)
+  const day = [{ target_rir: 1, kind: 'compound' }, { target_rir: 1, kind: 'compound' }, { target_rir: 3, kind: 'compound' }, { target_rir: 0, kind: 'isolation' },
+    { target_rir: 2, kind: 'isolation', load_type: 'cardio' }, { target_rir: 4, muscle_group: 'Cardio', kind: 'isolation' }];
+  ok(L.savedRirFor(day, 'compound') === 1 && L.savedRirFor(day, 'isolation') === 0, 'added lift: most common saved target of its kind; cardio ignored');
+  ok(L.savedRirFor([{ target_rir: 2, kind: 'compound' }, { target_rir: 3, kind: 'compound' }], 'compound') === 3, 'added lift: tie -> the higher');
+  ok(L.savedRirFor([{ target_rir: 2, kind: 'compound' }], 'isolation') === null && L.savedRirFor([], 'compound') === null, 'none of that kind saved -> null (schedule fallback)');
   // a meso built by 1.31.0 shows exactly the schedule (fresh mesos are already consistent)
   for (const W of [3, 4, 5, 6, 7, 8]) for (let w = 1; w <= W; w++) {
     const rws = [{ week: w, target_rir: L.targetRir(w, W, 'hypertrophy', 'compound').rir, kind: 'compound' }];
