@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.32.0 — 2026-12-21 · Suggested weights in pounds are multiples of 2.5 lb (owner decision 2026-12-21)
+
+**For people using the app**
+- Every suggested weight in pounds is a multiple of 2.5 lb: 121 → 120, 123.4 → 122.5, 124 → 125, and a weight halfway between rounds up (121.25 → 122.5).
+- How you progress is unchanged. The app decides to go up, stay or go down exactly as before; only the final number is rounded, keeping that decision. A "stay" never becomes a jump (121 → 120, never 122.5), a drop stays a drop, and a raise never goes past the usual +5 % a week (or the program's +20 % ceiling). When no 2.5 lb step fits under that limit (21 lb → 22.5 would be +7 %), the weight stays and reps carry the progress, as the app already does for light dumbbells.
+- What you logged is never changed, and you can still type any weight. "Range today", the weight window and the light week use the same steps (rounded inward or down, never wider or heavier). Kilograms are unchanged (no 2.5 kg steps).
+
+**Underneath**
+- `logic.js`: `suggestSet` now passes the engine's own result (`suggestSetEngine`, unchanged) through `lbRecommended` (pounds only; weighted lifts and added load on bodyweight lifts; assisted lifts and loads under 2.5 lb as they were). `weightRange` and `recommendedRange` round inward in pounds; the "about X lb by hand" hints use the same steps. Always computed from the logged weight, so nothing accumulates. No database change, no change to progression decisions (checked on 120,000 engine cases).
+- Tests: `test/lbgrid.test.mjs` (the owner's table, halfway, up/same/down, the +5 % cap and meso ceiling, held at a limit, small lifts, light week, ranges, kg unchanged, switching units; 120,000 property cases comparing the rounded and unrounded engine; fails on 1.27.0); e2e `lbgrid263.py` (9: a set typed at 71 lb still reads 71 and is saved as 71, the next suggestion is 70, "Range today" 70–72.5; on-grid history unchanged; 2 fail on 1.27.0). The existing engine suites pass unchanged (including 374,400 property cases and the long-term simulation). Doc: training-logic §4.6.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; suggestions go back to the gym-increment numbers.
+
 ## 1.27.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
 
 **For people using the app**

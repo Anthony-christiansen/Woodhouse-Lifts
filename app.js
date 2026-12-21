@@ -1,19 +1,19 @@
 // v1.12.1: supabase-js is pinned to one reviewed release (outside audit, finding 4) — see net.js.
-import { ENV } from './env.js?v=105';
-import { detailOf, markDetail } from './detail.js?v=105';
-import * as L from './logic.js?v=105';
-import * as LEARN from './learn.js?v=105';
-import * as MD from './md.js?v=105';
-import { ICONS, ic } from './icons.js?v=105';
-import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=105';
-import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=105';
-import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=105';
-import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=105';
-import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=105';
-import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=105';
-import { renderCardio, renderWorkout } from './screens/workout.js?v=105';
-import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=105';
-import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=105';
+import { ENV } from './env.js?v=112';
+import { detailOf, markDetail } from './detail.js?v=112';
+import * as L from './logic.js?v=112';
+import * as LEARN from './learn.js?v=112';
+import * as MD from './md.js?v=112';
+import { ICONS, ic } from './icons.js?v=112';
+import { esc, fmtNum, fmt, today, dayName, order, weekStart, isoDay } from './format.js?v=112';
+import { toast, linkLabels, openSheet, closeSheet } from './ui.js?v=112';
+import { profile, exCache, builder, setProfile, setExCache, setBuilder } from './state.js?v=112';
+import { renderExplore, renderFeedback, renderHome, renderStats, renderSummary } from './screens/home.js?v=112';
+import { renderHistory, renderLearn, renderLibrary, renderLogic, renderProgress, renderSettings, renderVolume } from './screens/library.js?v=112';
+import { renderBuilder, renderMeso, renderMesos } from './screens/mesos.js?v=112';
+import { renderCardio, renderWorkout } from './screens/workout.js?v=112';
+import { NOTES as WHATSNEW, SEEN_BEFORE_CARD } from './whatsnew.js?v=112';
+import { sb, session, setSession, setAppVersion, OKEY, QKEY, durableWrite, flushOps, flushQueue, flushing, inOrder, isNetErr, isPermanentErr, lastSent, loadIncrements, lsGet, lsSet, memStore, newVer, oKey, oLoad, oStore, opFailed, opQuery, opsFlushing, overlayDays, pendingOps, qAddFailed, qFailed, qFailedKey, qKey, qLoad, qLoadFor, qMigrateLegacy, qStore, qStoreFor, riskWarned, sameVersion, saveSet, sendQueued, setChains, setKey, storageAtRisk, stripLocal, syncAll, syncBadge, verSeq, warnAtRisk } from './net.js?v=112';
 
 // Where confirmation emails send people back to (must be in Supabase Auth → URL Configuration → Redirect URLs).
 export const SITE_URL = ENV.siteUrl;   // 1.23.4: from env.js (production, or the staging site on staging)
@@ -33,7 +33,7 @@ export let authReturn = (() => {
   return null;
 })();
 export let awaitingNewPassword = authReturn?.ok && authReturn.type === 'recovery'; // stay on 'new password' until it's saved
-export const APP_VERSION = '1.27.0'; // keep in sync with CHANGELOG.md
+export const APP_VERSION = '1.32.0'; // keep in sync with CHANGELOG.md
 setAppVersion(APP_VERSION);   // v1.21.11: recorded with every saved set
 export const CHANGELOG_URL = 'https://github.com/Anthony-christiansen/Woodhouse-Lifts/blob/main/CHANGELOG.md';
 // v1.11.4: the training rules are a page inside the app (#/logic), built from this repo's docs/training-logic.md.

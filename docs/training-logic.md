@@ -601,6 +601,16 @@ So, "less is more":
 - **Choosing weight vs reps (§4.0) now uses several signals:** the majority of this meso's week-to-week changes (latest breaks a tie), reps at the top of the range → add weight, and the light-load rule above.
 - Warm-up sets still round to 5 lb / 2.5 kg plates.
 
+**Recommended weights in pounds are multiples of 2.5 lb (v1.32.0, owner decision 2026-12-21).** This is a rule for which weight is shown, not a progression rule. The engine decides exactly as above (more, the same or less, from RIR, reps, recovery, the +5% week and the meso's +20% ceiling); only its final number is placed on the 2.5 lb grid, keeping that decision:
+
+| The engine says | Shown | Examples |
+|---|---|---|
+| More | The nearest 2.5 lb (halfway rounds up), never past +5% over last time or the meso's +20% ceiling. If no 2.5 lb step fits under those limits, the weight is held and reps carry the progress. | 121 → engine 123.5 → **122.5**; 49 → engine 51.4 → **50** (52.5 would be +7%); 21 → **20**, held (22.5 would be +7%) |
+| The same | The nearest 2.5 lb that isn't heavier: a hold never becomes an increase | 121 → **120**; 123.75 → **122.5**; 122.5 → **122.5** |
+| Less | The nearest 2.5 lb that is still lighter than last time | 121 → engine 118.9 → **120**; 120 → engine 119.8 → **117.5** |
+
+Everything is computed from what you logged, never from an earlier suggestion, so rounding doesn't build up week to week. Weights you type are saved exactly as typed (121 stays 121 in your history), and you can always type any weight. The light week rounds down (never heavier than its plan), and "Range today" and the weight window round inward (never wider than before). Added load on bodyweight lifts follows the same grid; assisted lifts keep their machine's assistance steps, and loads under 2.5 lb are left as they are. **Kilograms are unchanged:** kg users keep their own increments (1.25 kg, 2 kg for dumbbells, or what Settings says), never 2.5 kg steps. Switching units changes nothing, because weights are stored in pounds and the suggestion is recomputed from them.
+
 ### 4.4 How this logic lines up with the research
 
 | Rule in the app | Evidence | Strength of evidence |
