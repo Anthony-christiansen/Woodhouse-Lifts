@@ -135,4 +135,26 @@ for (const [name, exFb, mFb] of recov) {
   ok(c === 4 * 7 * 8 * 6 * 4 * 2, 'case count');
 }
 
-console.log(`RIR POLICY TESTS PASSED (RIR-01/02/03/04/05/06/07/09/12/15: ${n} checks)`);
+// ---- RIR-14: the overview shows the SAVED targets, the same numbers the workout screen uses ----
+{
+  // an existing 4-week meso created before 1.31.0 keeps its stored targets (old 3,1,0,4); the overview must agree
+  const old = [3, 1, 0, 4], rows = [];
+  for (let w = 1; w <= 4; w++) for (const kind of ['compound', 'compound', 'isolation']) rows.push({ week: w, target_rir: old[w - 1], kind });
+  rows.push({ week: 2, target_rir: 9, kind: 'cardio', load_type: 'cardio' });
+  for (let w = 1; w <= 4; w++) { const r = L.weekRirFromTargets(rows, w, 4, 'hypertrophy');
+    ok(r.rir === old[w - 1] && r.stored, `old meso week ${w}: overview ${r.rir} = saved ${old[w - 1]}`); ok(r.deload === (w === 4), `week ${w} deload flag`); }
+  ok(L.targetRir(2, 4, 'hypertrophy', 'compound').rir === 2, 'the 1.31 schedule alone would say 2 for week 2 (the conflict this prevents)');
+  // effort mode floors (conservative) and goals live in the saved targets too
+  const cons = [{ week: 3, target_rir: 2, kind: 'compound' }, { week: 3, target_rir: 1, kind: 'isolation' }];
+  ok(L.weekRirFromTargets(cons, 3, 5, 'hypertrophy').rir === 2, 'main lift wins over accessory');
+  ok(L.weekRirFromTargets([{ week: 1, target_rir: 1, kind: 'isolation' }], 1, 5, 'hypertrophy').rir === 1, 'accessory only: accessory target');
+  ok(L.weekRirFromTargets([{ week: 2, target_rir: 2, kind: 'compound' }, { week: 2, target_rir: 3, kind: 'compound' }], 2, 5, 'hypertrophy').rir === 3, 'tie: the more conservative value');
+  ok(L.weekRirFromTargets([{ week: 2, target_rir: null, kind: 'compound' }], 2, 5, 'hypertrophy').stored === false, 'no saved target: schedule fallback');
+  // a meso built by 1.31.0 shows exactly the schedule (fresh mesos are already consistent)
+  for (const W of [3, 4, 5, 6, 7, 8]) for (let w = 1; w <= W; w++) {
+    const rws = [{ week: w, target_rir: L.targetRir(w, W, 'hypertrophy', 'compound').rir, kind: 'compound' }];
+    ok(L.weekRirFromTargets(rws, w, W, 'hypertrophy').rir === L.targetRir(w, W, 'hypertrophy', 'compound').rir, `fresh ${W}wk week ${w}`);
+  }
+}
+
+console.log(`RIR POLICY TESTS PASSED (RIR-01/02/03/04/05/06/07/09/12/14/15: ${n} checks)`);

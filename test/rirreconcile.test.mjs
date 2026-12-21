@@ -27,18 +27,18 @@ const byWeek = r => r.changes.reduce((a, c) => ((a[c.week] = a[c.week] || new Se
 eq([1, 2, 3, 4].map(w => L.rirForWeekV1(w, 4).rir), [3, 1, 0, 4], 'V1 4 weeks');
 eq([1, 2, 3, 4, 5, 6, 7, 8].map(w => L.rirForWeekV1(w, 8).rir), [3, 2, 2, 1, 1, 0, 0, 4], 'V1 8 weeks');
 
-// ---- 8-week standard, week 1 done: weeks 3–7 are future; 2 is current/next (protected) ----
+// ---- 8-week standard, week 1 done: week 2 holds the next workout, so the whole week is protected; 3–7 are future ----
 {
   const p = done(build(), [1, 2]);
   const r = planMeso(p);
   eq([r.decision, r.mode], ['change', 'standard'], 'RIR-10 8 wk standard → change');
-  // old 3,2,2,1,1,0,0 → new 3,3,2,2,1,1,0: week 2 day 1 is the next workout (protected); week 2 day 2: 2→3, week 4: 1→2, week 6: 0→1
-  eq(Object.fromEntries(Object.entries(byWeek(r)).map(([k, v]) => [k, [...v]])), { 2: ['2→3'], 4: ['1→2'], 6: ['0→1'] }, 'weeks 2 (day 2), 4 and 6 move');
-  ok(!r.changes.some(c => c.day_id === 'd2.1' || c.week < 2), 'nothing at or before the next workout');
-  ok(r.kept['next workout (may be in progress offline)'] === 2 && r.kept.completed === 4, JSON.stringify(r.kept));
+  // old 3,2,2,1,1,0,0 → new 3,3,2,2,1,1,0: week 2 (the next workout's week) is protected whole; week 4: 1→2, week 6: 0→1
+  eq(Object.fromEntries(Object.entries(byWeek(r)).map(([k, v]) => [k, [...v]])), { 4: ['1→2'], 6: ['0→1'] }, 'weeks 4 and 6 move; week 2 stays whole');
+  ok(!r.changes.some(c => c.week <= 2), 'nothing in or before the next workout’s week');
+  ok(r.kept['next workout’s week (may be in progress offline)'] === 4 && r.kept.completed === 4, JSON.stringify(r.kept));
   ok(r.kept['light week'] === 4, 'light week never changed');
 }
-// ---- the plan was built before anything was logged: only the first day is protected ----
+// ---- the plan was built before anything was logged: only the first week is protected ----
 {
   const r = planMeso(build({ weeks: 4 }));
   eq([...byWeek(r)[2]], ['1→2'], '4 wk: week 2 1→2 (3,1,0 → 3,2,0)');
@@ -57,8 +57,8 @@ for (const mode of ['main1', 'conservative']) {
 // ---- goals keep their floors ----
 {
   const s = planMeso(done(build({ goal: 'strength', weeks: 6 }), [1, 2]));
-  // strength floor 1: old 3,2,1,1,0→1 = 3,2,1,1,1 ; new 3,3,2,1,0→1 = 3,3,2,1,1 → week 2 (day 2): 2→3, week 3: 1→2
-  eq(Object.fromEntries(Object.entries(byWeek(s)).map(([k, v]) => [k, [...v]])), { 2: ['2→3'], 3: ['1→2'] }, 'strength 6 wk');
+  // strength floor 1: old 3,2,1,1,0→1 = 3,2,1,1,1 ; new 3,3,2,1,0→1 = 3,3,2,1,1 → week 2 protected (next workout), week 3: 1→2
+  eq(Object.fromEntries(Object.entries(byWeek(s)).map(([k, v]) => [k, [...v]])), { 3: ['1→2'] }, 'strength 6 wk');
   ok(s.changes.every(c => c.to >= 1), 'strength never to 0');
   const h = planMeso(done(build({ goal: 'hybrid', lifts: ['squat', 'press'] }), [1, 2]));
   ok(h.changes.every(c => !c.we_id.endsWith('squat')), 'hybrid legs stay 3');
@@ -121,4 +121,26 @@ for (const st of ['planned', 'paused']) ok(planMeso(build({ status: st })).decis
   eq(all.summary.mesos, 2); ok(all.summary.changes > 0 && all.summary.by_decision.excluded === 1, JSON.stringify(all.summary));
   ok(!JSON.stringify(all.summary).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'no ids in the summary');
 }
+// ---- owner requirement: after the reconciliation, no screen conflicts. Every week has ONE target per lift kind
+// (never half old, half new), and the overview's number (weekRirFromTargets) equals every main lift's target that week.
+{
+  let cases = 0;
+  for (const weeks of [3, 4, 5, 6, 7, 8]) for (const days of [2, 3, 4]) for (const goal of ['hypertrophy', 'strength']) for (const mode of ['standard', 'main1', 'conservative'])
+    for (let w = 0; w < weeks; w++) for (let d = 0; d <= days; d += days) {
+      if (w === 0 && d > 0) continue;
+      const p = build({ weeks, days, goal, mode });
+      if (w > 0) done(p, [w, d || 1]);
+      const r = planMeso(p);
+      const after = new Map(r.changes.map(c => [c.we_id, c.to]));
+      const rows = p.wes.map(x => ({ ...x, week: Number(x.workout_day_id.slice(1).split('.')[0]), target_rir: after.has(x.id) ? after.get(x.id) : x.target_rir }));
+      for (let wk = 1; wk <= weeks; wk++) for (const kind of ['compound', 'isolation']) {
+        const vals = new Set(rows.filter(x => x.week === wk && x.kind === kind && x.load_type !== 'cardio').map(x => x.target_rir));
+        ok(vals.size <= 1, `${weeks}wk ${days}d ${goal} ${mode} progress ${w}.${d}: week ${wk} ${kind} is one value (${[...vals]})`);
+        if (kind === 'compound' && vals.size === 1) ok(L.weekRirFromTargets(rows, wk, weeks, goal).rir === [...vals][0], 'overview = workout targets');
+      }
+      cases++;
+    }
+  ok(cases > 300, 'consistency cases ' + cases);
+}
+
 console.log(`RIR RECONCILE PLANNER TESTS PASSED (${n} checks)`);

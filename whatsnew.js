@@ -6,7 +6,7 @@ export const NOTES = [
   { v: '1.31.0', title: 'A steadier effort plan', items: [
     '<b>Exactly one all-out week per block:</b> effort now counts down evenly and reaches 0 reps short only in the last hard week before the light week (a 4-week block is 3, 2, 0, then light). Hybrid, strength and athletic plans keep their higher limits.',
     '<b>How you recover no longer changes the planned effort.</b> If you were still beat up, had joint pain, rated it “Too much”, or performance dropped with poor recovery, the app keeps last time’s weight and reps (and trims sets as before) instead of moving the effort target.',
-    '<b>Nothing about logging changes:</b> you still just enter the reps you did. Plans you already have keep their saved targets for now.',
+    '<b>Nothing about logging changes:</b> you still just enter the reps you did. Plans you already have keep their saved targets for now, and every screen (home, the meso overview and the workout) shows those same numbers.',
   ] },
   { v: '1.30.1', title: 'Clearer weekly targets', items: [
     '<b>When this week asks for more reps at the same weight, it now says why:</b> for example “Same weight, 8 reps — today is 1 rep short instead of 3”. Stopping closer to failure at the same weight means a couple more reps.',

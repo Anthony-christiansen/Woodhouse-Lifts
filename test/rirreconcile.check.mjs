@@ -81,8 +81,11 @@ const histBefore = JSON.stringify((await db.query(`select (select json_agg(t ord
 // isolation: smuggle one of B's rows into A's run
 const bRow = (await wesOf(MB)).find(w => w.target_rir === 1);
 const r1 = await apply(A, 'run-1', [...plan.changes, { we_id: bRow.id, from: 1, to: 2 }]);
-const raceRows = plan.changes.filter(c => c.day_id === race.day_id).length;
-must(r1.skipped['day started'] === raceRows, 'RIR-11 a day started after the preview is skipped ' + JSON.stringify(r1));
+// whole weeks: starting a week-4 day after the preview protects every row in week 4 and before it (never half a week)
+const inRace = c => c.week <= race.week;
+const raceRows = plan.changes.filter(inRace).length;
+must(raceRows > plan.changes.filter(c => c.day_id === race.day_id).length, 'the race week has rows on other days too (the case this guards)');
+must(r1.skipped['week in progress'] === raceRows, 'RIR-11 the whole week started after the preview is skipped ' + JSON.stringify(r1));
 must(r1.skipped['target changed since the preview'] === 1, 'RIR-11 an edited target is skipped');
 must(r1.skipped['not this user'] === 1, 'RIR-11 another account’s row is refused');
 must(r1.applied === plan.changes.length - raceRows - 1, 'applied the rest ' + JSON.stringify(r1));
@@ -91,7 +94,7 @@ const histAfter = JSON.stringify((await db.query(`select (select json_agg(t orde
 must(histAfter === histBefore, 'RIR-10 completed and started days, their exercises and every set are byte-identical');
 const cur = Object.fromEntries((await wesOf(MA)).map(w => [w.id, w.target_rir]));
 for (const c of plan.changes) {
-  const want = c.day_id === race.day_id ? c.from : c.we_id === edited.we_id ? 2 : c.to;
+  const want = inRace(c) ? c.from : c.we_id === edited.we_id ? 2 : c.to;
   must(cur[c.we_id] === want, `row week ${c.week}: ${cur[c.we_id]} = ${want}`);
 }
 must((await wesOf(MB)).find(w => w.id === bRow.id).target_rir === 1, 'B untouched');
@@ -99,30 +102,35 @@ must((await wesOf(MB)).find(w => w.id === bRow.id).target_rir === 1, 'B untouche
 const r2 = await apply(A, 'run-1', plan.changes);
 must(r2.applied === 0, 'RIR-11 re-running applies nothing ' + JSON.stringify(r2));
 const again = planMeso(await input(MA));
-must(!again.changes.some(c => c.day_id !== race.day_id && c.we_id !== edited.we_id && !plan.changes.some(p => p.we_id === c.we_id && cur[c.we_id] !== p.to)), 'a fresh plan proposes nothing new for applied rows');
+must(!again.changes.some(c => !inRace(c) && c.we_id !== edited.we_id && !plan.changes.some(p => p.we_id === c.we_id && cur[c.we_id] !== p.to)), 'a fresh plan proposes nothing new for applied rows');
 // ---- the log: operator-only (the app can neither read nor write it) ----
 must((await db.query(`select count(*)::int c from public.rir_reconcile_log where user_id = $1`, [A])).rows[0].c === r1.applied, 'the log holds A’s changes');
 let read = true; try { await as(db, A, `select count(*) from public.rir_reconcile_log`); } catch { read = false; }
 must(!read, 'the lifter cannot read the log');
 let wrote = true; try { await as(db, A, `insert into public.rir_reconcile_log (user_id, run_key, workout_exercise_id, from_rir, to_rir) values ('${A}', 'x', '${bRow.id}', 1, 1)`); } catch { wrote = false; }
 must(!wrote, 'the lifter cannot write the log');
-// ---- rollback: only rows still at the new target on still-unstarted days ----
-const applied = plan.changes.filter(c => c.day_id !== race.day_id && c.we_id !== edited.we_id);
-const startedLater = applied.find(c => c.week === 7) || applied.at(-1);
-await db.exec(`update public.workout_days set started_at = now() where id = '${startedLater.day_id}'`);
+// ---- rollback: whole weeks only, rows still at the new target, weeks still untouched ----
+const applied = plan.changes.filter(c => !inRace(c) && c.we_id !== edited.we_id);
+must(applied.length > 1, 'rows to roll back');
+const wkMax = Math.max(...applied.map(c => c.week)), later = applied.find(c => c.week === wkMax);
+await db.exec(`update public.workout_days set started_at = now() where id = '${later.day_id}'`);
+const rb0 = await rollback(A, 'run-1');
+must(rb0.rolled_back === 0 && rb0.skipped['week in progress since the run'] === applied.length, 'RIR-11 rollback leaves weeks that started since (and earlier ones) alone ' + JSON.stringify(rb0));
+const cur1 = Object.fromEntries((await wesOf(MA)).map(w => [w.id, w.target_rir]));
+must(applied.every(c => cur1[c.we_id] === c.to), 'nothing half-restored');
+await db.exec(`update public.workout_days set started_at = null where id = '${later.day_id}'`);
 const rb = await rollback(A, 'run-1');
-const startedRows = applied.filter(c => c.day_id === startedLater.day_id).length;
-must(rb.skipped['day started since the run'] === startedRows && rb.rolled_back === applied.length - startedRows, 'RIR-11 rollback skips days started since ' + JSON.stringify(rb));
+must(rb.rolled_back === applied.length, 'RIR-11 rollback restores every untouched row ' + JSON.stringify(rb));
 const cur2 = Object.fromEntries((await wesOf(MA)).map(w => [w.id, w.target_rir]));
-for (const c of applied) must(cur2[c.we_id] === (c.day_id === startedLater.day_id ? c.to : c.from), `rollback row week ${c.week}`);
+for (const c of applied) must(cur2[c.we_id] === c.from, `rollback row week ${c.week}`);
 must((await rollback(A, 'run-1')).rolled_back === 0, 'rollback twice changes nothing');
-// ---- re-apply after rollback works (rows on unstarted days only) ----
-const r3 = await apply(A, 'run-1', applied.filter(c => c.day_id !== startedLater.day_id));
-must(r3.applied === applied.length - startedRows, 'RIR-11 re-apply after rollback ' + JSON.stringify(r3));
+// ---- re-apply after rollback works ----
+const r3 = await apply(A, 'run-1', applied);
+must(r3.applied === applied.length, 'RIR-11 re-apply after rollback ' + JSON.stringify(r3));
 // ---- migration rollback script: functions gone, log kept ----
 await db.exec(readFileSync(new URL('../supabase/ops/rollback_20261230000000_rir_reconcile.sql', import.meta.url), 'utf8'));
 must((await db.query(`select count(*)::int c from pg_proc where proname like 'rir_reconcile%'`)).rows[0].c === 0, 'rollback script drops the functions');
 must((await db.query(`select count(*)::int c from public.rir_reconcile_log`)).rows[0].c > 0, 'rollback script keeps the log');
 await db.exec(readFileSync(new URL('../supabase/migrations/20261230000000_rir_reconcile.sql', import.meta.url), 'utf8'));
-must((await db.query(`select count(*)::int c from pg_proc where proname like 'rir_reconcile%'`)).rows[0].c === 3, 're-applying the migration restores them');
+must((await db.query(`select count(*)::int c from pg_proc where proname like 'rir_reconcile%'`)).rows[0].c === 4, 're-applying the migration restores them');
 console.log(`RIR RECONCILE DATABASE CHECK PASSED (${n} checks: preview read-only, race, edits, isolation, history byte-identical, idempotent, rollback, migration rollback)`);

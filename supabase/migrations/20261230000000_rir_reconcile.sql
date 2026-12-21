@@ -44,6 +44,14 @@ returns boolean language sql stable set search_path = '' as $$
     from public.workout_days d where d.id = p_day
 $$;
 
+-- Whole weeks only (owner: no conflicting RIR between screens): a row changes only while its week AND every later
+-- week of the meso are still untouched, so a week is never left half old, half new.
+create or replace function public.rir_reconcile_week_unstarted(p_meso uuid, p_week int)
+returns boolean language sql stable set search_path = '' as $$
+  select not exists (select 1 from public.workout_days d where d.mesocycle_id = p_meso and d.week >= p_week and d.superseded_at is null
+    and not public.rir_reconcile_day_unstarted(d.id))
+$$;
+
 create or replace function public.rir_reconcile_apply(p_user uuid, p_run text, p_changes jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare c jsonb; r record; n_ok int := 0; skipped jsonb := '{}'::jsonb; why text;
@@ -58,7 +66,7 @@ begin
     select d2.mesocycle_id from public.workout_exercises we join public.workout_days d2 on d2.id = we.workout_day_id
      where we.id in (select (x->>'we_id')::uuid from jsonb_array_elements(p_changes) x)) for update;
   for c in select * from jsonb_array_elements(p_changes) loop
-    select we.id, we.user_id, we.target_rir, we.skipped_at, d.id day_id, d.week, m.weeks, m.status
+    select we.id, we.user_id, we.target_rir, we.skipped_at, d.id day_id, d.week, m.id meso_id, m.weeks, m.status
       into r from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id
       join public.mesocycles m on m.id = d.mesocycle_id
      where we.id = (c->>'we_id')::uuid;
@@ -69,7 +77,7 @@ begin
       when r.status not in ('active', 'planned', 'paused') then 'meso not live'
       when r.week >= r.weeks then 'light week'
       when r.skipped_at is not null then 'exercise skipped'
-      when not public.rir_reconcile_day_unstarted(r.day_id) then 'day started'
+      when not public.rir_reconcile_day_unstarted(r.day_id) or not public.rir_reconcile_week_unstarted(r.meso_id, r.week) then 'week in progress'
       when r.target_rir is distinct from (c->>'from')::smallint then 'target changed since the preview'
       else null end; end if;
     if why is not null then skipped := jsonb_set(skipped, array[why], to_jsonb(coalesce((skipped->>why)::int, 0) + 1)); continue; end if;
@@ -84,18 +92,19 @@ end $$;
 
 create or replace function public.rir_reconcile_rollback(p_user uuid, p_run text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare l record; n_ok int := 0; skipped jsonb := '{}'::jsonb; why text; cur smallint; day uuid;
+declare l record; n_ok int := 0; skipped jsonb := '{}'::jsonb; why text; cur smallint; day uuid; mid uuid; wk int;
 begin
   if p_user is null or p_run is null then raise exception 'user and run key are required' using errcode = '22023'; end if;
   perform 1 from public.workout_days d where d.user_id = p_user and d.id in (
     select we.workout_day_id from public.workout_exercises we join public.rir_reconcile_log x on x.workout_exercise_id = we.id
      where x.run_key = p_run and x.user_id = p_user) for update;
   for l in select * from public.rir_reconcile_log x where x.run_key = p_run and x.user_id = p_user and x.rolled_back_at is null for update loop
-    cur := null; day := null;
-    select we.target_rir, we.workout_day_id into cur, day from public.workout_exercises we where we.id = l.workout_exercise_id;
+    cur := null; day := null; mid := null; wk := null;
+    select we.target_rir, we.workout_day_id, d.mesocycle_id, d.week into cur, day, mid, wk
+      from public.workout_exercises we join public.workout_days d on d.id = we.workout_day_id where we.id = l.workout_exercise_id;
     why := case when day is null then 'not found'
       when cur is distinct from l.to_rir then 'target changed since the run'
-      when not public.rir_reconcile_day_unstarted(day) then 'day started since the run'
+      when not public.rir_reconcile_day_unstarted(day) or not public.rir_reconcile_week_unstarted(mid, wk) then 'week in progress since the run'
       else null end;
     if why is not null then skipped := jsonb_set(skipped, array[why], to_jsonb(coalesce((skipped->>why)::int, 0) + 1)); continue; end if;
     update public.workout_exercises set target_rir = l.from_rir where id = l.workout_exercise_id;
@@ -106,8 +115,10 @@ begin
 end $$;
 
 revoke all on function public.rir_reconcile_day_unstarted(uuid) from public, anon, authenticated;
+revoke all on function public.rir_reconcile_week_unstarted(uuid, int) from public, anon, authenticated;
 revoke all on function public.rir_reconcile_apply(uuid, text, jsonb) from public, anon, authenticated;
 revoke all on function public.rir_reconcile_rollback(uuid, text) from public, anon, authenticated;
 grant execute on function public.rir_reconcile_day_unstarted(uuid) to service_role;
+grant execute on function public.rir_reconcile_week_unstarted(uuid, int) to service_role;
 grant execute on function public.rir_reconcile_apply(uuid, text, jsonb) to service_role;
 grant execute on function public.rir_reconcile_rollback(uuid, text) to service_role;

@@ -550,6 +550,21 @@ export function goalSetDelta(goal, delta) {
   return G.noSetIncrease && delta > 0 ? { delta: 0, capped: true, why: `${G.name}: sets don’t go up automatically — held` } : { delta, capped: false, why: null };
 }
 
+// v1.31.0 (owner: #95/#96 must never show conflicting RIR): what a week's overview shows comes from the targets
+// SAVED on that week's lifts — the same numbers the workout screen uses — not from today's schedule formula.
+// rows: [{ week, target_rir, kind, load_type }] for the meso's live days. The most common main-lift target wins
+// (ties: the higher, i.e. more conservative, value); isolation lifts count only when a week has no main lift;
+// cardio never counts. A week with no saved target falls back to the schedule.
+export function weekRirFromTargets(rows, week, weeks, goal) {
+  const pick = list => { const n = new Map(); for (const r of list) n.set(r.target_rir, (n.get(r.target_rir) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0]; };
+  const lift = (rows || []).filter(r => r.week === week && r.target_rir != null && r.load_type !== 'cardio' && r.kind !== 'cardio');
+  const main = lift.filter(r => r.kind === 'compound');
+  const rir = pick(main.length ? main : lift);
+  const sched = targetRir(week, weeks, goal, 'compound');
+  return rir == null ? { ...sched, stored: false } : { rir, deload: sched.deload, stored: true };
+}
+
 /** Target RIR for one exercise in one week. kind = 'compound' | 'isolation'. Hypertrophy → rirForWeek(). */
 // `schedule` lets the reconciliation (supabase/ops/rir-reconcile-plan.mjs) ask what a meso built under the pre-1.31.0
 // schedule stored; everything in the app uses the default.

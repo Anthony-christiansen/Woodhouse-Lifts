@@ -53,8 +53,9 @@ export function planMeso({ meso, days, wes }) {
   if (!modes.length) { out.decision = 'manual_review'; out.flags.push('stored targets match no effort style under the old schedule (custom, edited or unknown plan)'); keep('meso needs review', lifts.length); return out; }
   out.mode = modes.length === 1 ? modes[0] : modes.join('|');
   // ---- which days may change: unstarted, not the light week, and after everything that might be in progress ----
-  // Offline work can't be seen from the server, so every day in the latest week with any activity, and the next
-  // unstarted day after it, are protected too.
+  // Offline work can't be seen from the server, so every day in the latest week with any activity, and the WHOLE week
+  // of the next unstarted day, are protected too. Whole weeks, so a week is never half old and half new targets: the
+  // overview shows one number per week and must match every workout in it (owner: no conflicting RIR between screens).
   const order = [...days].sort((a, b) => a.week - b.week || a.day_index - b.day_index);
   const active = order.filter(touched), curWeek = active.length ? Math.max(...active.map(d => d.week)) : 0;
   const next = order.find(d => !touched(d) && d.week >= curWeek);
@@ -68,7 +69,7 @@ export function planMeso({ meso, days, wes }) {
     if (d.started_at || d.has_sets) { keep('started'); continue; }
     if (w.skipped_at) { keep('exercise skipped'); continue; }
     if (d.week <= curWeek) { keep('current week (may be in progress offline)'); continue; }
-    if (next && d.id === next.id) { keep('next workout (may be in progress offline)'); continue; }
+    if (next && d.week === next.week) { keep('next workout’s week (may be in progress offline)'); continue; }
     const to = [...new Set(modes.map(m => now(w, d.week, meso, m)))];
     if (to.length > 1) { keep('effort style ambiguous for this row'); out.flags.push(`row in week ${d.week}: effort styles disagree (${to.join(' vs ')})`); continue; }
     if (to[0] === Number(w.target_rir)) { keep('already on the schedule'); continue; }
