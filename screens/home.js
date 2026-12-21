@@ -1,11 +1,11 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=105';
-import { ic } from '../icons.js?v=105';
-import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=105';
-import { toast, openSheet, closeSheet } from '../ui.js?v=105';
-import { profile } from '../state.js?v=105';
-import { sb, saveState } from '../net.js?v=105';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=105';
+import * as L from '../logic.js?v=110';
+import { ic } from '../icons.js?v=110';
+import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=110';
+import { toast, openSheet, closeSheet } from '../ui.js?v=110';
+import { profile } from '../state.js?v=110';
+import { sb, saveState } from '../net.js?v=110';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=110';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -76,7 +76,7 @@ export async function renderHome() {
       : !meso && !mesoCount ? `<div class="card info" id="welcome"><h3>Welcome ${ic('smile', 'accent')}</h3>
         <div class="small">Your first plan takes about a minute: how many days you train, how long, your goal and experience, and any sore spots. The app suggests a plan — you can change anything before you start.</div>
         <ol class="small welcome-steps"><li>Build a mesocycle (a 3–8 week block)</li><li>Do the workouts — log weight and reps</li><li>Rate how each muscle felt — the plan adjusts week to week</li></ol>
-        <button class="primary block" data-go="#/new">Build my first plan</button></div>`
+        <button class="primary block" data-go="#/setup">Build my first plan</button></div>`
       : `<div class="card"><h3>${meso ? `Mesocycle finished ${ic('party', 'accent')}` : 'No active mesocycle'}</h3>
         <p class="muted">Start from a base template or one of your saved ones.</p>
         <div class="grid2"><button class="primary" data-go="#/new">+ New mesocycle</button><button data-go="#/templates">Templates</button></div></div>`}

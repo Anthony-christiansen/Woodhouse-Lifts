@@ -1,14 +1,15 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=105';
-import { ic } from '../icons.js?v=105';
-import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=105';
-import { toast, openSheet, closeSheet } from '../ui.js?v=105';
-import { profile, builder, setBuilder } from '../state.js?v=105';
-import { sb } from '../net.js?v=105';
-import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=105';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=105';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=105';
-import { isHybrid } from '../hybrid.js?v=105';
+import * as L from '../logic.js?v=110';
+import { ic } from '../icons.js?v=110';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=110';
+import { toast, openSheet, closeSheet } from '../ui.js?v=110';
+import { profile, builder, setBuilder } from '../state.js?v=110';
+import { sb } from '../net.js?v=110';
+import { syncQuietly } from '../account-prefs.js?v=110';
+import { $, $$, app, check, effortShort, go, mesoRanges, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=110';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=110';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=110';
+import { isHybrid } from '../hybrid.js?v=110';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {
@@ -165,7 +166,7 @@ export async function renderBuilder() {
       else if (S.start === 'template') { const t = S.tpl && L.templateById(S.tpl.replace(/\.\d+$/, '.' + S.days)); if (t) applyTemplate(t); else { S.tpl = null; S.split = null; } }
       else S.split = null;
       step1(); });
-    $$('[data-min]').forEach(b => b.onclick = () => { S.minutes = +b.dataset.min; try { localStorage.setItem('wl_session_minutes', S.minutes); } catch {} S.plan = []; step1(); });
+    $$('[data-min]').forEach(b => b.onclick = () => { S.minutes = +b.dataset.min; try { localStorage.setItem('wl_session_minutes', S.minutes); } catch {} syncQuietly(sb, { wl_session_minutes: S.minutes }); S.plan = []; step1(); });
     $$('[data-goal]').forEach(b => b.onclick = () => { S.goal = b.dataset.goal; step1(); });
     $$('[data-inj]').forEach(b => b.onclick = async () => {
       if (b.dataset.inj === 'yes') { S.injOpen = true; return step1(); }
@@ -184,8 +185,8 @@ export async function renderBuilder() {
     $$('[data-split]').forEach(b => b.onclick = () => { S.split = b.dataset.split; S.plan = []; step1(); });
     $('#name').oninput = e => { S.name = e.target.value; S.nameTouched = true; };
     $('#weeks').onchange = e => { S.weeks = +e.target.value; S.weeksTouched = true; step1(); };
-    $$('[data-effort]').forEach(b => b.onclick = () => { S.effort = b.dataset.effort; S.effortOpen = true; lsSet0('wl_effort_mode', S.effort); step1(); });
-    $$('[data-exp]').forEach(b => b.onclick = () => { S.exp = b.dataset.exp; lsSet0('wl_experience', S.exp);
+    $$('[data-effort]').forEach(b => b.onclick = () => { S.effort = b.dataset.effort; S.effortOpen = true; lsSet0('wl_effort_mode', S.effort); syncQuietly(sb, { wl_effort_mode: S.effort }); step1(); });
+    $$('[data-exp]').forEach(b => b.onclick = () => { S.exp = b.dataset.exp; lsSet0('wl_experience', S.exp); syncQuietly(sb, { wl_experience: S.exp });
       if (!lsGet0('wl_effort_mode')) S.effort = L.EXPERIENCE[S.exp].effort;   // an effort you picked yourself always wins
       step1(); });
     { const d = $('#advEffort'); if (d) d.ontoggle = () => { S.effortOpen = d.open; }; }

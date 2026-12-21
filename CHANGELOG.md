@@ -12,6 +12,23 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.28.0 — 2026-12-21 · First-run setup: five plain questions (readiness plan O2; ONB-01, ONB-02)
+
+**For people using the app**
+- A new account's **Build my first plan** now opens a short setup, one topic per screen: your goal (Build muscle; Get stronger; Build muscle and improve athletic performance; Improve power and speed (experimental), each with a plain explanation of the training it includes), how much lifting you've done (plus how much the app should explain, suggested from that), equipment, your week (days, minutes, sore spots), then a plain summary. **Build my plan** opens the plan builder with everything filled in; nothing is created until you start the plan there, exactly as before. **Skip, I'll set it up myself** goes straight to the builder.
+- Every answer is a setting the app already had, so nothing is asked twice: equipment and sore spots are the ones in Settings; experience, workout length and the detail level are saved to your account.
+- Experience, workout length and effort mode now follow the account (ONB-01): a phone that has none takes them from the account; a phone that has its own keeps it. The builder's own taps also save them to the account.
+- No signal on **Build my plan**: "Not saved", nothing changes, your answers stay.
+- Existing accounts with a plan see no change.
+
+**Underneath**
+- New `screens/setup.js` (route `#/setup`) and `account-prefs.js` (`hydrateFromAccount`, `saveToAccount`, `syncQuietly`; auth user metadata keys `experience`, `session_minutes`, `effort_mode`). No database change.
+- The plan still comes from the existing builder and engine; setup calculates nothing. Goal labels are the owner's approved wording (2026-12-20).
+- Tests: `test/setup.test.mjs` (the engine reaches neither module; account values fill gaps only and are validated; setup writes only existing settings, the same way Settings does) and e2e `setup257.py` (46 checks).
+- **Onboarding is not complete with this release (owner's acceptance requirement).** A beginner must be able to accept a recommended plan without entering the exercise editor; the editor stays available through **Customize** but is never required. This release still ends in the existing builder. That is follow-up O3, a separate PR.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=` (§6.2). Tier A. Saved metadata keys are simply ignored; the welcome button goes back to the builder.
+
 ## 1.27.0 — 2026-12-20 · How much the app explains: Guided, Balanced or Detailed (readiness plan O1)
 
 **For people using the app**
