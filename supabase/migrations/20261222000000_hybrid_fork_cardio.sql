@@ -9,6 +9,10 @@
 -- a set or a rating, and every lift. The original program is never changed. The dry run reports what would be left out
 -- (extra_cardio, extra_cardio_names), so the person sees it before choosing.
 --
+-- One active program (Option A, owner decision 2026-12-21): the new Hybrid program becomes the active one and whichever
+-- program was running is paused, whether or not it is the one converted. This was #80's fork fix; #80 no longer
+-- redefines this function, so this file is the one definition of it.
+--
 -- Same function as 20261217000000_activity_sessions otherwise. Rollback: supabase/ops/rollback_20261222000000_hybrid_fork_cardio.sql.
 
 create or replace function public.fork_mesocycle(p jsonb)
@@ -134,7 +138,10 @@ begin
       from public.activity_segments s join _fk_acts x on x.old_id = s.session_id;
 
   -- the original keeps everything; it just stops being the running program (switch back any time)
-  if src.status = 'active' then update public.mesocycles set status = 'paused' where id = src.id; end if;
+  -- Option A (owner decision 2026-12-21, from #80's audit): pause whichever program was running, not only the source.
+  -- The app offers the conversion on paused and planned programs too, and pausing only an active source left two
+  -- active. Only the status changes: the paused program's workouts, sets and ratings are untouched.
+  update public.mesocycles set status = 'paused' where user_id = uid and status = 'active' and id <> mid;
   return jsonb_build_object('id', mid, 'existing', false, 'cutoff', cutoff, 'days', n_days, 'exercises', n_wes, 'sets', n_sets,
     'logged_sets', n_logged, 'partial_sets', n_partial, 'exercise_ratings', n_exfb, 'muscle_ratings', n_mfb, 'plan_rows', n_plan,
     'extra_cardio_left_out', (select count(*) from _fk_drop));

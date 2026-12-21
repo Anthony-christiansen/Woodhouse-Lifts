@@ -1,5 +1,7 @@
 -- Rollback of 20261222000000_hybrid_fork_cardio: fork_mesocycle copies every row again (the 20261217000000 version, verbatim).
 -- Programs already converted keep exactly what they were created with. Run in one transaction.
+-- Order: if 20261223000000_one_active_program (#80) is applied, roll it back first. The function restored here pauses
+-- only an active source, which that constraint would refuse when a paused program is converted while another runs.
 begin;
 create or replace function public.fork_mesocycle(p jsonb)
 returns jsonb language plpgsql set search_path to ''
