@@ -45,6 +45,7 @@ await ins('conditioning_logs', { user_id: V, mesocycle_id: id.meso, workout_day_
 id.act = (await ins('activity_sessions', { user_id: V, client_key: uuid(), category: 'cardio', modality: 'treadmill', mesocycle_id: id.meso, workout_day_id: id.day })).id;
 await ins('activity_segments', { user_id: V, session_id: id.act, idx: 0, phase: 'work', duration_s: 60 });
 await ins('app_feedback', { user_id: V, kind: 'idea', message: 'victim note', app_version: '1.23.2' });
+await ins('rir_reconcile_log', { user_id: V, run_key: 'victim-run', workout_exercise_id: id.we, from_rir: 1, to_rir: 2 });   // operator-only: the app has no grants
 
 // ---------- every public table, with its owner column ----------
 const tables = (await q(`
@@ -54,7 +55,7 @@ const tables = (await q(`
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`));
 const KNOWN_TABLES = ['activity_segments', 'activity_sessions', 'app_feedback', 'cardio_sessions', 'conditioning_logs', 'exercise_feedback',
-  'exercise_prefs', 'exercises', 'mesocycles', 'muscle_feedback', 'profiles', 'set_tombstones', 'sets', 'templates', 'workout_days', 'workout_exercises'];
+  'exercise_prefs', 'exercises', 'mesocycles', 'muscle_feedback', 'profiles', 'rir_reconcile_log', 'set_tombstones', 'sets', 'templates', 'workout_days', 'workout_exercises'];
 assert.deepEqual(tables.map(t => t.t), KNOWN_TABLES, 'a table was added or removed: add it to this matrix (and seed a victim row) before merging');
 for (const t of tables) {
   assert.ok(t.rls, `${t.t}: row-level security must be on`);
