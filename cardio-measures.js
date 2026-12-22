@@ -6,7 +6,7 @@
 // Minutes stay where they always were (the workout's cardio rows, the Hybrid aerobic row), so totals, history and the
 // training calculations don't change. These numbers are stored in the canonical activity tables (activity_sessions /
 // activity_segments, canonical units: metres per second, metres) beside them.
-import { speedFrom, speedIn, speedUnit, distFrom, distIn, distUnit } from './activity.js?v=117';
+import { speedFrom, speedIn, speedUnit, distFrom, distIn, distUnit } from './activity.js?v=118';
 
 const num = (v, dp = 1) => { const p = 10 ** dp; return Math.round(+v * p) / p; };
 // one entry per measure: column in activity_segments, label, conversions (shown <-> stored), allowed stored range

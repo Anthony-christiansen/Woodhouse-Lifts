@@ -392,7 +392,7 @@ nav#tabs a span svg { display: block; }
 .ic.fill { fill: currentColor; }
 .ic.accent { color: var(--accent-text); }
 .ic.pr { color: var(--pr); }
-.icon-btn, [data-info], [data-replace], .exrow .pref, #gearBtn { min-width: 44px; min-height: 44px; }
+.icon-btn, [data-info], [data-replace], [data-remove], .exrow .pref, #gearBtn { min-width: 44px; min-height: 44px; }
 .list-ico { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--surface-2); color: var(--accent-text); flex: none; }
 .list-ico .ic { width: 20px; height: 20px; }
 .tile .ico { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--surface-2); color: var(--accent-text); }

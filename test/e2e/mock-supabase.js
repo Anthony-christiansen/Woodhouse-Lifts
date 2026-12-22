@@ -83,13 +83,17 @@ function builder(table) {
       if (rng && !payload && !del) { (window.__ranges = window.__ranges || []).push([table, eqs.slice(), rng]);   // v1.25.0: paged reads ("Download my data") honour .eq() and .range()
         if (!window.__LEAK) data = data.filter(r => eqs.every(([c, v]) => r[c] === v));   // test hook: __LEAK = a server that ignores the owner filter
         data = data.slice(rng[0], rng[1] + 1); }
+      if (table === 'workout_exercises' && /sets\(id\)/.test(sel) && /workout_days!inner/.test(sel)) data = window.__LATER || [];   // v1.33.0 test hook: later weeks' rows of this exercise (Remove)
+      if (table === 'workout_days' && sel === 'id, completed_at, skipped_at, started_at' && window.__DAYS_OF) data = window.__DAYS_OF(data);   // v1.33.0 test hook: day states seen by the re-check just before a removal
+      if (table === 'sets' && sel === 'workout_exercise_id, completed_at') data = (window.__SETS_OF || []);   // v1.33.0 test hook: sets found by the re-check just before a removal
+      if (table === 'workout_exercises' && maybe) data = data.filter(r => eqs.every(([c, v]) => !(c in r) || r[c] === v));   // a single row read honours .eq()
       if (!payload && !del && window.__READ_ERR) { const e = window.__READ_ERR(table); if (e) return Promise.resolve({ data: null, error: e }).then(res, rej); }   // test hook: a read of this table fails (return an error object, or null to let it through)
       if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);   // test hook: no signal at all
       if (payload && window.__FAIL_NET) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
       if (payload && window.__REFUSE && window.__REFUSE(table, payload)) { const rms = window.__REFUSE_MS || 0;   // test hook: __REFUSE_MS = how long the refusal takes (default: at once)
         return new Promise(r => setTimeout(r, rms)).then(() => ({ data: null, error: { code: '23514', message: 'new row violates check constraint "sets_reps_check"' } })).then(res, rej); }   // test hook: server refuses (permanent)
       if (del) { if (window.__OFFLINE) return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch' } }).then(res, rej);
-        (window.__deletes = window.__deletes || []).push([table, eqs]); (window.__ops = window.__ops || []).push(['delete', table, eqs]); return Promise.resolve({ data: window.__DEL_ROWS ? window.__DEL_ROWS(table, eqs) : null, error: null }).then(res, rej); }   // test hook: __DEL_ROWS = the rows a delete … select() returns   // __ops: what reached the 'server', in order
+        (window.__deletes = window.__deletes || []).push([table, eqs, inIds]); (window.__ops = window.__ops || []).push(['delete', table, eqs]); return Promise.resolve({ data: window.__DEL_ROWS ? window.__DEL_ROWS(table, eqs) : null, error: null }).then(res, rej); }   // test hook: __DEL_ROWS = the rows a delete … select() returns   // __ops: what reached the 'server', in order
       if (table === 'app_feedback' && window.__NO_FEEDBACK) return Promise.resolve({ data: null, error: { message: 'relation "public.app_feedback" does not exist' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOVER && payload.app_version !== undefined)   // test hook: database without sets.app_version yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "app_version" of relation "sets" does not exist' } }).then(res, rej);

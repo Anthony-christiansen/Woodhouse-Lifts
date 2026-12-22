@@ -12,6 +12,40 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.33.0 — 2026-12-22 · Remove an exercise from today, or from today and every later eligible workout (owner decision 2026-12-22, UX-EX-01)
+
+**For people using the app**
+- **A visible Remove button (×)** on every exercise, next to Replace and Skip. Before, "Remove … from today" was a link at the bottom of Replace's sheet, shown only in some cases. Replace's sheet now links to Remove.
+- **Two choices:** "Remove from today" or "Remove from today and N later workouts" (this day of the week, in this program).
+  - The sheet lists the exact weeks that change ("Day 1: Week 3, Week 5").
+  - It also lists the weeks that are kept and why ("Kept: Week 4 (started)").
+  - Nothing changes until you choose.
+- **History is never deleted:**
+  - Today's exercise is removed only if none of its sets is logged and it isn't rated. Otherwise it stays today ("It stays today: you've logged 2 sets of it today") and only later weeks are offered.
+  - A later week is changed only if its workout isn't completed, skipped or started, and the exercise there has no set (logged or not) and no rating.
+  - A workout is never left empty: a day's only exercise is kept (use Skip workout instead).
+  - Workouts hidden by an early light week are left alone.
+- **Checked again just before removing:** anything logged, rated or started since the sheet opened (on this phone or another) is kept, and the notice says how many.
+- **Undo** puts the same rows back (same ids, targets, positions and notes). No signal: nothing is removed (or undone), and it says so.
+- **Unchanged:** other exercises' targets, progression, the RIR schedule, Skip, Replace, and the exercise library. Library hide/delete is draft PR #87, kept separate.
+
+**Underneath**
+- `screens/workout.js`:
+  - a Remove button, plus `openRemove()`: a preview read of later rows with their day state, sets, ratings and the day's other exercises;
+  - a re-check of sets, ratings and day state just before `delete().in('id', …)`;
+  - pending queued edits for removed rows are dropped;
+  - Undo by upsert of the saved rows;
+  - the old link in Replace now opens this sheet.
+- `styles.css`: Remove gets the same 44 px target rule as Replace.
+- No database change. The existing "own rows" policy already lets a user delete their own planned rows, as "Remove from today" did since 1.15.0.
+- **Known limit:** the re-check and the delete are two requests. A set logged on another phone in the fraction of a second between them would be removed with its row. A server-side function that checks and deletes in one transaction would close this; it needs a migration and separate approval.
+- Tests:
+  - new `test/e2e/removeex269.py` (32 checks): the preview, today and later rows, history kept, the re-check, offline, Cancel, Undo (also offline), 320 px, keyboard. On 1.32.1 it fails at its first step (no Remove button).
+  - `test/e2e/midmeso150.py`: its "remove from today" checks follow the new sheet.
+  - `test/e2e/mock-supabase.js`: `__LATER`, `__SETS_OF`, `__DAYS_OF` hooks; deletes record their `.in()` ids; a single-row read honours `.eq()`.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change. Rows already removed stay removed; they can be put back by Replace/Add, or with Undo before leaving the workout.
+
 ## 1.32.1 — 2026-12-22 · One ✓ logs one set (owner decision 2026-12-22, UX-LOG-01; first, isolated part of workout UI cleanup PR 1)
 
 **For people using the app**
