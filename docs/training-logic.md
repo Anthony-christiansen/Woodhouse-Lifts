@@ -546,7 +546,7 @@ The ratings you give set **how big next week's jump is**. Since v1.10 each lift 
 | Workload **Easy** *and* recovery **Never got sore** *and* no joint pain (v1.9.1) | **Faster** — one extra step (not in 0-RIR weeks, §4.5) | **325 × 27** (+10 lb — the only case an automatic raise may pass +5 lb) | **70 × 13** (+2 reps) |
 | Workload **Easy** but you did get sore (or recovery not rated yet) | Normal | 320 × 27 | 70 × 12 |
 | Workload **Pretty good**, or no rating | Normal | 320 × 27 | 70 × 12 |
-| Workload **Pushed my limit** | **Slower** — smaller jump | **315 × 28** (same weight, +1 rep) | **70 × 11** (match last week) |
+| Workload **Pushed my limit** | **Slower** — reps before weight (v1.32.0, §4.3b) | **315 × 28** (same weight, +1 rep) | **70 × 12** (the effort step is kept; before v1.32.0: 70 × 11) |
 | Workload **Too much**, or joint pain 2+ | **Hold** | 315 × 27 | 70 × 11 |
 | Recovery **still beat up** (soreness 3), or performance down with soreness 2+ (v1.31.0, replaces the old RIR hold §5.1) | **Hold** | 315 × 27 | 70 × 11 |
 
@@ -573,6 +573,55 @@ How one lift's speed is decided when it has its own rating from last week:
 | Pretty good | Easy + never sore | Normal | This lift wasn't easy. |
 
 Examples (sled 315 × 27 at 2 RIR → 1 RIR this week, step 5 lb): exercise Easy + muscle Easy + never sore → **325**; exercise Pretty good + muscle Easy → **320**; exercise joint pain Moderate → **315** (hold). Set counts are unchanged by exercise ratings — they still come from the muscle rating (§5).
+
+#### 4.3b "Pushed my limit" progresses conservatively; one more rep at the same target (v1.32.0, owner decision 2026-12-21)
+
+**The owner's principle:** "Pushed my limit" means the workout was challenging. It does not mean your ability to do more hasn't improved. It is a reason to progress *conservatively*, never by itself a reason to hold both weight and reps. "Pretty good" is never less progressive than "Pushed my limit".
+
+**What was wrong before v1.32.0.** "Pushed" took one rep off the effort step. On a week whose target moved from 2 to 1 RIR, 70 × 10 stayed 70 × 10: the target came closer to failure but the suggestion didn't move. On weeks with the same target as last week (the paired weeks of 6–8-week blocks), "Pretty good" and "Pushed" both suggested last time's set again; only "Easy" added a rep.
+
+**Decision tree for one set** (each set on its own, from what you actually logged in that set last time; the prescribed RIR always comes from the schedule and is never changed):
+
+1. **Protective signals first** (unchanged): joint pain 2+ on the exercise, "Too much", still beat up (soreness 3), or performance down with soreness 2+ → **hold** last time's weight and reps (§4.3, §5.1).
+2. **Light week, or week 1 of a new block** → their own rules (§1.8, §4.0). No extra rep.
+3. **Target RIR closer to failure than last time** (e.g. 2 → 1): the effort step — one rep per RIR, or the lift's weight step (§4.0).
+   - "Pretty good": as before.
+   - "Pushed my limit": **reps at the same weight** (never weight first). If those reps would pass the top of the rep range, the **smallest** weight step instead, under the same caps.
+   - "Easy" (faster): unchanged, one extra rep or step.
+4. **Same target RIR as last time**: **one more rep at the same weight** for "Pretty good" and "Pushed my limit" alike, only when **all** of these hold:
+   - the rating was answered (exercise rating, or the muscle's when the lift has none) and joint pain was answered **none**, with no joint pain on the muscle;
+   - performance was not down, and the muscle was not still beat up;
+   - last time's reps did not **fall** or **stay flat** at the same or a lighter weight and the same or a closer target (a stall means the extra rep didn't happen: match last time first instead of asking again);
+   - last time's set had a prescription (a set with no RIR and no target gets no extra rep).
+   - No rating at all → last time's set, as before. "Easy" keeps its own single extra rep (not two).
+5. **At the top of the rep range**, the extra rep becomes the **smallest weight step** with the reps re-fitted to the heavier weight. The caps are unchanged: about 2.5 % a step, never more than +5 % a week, never past +20 % over the block's week 1, 2.5 lb grid (§4.5, §4.7). If even the smallest step is over those caps (70 → 75 lb dumbbells is +7 %), the set holds at the top of the range and the note says what the jump would take.
+6. **Sets never change because of either rating** (§5: "Pushed my limit" never adds a set; sets are added only for a repeated stall with good recovery).
+
+**Worked examples** (curl 8–15 reps, bench 6–10, leg press machine 8–15):
+
+| Last time | This week | Rating | Before v1.32.0 | v1.32.0 | Note shown |
+|---|---|---|---|---|---|
+| Curl 70 × 10 @ 2 | @ 2 | Pushed my limit | 70 × 10 | **70 × 11** | "Same weight, 11 reps — one more than last time at the same effort (2 reps short); log what you actually do" |
+| Curl 70 × 10 @ 2 | @ 2 | Pretty good | 70 × 10 | **70 × 11** | same |
+| Curl 70 × 10 @ 2 | @ 2 | Easy | 70 × 11 | 70 × 11 | "+1 extra rep — …" |
+| Curl 70 × 10 @ 2 | @ 2 | none | 70 × 10 | 70 × 10 | — |
+| Curl 70 × 10 @ 2 | @ 1 | Pushed my limit | 70 × 10 | **70 × 11** | "Same weight, 11 reps — today is 1 rep short instead of 2" |
+| Leg press 300 × 10 @ 2 | @ 1 | Pretty good / Pushed | 307.5 × 10 / 300 × 11 | 307.5 × 10 / 300 × 11 | Pushed: "Same weight, +1 rep — you pushed your limit …, so reps before weight" |
+| Leg press 300 × 10 @ 2 | @ 2 | Pretty good / Pushed | 300 × 10 | **300 × 11** | "one more than last time at the same effort" |
+| Bench 185 × 10 @ 2 (top) | @ 2 | Pretty good / Pushed | 185 × 10 | **187.5 × 9** | "Top of the 6–10 range — a small weight step instead of another rep; 9 reps at the heavier weight" |
+| Bench 185 × 10 @ 2 (top) | @ 1 | Pushed my limit | 185 × 10 (note wrongly said "+1 rep") | **187.5 × 10** | "+2.5 lb, same reps — smallest step: you pushed your limit …" |
+| Curl 70 × 15 @ 2 (top) | @ 2 or @ 1 | Pretty good / Pushed | 70 × 15 (Pushed's note wrongly said "+1 rep") | 70 × 15 | "top of the 8–15 range — 75 lb is +7 %, too big to add automatically …" |
+| Curl did 12 when 11 was suggested, @ 1 | @ 1 | Pretty good / Pushed | 70 × 12 | **70 × 13** | built on the 12 you actually did |
+| Curl 70 × 10 @ 2 | @ 2 | Pushed + performance down | 70 × 10 | 70 × 10 | "Same weight and reps — performance dropped last time; match last time before adding more" |
+| Curl 70 × 10 @ 2, reps flat or down | @ 2 | Pushed | 70 × 10 | 70 × 10 | "… your reps didn't go up / dropped last time …" |
+| Curl 70 × 10 @ 2 | any | Too much / joint pain 2+ / still beat up | 70 × 10 | 70 × 10 | "Holding — …" |
+| Leg press 45 × 14 @ 3 | @ 2 | Pretty good | 45 × 14 ("adding reps instead", but no rep) | **45 × 15** | "top of the 8–15 range — 47.5 lb is +6 %, too big to add automatically …": the effort step becomes the rep instead |
+
+**What does not change:** saved targets, logged sets and reps, the RIR schedule, the weekly and block caps, the 2.5 lb grid, the light week, set counts, and "Easy". The suggestion is only a starting value: you log what you actually did, and next week builds on that.
+
+**Tests:** `test/progression.test.mjs` (the owner's six scenarios plus "Pretty good ≥ Pushed" over every weight, rep and target combination; 6 of its 7 sections fail on 1.31.0), `test/e2e/pushed267.py` (the workout screen, per set; 5 of its 30 checks fail on 1.31.0), and the closed-loop simulation in `test/logic.test.mjs` (a plateaued lifter is not asked for a rep they keep missing).
+
+**Known limitation (unchanged, for a later review):** when the weekly cap trims a "Pretty good" weight raise on a two-RIR drop (67.5 → 70 lb machine, 10 reps @ 3 → @ 1), the suggestion keeps the same reps at the capped weight, a little less demanding than the drop asked for. "Pushed" in that case suggests 67.5 × 12.
 
 ### 4.5 Injury guardrails on increases and speed
 

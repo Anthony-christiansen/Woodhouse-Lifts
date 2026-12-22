@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=115';
-import { ic } from '../icons.js?v=115';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=115';
-import { plainError } from '../errors.js?v=115';
-import { toast, openSheet, closeSheet } from '../ui.js?v=115';
-import { conditioningCard } from '../screens/hybrid.js?v=115';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=115';
-import { isHybrid } from '../hybrid.js?v=115';
-import * as CM from '../cardio-measures.js?v=115';
-import { profile, setBuilder } from '../state.js?v=115';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=115';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=115';
+import * as L from '../logic.js?v=116';
+import { ic } from '../icons.js?v=116';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=116';
+import { plainError } from '../errors.js?v=116';
+import { toast, openSheet, closeSheet } from '../ui.js?v=116';
+import { conditioningCard } from '../screens/hybrid.js?v=116';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=116';
+import { isHybrid } from '../hybrid.js?v=116';
+import * as CM from '../cardio-measures.js?v=116';
+import { profile, setBuilder } from '../state.js?v=116';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=116';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=116';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -354,6 +354,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       unit: unit(), mode: modeFor(we),
       shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
       speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
+      declining: L.declining((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { inc: L.increment(we.exercises, unit()) }),
       poorRecovery: prevFb[we.exercises.muscle_group]?.soreness === 3,   // owner review: recovery outranks the minimum reps
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };
