@@ -115,6 +115,8 @@ input[type=number] { -moz-appearance: textfield; }
 input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input.sug { color: var(--muted); font-style: italic; }
+/* v1.32.1 (UX-LOG-01): a blank reps box shows the reps one ✓ logs, styled like a suggested weight */
+.set input[data-f="reps"]::placeholder { color: var(--muted); font-style: italic; opacity: 1; }
 label, .lbl { display: block; font-size: var(--fs-xs); color: var(--muted); margin: 10px 0 4px; }
 .pill { font-size: var(--fs-xs); padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; display: inline-block; }
 .pill.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }

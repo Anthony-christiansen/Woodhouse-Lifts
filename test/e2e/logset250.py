@@ -1,5 +1,6 @@
 # v1.23.1 (audits 2026-12-19 UX-01, UX-02, UX-03, UX-17, UX-19 / LOG-07): logging records what you did.
-#  - ✓ on a blank reps box never logs the suggestion silently: the first tap fills it and says what a second tap logs
+#  - v1.32.1 (owner decision 2026-12-22, UX-LOG-01, replaces v1.23.1's "tap ✓ again"): one ✓ on a blank reps box logs the
+#    suggested reps its label states; the full one-tap matrix is in onetap268.py
 #  - typed reps are logged with the target RIR ("12 at 2 RIR"); the Next-set bar shows and logs exactly that in one tap
 #  - review R75 (owner rule): RIR is the prescribed effort, never corrected — there is no set-1 "reps left" selector;
 #    an older set logged without RIR stays unrecorded when edited
@@ -31,12 +32,9 @@ async def main():
         ok('a logged set says it is logged', await pg.locator('[data-we="w1"] .set[data-idx="1"] .check').get_attribute('aria-pressed')=='true')
         bar=await pg.locator('#nextBar .nb-what').inner_text()
         ok('Next-set bar shows exactly what Log records, with the RIR', 'set 3' in bar and 'reps at 2 RIR' in bar, bar)
-        # UX-01: blank reps + ✓
-        await row.locator('.check').click(); await pg.wait_for_timeout(600)
-        ok('first ✓ on a blank reps box logs nothing', not [s for s in await pg.evaluate(SETS) if s.get('set_index')==3 and s.get('completed_at')])
-        sug=await row.locator('[data-f="reps"]').input_value()
-        t=await pg.evaluate("[...document.querySelectorAll('.toast')].map(x=>x.innerText).join('|')")
-        ok('…it fills the suggestion and says what a second tap logs', sug!='' and 'Tap ✓ again' in t and f'{sug} reps at 2 RIR' in t, (sug,t))
+        # UX-01 → UX-LOG-01 (v1.32.1): a typed number is logged as typed, in one ✓
+        sug=await row.locator('[data-f="reps"]').get_attribute('data-sug')
+        ok('the blank reps box shows the suggestion its ✓ would log', sug!='' and f'× {sug} reps at 2 RIR' in await row.locator('.check').get_attribute('aria-label'), sug)
         await row.locator('[data-f="reps"]').fill('12'); await row.locator('.check').click(); await pg.wait_for_timeout(900)
         w=[s for s in await pg.evaluate(SETS) if s.get('set_index')==3 and s.get('completed_at') and s.get('workout_exercise_id')=='w1']
         ok('typed reps are logged with the target RIR (12 at 2 RIR)', w and w[-1]['reps']==12 and w[-1]['rir']==2, w[-1:] )

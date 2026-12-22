@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=116';
-import { ic } from '../icons.js?v=116';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=116';
-import { plainError } from '../errors.js?v=116';
-import { toast, openSheet, closeSheet } from '../ui.js?v=116';
-import { conditioningCard } from '../screens/hybrid.js?v=116';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=116';
-import { isHybrid } from '../hybrid.js?v=116';
-import * as CM from '../cardio-measures.js?v=116';
-import { profile, setBuilder } from '../state.js?v=116';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=116';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=116';
+import * as L from '../logic.js?v=117';
+import { ic } from '../icons.js?v=117';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=117';
+import { plainError } from '../errors.js?v=117';
+import { toast, openSheet, closeSheet } from '../ui.js?v=117';
+import { conditioningCard } from '../screens/hybrid.js?v=117';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=117';
+import { isHybrid } from '../hybrid.js?v=117';
+import * as CM from '../cardio-measures.js?v=117';
+import { profile, setBuilder } from '../state.js?v=117';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=117';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=117';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -763,6 +763,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     b.setAttribute('aria-pressed', String(done));
     b.setAttribute('aria-label', done ? `Set ${row.dataset.idx} logged — tap to undo` : `Log set ${row.dataset.idx}: ${w ? `${w} ${unit()} × ` : ''}${reps || '?'} reps${rir != null ? ` at ${rir} RIR` : ''}`);
   }
+  // v1.32.1 (UX-LOG-01): a logged set is announced to screen readers with its numbers, without a visible toast
+  const announce = msg => { let el = document.getElementById('logLive');
+    if (!el) { el = document.createElement('div'); el.id = 'logLive'; el.className = 'sr-only'; el.setAttribute('aria-live', 'polite'); app.appendChild(el); }
+    el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 50); };
   function wireSet(we, row) {
     if (isCardio(we)) return wireCardio(we, row);
     labelCheck(we, row);
@@ -782,15 +786,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     if (row.classList.contains('done')) row.dataset.saved = sigOf(payloadFor(true)); // what the server already has
     const save = async (markDone, want) => {
       const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
-      // v1.23.1 (audit UX-01): never log the suggested reps silently. A first ✓ on a blank reps box puts the suggestion
-      // in the box and says what a second tap logs; the Next-set bar's button (which shows the numbers) logs in one tap.
-      if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done') && row._confirmSug) rIn.value = rIn.dataset.sug;   // confirmed (bar's Log)
-      if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done') && !row._confirmSug) {
-        rIn.value = rIn.dataset.sug; row._confirmSug = true; labelCheck(we, row); updateDirs(we, row);
-        const w = wIn.value, rir = rirFor(row);
-        return toast(`Tap ✓ again to log ${w ? `${w} ${unit()} × ` : ''}${rIn.value} reps${rir != null ? ` at ${rir} RIR` : ''} — or change the reps to what you did`);
-      }
-      row._confirmSug = false;
+      // v1.32.1 (owner decision 2026-12-22, UX-LOG-01): one ✓ logs one set. A blank reps box logs the suggested reps it
+      // shows (the ✓'s label says the exact numbers); typed reps are logged exactly as typed. Replaces v1.23.1's
+      // "tap ✓ again". No suggestion, or a weighted lift with no weight → it still asks (below), never invents a number.
+      if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done')) { rIn.value = rIn.dataset.sug; labelCheck(we, row); updateDirs(we, row); }
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
       if (markDone && done && reps == null) return toast('Enter reps first', true);
@@ -817,7 +816,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (row.dataset.again) { const w = row.dataset.again === 'done'; delete row.dataset.again; return save(false, w); }
       row.dataset.at = payload.completed_at || ''; wIn.classList.remove('sug');
       row.classList.toggle('done', done);
-      if (markDone && done) haptic();
+      if (markDone && done) { haptic(); row._loggedAt = Date.now(); announce(`Logged set ${row.dataset.idx}: ${fmtSet(row)}`); }
       updateDirs(we, row);
       const m = we.exercises.muscle_group;
       refreshTrend(we); refreshRateStatus();
@@ -831,7 +830,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       else if (setNote) toast(`${setNote} One set under last week is fine — rest a little longer and aim to match it next set.`, false, 4000);
       if (done && (markDone || want)) enforceRatings();          // v1.21.13: also after a mid-save ✓ is sent
     };
-    row.querySelector('.check').onclick = () => save(true);
+    // v1.32.1: a second tap right after a ✓ logged the set (a double tap) doesn't undo it; a deliberate later tap still does
+    row.querySelector('.check').onclick = () => { if (row.classList.contains('done') && Date.now() - (row._loggedAt || 0) < 700) return; save(true); };
     row.querySelectorAll('.dir').forEach(el => el.onclick = e => { if (!el.title) return; e.preventDefault(); e.stopPropagation(); toast(el.title, false, 3000); });
     row.querySelectorAll('input').forEach(i => { i.oninput = () => { i.classList.remove('sug'); if (i.dataset.f === 'weight') { i.dataset.typed = '1'; retarget(we, row); } updateDirs(we, row); }; i.onchange = () => save(false); });
     row.querySelector('[data-f="weight"]').addEventListener('change', () => {
@@ -955,7 +955,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       // v1.23.1 (audit UX-03): a new set is a new row — fresh identity (no server id), labels with its own number, no
       // carried save / RIR / pending state from the row it was copied from
       row.dataset.idx = idx; row.dataset.at = ''; row.dataset.sid = ''; row.dataset.rir = ''; row.dataset.key = we.id + ':' + idx;
-      ['saved', 'busy', 'again'].forEach(k => delete row.dataset[k]); row._confirmSug = false;
+      ['saved', 'busy', 'again'].forEach(k => delete row.dataset[k]); row._loggedAt = 0;
       row.classList.remove('done', 'queued', 'failed', 'saving'); row.querySelector('.n').textContent = idx;
       row.querySelectorAll('[aria-label]').forEach(e => e.setAttribute('aria-label', e.getAttribute('aria-label').replace(/\b(Set|Bout|set|bout) \d+/, (m0, w) => `${w} ${idx}`)));
       row.querySelectorAll('.dir').forEach(d => { d.className = 'dir'; d.textContent = ''; d.removeAttribute('title'); d.removeAttribute('aria-label'); });
@@ -1199,8 +1199,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     bar.querySelector('.nb-name').textContent = name; bar.querySelector('.nb-what').textContent = `Next: set ${r.dataset.idx} · ${fmtSet(r)}`; bar._row = r;
     bar.querySelector('#nbLog')?.setAttribute('aria-label', `Log ${name} set ${r.dataset.idx}: ${fmtSet(r)}`); };
   bar.querySelector('#nbGo').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center', behavior: 'smooth' }); r.querySelector('[data-f="weight"]')?.focus({ preventScroll: true }); };
-  // the bar shows the exact numbers, so its Log is the explicit one-tap confirmation (UX-01)
-  bar.querySelector('#nbLog').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center' }); r._confirmSug = true; r.querySelector('.check')?.click(); };
+  // the bar shows the exact numbers; its Log is the same one tap as the row's ✓
+  bar.querySelector('#nbLog').onclick = () => { const r = bar._row; if (!r) return; r.scrollIntoView({ block: 'center' }); r.querySelector('.check')?.click(); };
   app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"])').forEach(card => {
     if (foldInfo(card).complete && !preview) setFold(card, true); else { const b = card.querySelector('.fold-line'); if (b) b.hidden = true; }
     card.querySelector('.fold-line')?.addEventListener('click', () => setFold(card, !card.classList.contains('folded')));

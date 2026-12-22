@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.32.1', title: 'One tap logs a set', items: [
+    '<b>One ✓ logs the set.</b> If you leave the reps box as it is, the ✓ logs the reps it shows (the button says exactly what it will log, for example “70 lb × 10 reps at 2 RIR”). No more second tap.',
+    '<b>Did a different number?</b> Type it before the ✓ (or change it after). What you type is what’s logged, at the planned effort, and next week builds on it.',
+    '<b>A quick double tap logs one set</b> instead of logging and undoing it. A later tap on a logged set still undoes it, as before.',
+  ] },
   { v: '1.32.0', title: '“Pushed my limit” still moves you forward', items: [
     '<b>Rating a lift “Pushed my limit” no longer stops your progress.</b> When this week asks you to stop closer to failure, you still get the extra rep, at the same weight (reps before weight).',
     '<b>Same effort as last week? Try one more rep.</b> After “Pretty good” or “Pushed my limit”, the app suggests one more rep at the same weight, set by set. At the top of your rep range it adds the smallest weight step instead, within the usual limits.',

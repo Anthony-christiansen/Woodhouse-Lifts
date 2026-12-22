@@ -12,6 +12,29 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.32.1 — 2026-12-22 · One ✓ logs one set (owner decision 2026-12-22, UX-LOG-01; first, isolated part of workout UI cleanup PR 1)
+
+**For people using the app**
+- **One tap.** A ✓ on a set whose reps box is blank logs the suggested reps the box shows, at the prescribed RIR. Before, the first tap only filled the box and asked for a second tap ("Tap ✓ again"). The ✓'s label already states the exact numbers ("Log set 3: 70 lb × 10 reps at 2 RIR"), and the Next-set bar's Log is the same single tap.
+- **Typed reps are logged as typed** (10 suggested, 12 done → 12), always with the prescribed RIR. There is still no RIR control.
+- **Still asks, never invents:** no suggestion → "Enter reps first"; a weighted lift with no weight → "Enter the weight first".
+- **A fast double tap logs one set** instead of logging and then undoing it. A deliberate later tap still undoes, as before.
+- **The suggested reps are easier to see:** the blank reps box shows them in the same muted italic as a suggested weight, at full opacity.
+- **Screen readers** hear "Logged set 3: 70 lb × 10 reps at 2 RIR" after the tap, through a polite live region, with no extra visible toast.
+- **Unchanged:** suggestions and progression, the RIR schedule, the save payload, the offline queue and its idempotency, undo, ratings, and the saved/pending/failed states.
+
+**Underneath**
+- `screens/workout.js`:
+  - `save()` drops the `_confirmSug` two-tap branch;
+  - the ✓ ignores a second tap within 700 ms of logging;
+  - a new `announce()` (a hidden live region, `#logLive`).
+- `styles.css`: the reps placeholder style.
+- Tests:
+  - new `test/e2e/onetap268.py`: row ✓, typed reps, the Next-set bar, double tap and undo, offline then online, asks for reps or weight, no RIR control, the screen reader announcement. 23/23 on 1.32.1; on 1.32.0, 6 checks fail (one tap, the prompt, offline).
+  - `test/e2e/logset250.py`: its two "tap ✓ again" checks are replaced by the new rule.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; logging goes back to two taps.
+
 ## 1.32.0 — 2026-12-22 · "Pushed my limit" progresses conservatively; one more rep at the same target RIR (owner decision 2026-12-21)
 
 **For people using the app**
