@@ -12,6 +12,73 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.34.0 — 2026-12-22 · Conditioning, HIIT & plyometrics: drills logged by time, count or both (owner brief 2026-12-22)
+
+**For people using the app**
+- **One list, four groups:** Running sprints, Machine & HIIT, Footwork & agility, and Jumps & landings, on the Cardio page ("Sprints, HIIT & drills") and in Hybrid's "Add sprints, HIIT or drills".
+  - New footwork & agility drills: alternating bench toe taps, high knees, lateral shuffles, fast feet, forward / backward quick steps, agility ladder drills, jumping jacks.
+  - New jumps: forward / backward and side-to-side line hops, repeated two-foot hops, single-leg hops, tuck jumps. Lateral bounds are now "Skater jumps / lateral bounds".
+  - Battle ropes and heavy bag rounds are listed under Machine & HIIT, alongside jump rope and burpees.
+  - Each drill has a one-line "What is …?" explanation.
+- **Each drill asks only for what measures it:**
+  - Timed drills (toe taps, high knees, shuffles, fast feet …) ask for seconds. A count is optional where it means something (toe taps, jumping jacks). The others have no count box at all.
+  - Counted drills (snap-downs, vertical, box, tuck and broad jumps, drop landings) ask for reps or jumps, with no time box. Height, distance and landing quality stay optional.
+  - "Either" drills (pogo jumps, line hops, skater jumps, two-foot and single-leg hops, jump rope, burpees) take seconds, a count, or both.
+  - Single-leg hops are one leg per set, so they need left or right.
+- **Rows have honest names:** "+ sprint" for running sprints, "+ interval" for machine and timed work, "+ set" for jumps. Rows are no longer all called reps.
+- **The next row keeps settings, never results:** course, speed, incline, level, side and box height carry over. A carried time that would finish the row on its own (for example "30 s" on a timed drill) is shown as a hint, not filled in.
+- **Clear messages for a half-done or wrong row**, shown on the row and on Save: "needs reps", "needs left or right", "jumps must be a whole number 1–500". Nothing invalid or half-done is saved.
+- **Several drills in one workout:** Save adds a new session, and the saved ones are listed ("Logged here") with Edit.
+  - Edit reopens exactly that session (same client key).
+  - Its type is locked, so switching the dropdown can no longer overwrite a saved drill with another one.
+  - "New instead" starts a fresh one.
+  - Switching type with numbers typed asks before clearing those the new type doesn't use.
+- **Fixed:** jump rope and burpee intervals could never be saved, because they needed a count but no count box was shown. They now save with seconds, a count, or both.
+- **Hybrid:**
+  - The planned "Landing & jumps" item is now the same logger, showing only jumps: sets of jumps, timed sets, or both. There is no RPE box.
+  - Saving records the day's jumps: sets done, plus ground contacts where counted (1 per jump or landing; snap-down reps and timed sets add none).
+  - A jumps entry logged before 1.34.0 (contacts + RPE) is still shown as it was.
+  - Planned accelerations keep their one session and offer running sprints and machine intervals only.
+- **Hybrid safety checks see every impact activity:** jumps, footwork & agility drills, jump rope, burpees and sport practice, logged anywhere and whether timed or counted.
+  - They count for the next-day question, which now names the activity ("…after your last alternating bench toe taps?"), and for "worse → impact paused".
+  - Bike, rower, SkiErg, rope and bag intervals, and steady cardio, don't count.
+- **History** lists sprint, HIIT and drill sessions as logged ("2 intervals · 0:30 each (1:00 work)", "2 sets · 20 jumps", "2 sets · 8 hops left, 6 hops right").
+- **The week's Cardio page** has a "Sprints, HIIT & drills" card. Its seconds are not added to the cardio minutes, so a counted set of jumps never becomes invented minutes.
+- **"Last time"** for a drill shows facts only: no "better" or "worse" from time alone.
+- **No automatic progression:** jump counts, sets and seconds never go up by themselves, and Hybrid's jump prescription is unchanged. Nothing about RIR, lifting targets, mesocycles, steady cardio or sprint drop-off changed.
+
+**Underneath**
+- **No migration.** Uses `activity_sessions` / `activity_segments` and `save_activity_session` as they are:
+  - a row's seconds go in `duration_s` and its count in `reps`;
+  - the session's `reps` stays the number of rows (sprints / intervals / sets), as before;
+  - the session's `contacts` is the counted ground contacts, or null.
+  - Hybrid's jumps use slot `plyo`.
+  - Read-only check of production (no data changed): no saved session is affected by the new meanings.
+- `activity.js`:
+  - one `drill()` builder declares each drill's fields, what completes a row (`need`), its count label and contacts per count, impact, row word and description;
+  - new `PICKER` / `pickable` (the four groups), `countsForImpact`, `rowWord`, `repInvalid` / `repProblem` (plain-words messages), `drillTotals` / `drillLine` / `drillSummary` (nothing estimated), `DRILL_SLOTS`.
+  - `repComplete` honours `need` and the value limits. Sprint and machine rules are unchanged.
+- `screens/sprint.js`:
+  - several sessions per workout, day or (on the Cardio page) today;
+  - explicit Edit / New, with the type locked under a saved session;
+  - queued saves are listed and edited with the same client key;
+  - row hints; the info line.
+- `screens/hybrid.js`:
+  - the impact query no longer filters `category = 'athletic'`; the catalog decides;
+  - the jumps item mounts the logger (jumps only) and bridges to the day's `conditioning_logs` jumps row;
+  - accelerations and jumps rows both count once.
+- `screens/library.js` (History), `screens/home.js` (week's Cardio page), `screens/workout.js` (Cardio page card title), `styles.css` (the "Logged here" list, 44 px targets).
+- Tests:
+  - new `test/e2e/drills270.py` (60 checks): the four groups and drills, time-only / count-only / either, no pre-completed rows, several drills with Edit and locked type, partial / fractional / one-leg rows refused, jump rope time-only, Hybrid impact detection (toe taps and jump rope yes, bike no), the Hybrid jumps item and its day row, an older jumps row shown, History and the week page, "Last time", offline save + reload + edit with the same client key, 320 px, labels. On 1.33.0 it fails at its first drill.
+  - `test/activity.test.mjs`: the drill contracts, limits, totals (no estimates), impact classes and row words. On 1.33.0 it fails (no impact rule).
+  - `test/e2e/sprint248.py`: four groups; editing reuses the client key through Edit.
+
+**Rollback:**
+1. Revert the merge, bump the patch version and every `?v=`. There is no database step.
+2. Drill sessions saved meanwhile stay in `activity_sessions` and in "Download my data".
+   - 1.33.0 shows none of them in History, and treats the new types as unknown in the logger.
+   - Hybrid's jumps row keeps the sets and contacts written for those days.
+
 ## 1.33.0 — 2026-12-22 · Remove an exercise from today, or from today and every later eligible workout (owner decision 2026-12-22, UX-EX-01)
 
 **For people using the app**

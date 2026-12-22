@@ -601,6 +601,12 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .sprint-log [data-out] { flex-basis: 100%; }
 .sprint-log .sp-f { display: inline-flex; flex-direction: column; gap: 2px; }
 .sprint-log .sp-f span { line-height: 1; }
+/* v1.34.0: drills — what's logged here (Edit), and the "What is …?" line */
+.sprint-log .sp-saved { margin: 4px 0 6px; }
+.sprint-log .sp-saved-row { gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.sprint-log .sp-saved-row.on .small { font-weight: 600; }
+.sprint-log .sp-saved-row button, .sprint-log [data-newdrill] { min-height: 44px; }
+.sprint-log .sp-info summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 4px; }
 /* 1.23.4: staging copies only (env.js); never shown on the real site */
 .test-banner { position: sticky; top: 0; z-index: 1000; padding: 6px 12px; text-align: center; font-weight: 700; font-size: 14px;
   background: var(--warn-bg); color: var(--warn); border-bottom: 2px solid var(--warn-border); }

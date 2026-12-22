@@ -98,3 +98,38 @@ Conditioning logs and any converted legacy record are counted through `legacy_id
 2. **D1 — cardio logger.** Treadmill and assault-bike tiles, the library, intervals, comparisons, swapping, offline saves.
 3. **D2 — athletic work logger and Hybrid integration.** Separate entry points, and the conditioning card replaced by sessions.
 4. **E — reporting.** Totals exactly once, the weekly target from the split, history, and the full QA pass (mobile, offline, two accounts, legacy data, iOS checks).
+
+## 8. Drills: time, count or both (v1.34.0, owner brief 2026-12-22)
+
+**The row contract.** Every quick-logger activity says what one row is and what completes it. There is one builder (`drill()` in `activity.js`), so the logger, History and the Hybrid checks all read the same contract.
+
+| `track` | Completes a row | Examples | Count box |
+|---|---|---|---|
+| `time` | seconds | toe taps, high knees, shuffles, fast feet, quick steps, agility ladder, jumping jacks, battle ropes, heavy bag | optional where meaningful (taps, jacks); none otherwise |
+| `count` | the count (`reps`) | snap-downs, vertical / box / tuck / broad jumps, drop landings | always; no time box |
+| `either` | seconds **or** the count | pogo, line hops, skater jumps, two-foot / single-leg hops, jump rope, burpees | yes, next to seconds |
+
+- **Sided drills.** Single-leg hops need `side` = left or right ("both" isn't one leg).
+- **Limits** (`LIMITS`, inside the database's own): whole counts 1–500, seconds 1–3600, landing 0–2.
+- **Messages.** `repProblem` turns a half-done or invalid row into plain words.
+
+**Storage (no migration).**
+- On a segment: seconds go in `duration_s`, the count in `reps`, optional `height_cm` / `distance_m` / `landing_quality` / `side`.
+- On the session: `reps` = the number of rows, as before; `contacts` = counted ground contacts (`count.contacts` per count: 1 per jump or landing; snap-down reps, taps and timed sets add none).
+- Nothing is ever estimated from time.
+
+**Groups.** `PICKER` / `pickable()`: Running sprints, Machine & HIIT, Footwork & agility, Jumps & landings. Hybrid's planned jumps show only the jump group; planned accelerations show sprints and machine intervals.
+
+**Several per workout.**
+- The logger lists the sessions saved for the workout (or, on the Cardio page, today), including ones waiting in the offline queue.
+- Save adds a new session (a new `client_key`). Edit reopens exactly one, with its type locked.
+- Hybrid's planned accelerations stay one session (they fill the plan).
+
+**Impact.**
+- `countsForImpact(act)`: athletic activities plus jump rope, burpees and sport practice.
+- Hybrid's next-day question and "impact paused" read every done session of those, whichever slot or page it came from, timed or counted.
+- A workout's planned accelerations / jumps write their conditioning row too, and are counted once.
+
+**History.** `drillSummary` / `drillLine` give one factual line per session, in History and on the week's Cardio page. Drill seconds are not added to cardio minutes.
+
+**Progression.** None. Counts, sets and seconds never rise by themselves, and Hybrid's jump prescription is fixed per phase.

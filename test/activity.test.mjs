@@ -22,11 +22,13 @@ for (const g of ['Treadmill', 'Cycling', 'Outdoor', 'Machines', 'Low impact', 'C
 assert.deepEqual(A.CATALOG.filter(a => a.featured).map(a => a.key), ['treadmill', 'assault_bike']);
 assert.deepEqual(A.search('bike').slice(0, 1).map(a => a.key), ['assault_bike'], 'featured first in a search');
 assert.ok(A.search('row').some(a => a.key === 'rower'));
-assert.ok(A.CATALOG.filter(a => a.category === 'athletic').every(a => a.impact === 'high' && a.gate), 'athletic = high impact, gated');
+// v1.34.0: footwork & agility drills are athletic but moderate impact; every athletic entry stays gated and counts for Hybrid's impact checks
+assert.ok(A.CATALOG.filter(a => a.category === 'athletic').every(a => (a.impact === 'high' || (a.impact === 'moderate' && a.group === 'Footwork & agility')) && a.gate && A.countsForImpact(a)), 'athletic = high impact (footwork moderate), gated, counted for impact');
 assert.ok(A.BY_KEY.treadmill.fields.includes('incline_pct') && !A.BY_KEY.treadmill.fields.includes('rpm'), 'no irrelevant fields: treadmill has incline, not RPM');
 assert.ok(A.BY_KEY.assault_bike.fields.includes('rpm') && A.BY_KEY.assault_bike.fields.includes('watts') && !A.BY_KEY.assault_bike.fields.includes('incline_pct'));
 assert.ok(A.BY_KEY.rower.fields.includes('split_s'));
-assert.ok(A.BY_KEY.pogo_jumps.fields.includes('contacts') && A.BY_KEY.box_jump.fields.includes('height_cm'));
+// v1.34.0: jumps are counted (reps = jumps), one ground contact per jump declared by the catalog; height stays optional
+assert.ok(A.BY_KEY.pogo_jumps.fields.includes('reps') && A.BY_KEY.pogo_jumps.count.contacts === 1 && A.BY_KEY.box_jump.fields.includes('height_cm'));
 assert.ok(new Set(A.CATALOG.map(a => a.key)).size === A.CATALOG.length, 'unique keys');
 const c = A.customActivity({ name: 'Hill sprints at the park', fields: ['reps', 'time_s', 'bogus'] });
 assert.deepEqual(c.fields, ['reps', 'time_s'], 'custom: only known fields');
@@ -108,4 +110,56 @@ assert.ok(!A.repComplete({ speed_mps: 5 }, ts) && A.repComplete({ speed_mps: 5, 
 assert.ok(!A.repComplete({ incline_pct: 2 }, ts), 'incline alone is not a rep');
 assert.equal(A.repMissing({ distance_m: 18.3 }, os), 'time_s'); assert.equal(A.repMissing({}, os), '', 'untouched row: nothing to flag');
 assert.ok(A.repComplete({ watts: 700, duration_s: 10 }, ab) && !A.repComplete({ rpm: 90 }, ab));
+// ---------- v1.34.0 (owner brief 2026-12-22): conditioning, HIIT & plyometrics ----------
+const B = A.BY_KEY;
+// CAT-01: every drill the brief names, in the right group, with a description (info icon), an impact class and a row contract
+const want = { bench_toe_taps: 'Footwork & agility', high_knees: 'Footwork & agility', lateral_shuffle: 'Footwork & agility', fast_feet: 'Footwork & agility',
+  lateral_line_hops: 'Jumps & landings', lateral_bound: 'Jumps & landings', agility_ladder: 'Footwork & agility', quick_steps: 'Footwork & agility',
+  pogo_jumps: 'Jumps & landings', snap_down: 'Jumps & landings', box_jump: 'Jumps & landings', broad_jump: 'Jumps & landings', vertical_jump: 'Jumps & landings',
+  tuck_jump: 'Jumps & landings', line_hops: 'Jumps & landings', single_leg_hops: 'Jumps & landings', two_foot_hops: 'Jumps & landings', drop_landing: 'Jumps & landings', jumping_jacks: 'Footwork & agility' };
+for (const [k, g] of Object.entries(want)) { const a = B[k];
+  assert.ok(a && a.group === g && a.desc && a.track && a.impact !== 'low' && a.gate && A.needOf(a).length, `${k}: in ${g}, described, tracked, impact-classed`); }
+assert.deepEqual(A.PICKER.map(g => g[1]), ['Running sprints', 'Machine & HIIT', 'Footwork & agility', 'Jumps & landings']);
+assert.ok(A.pickable().every(a => A.PICKER.some(([g]) => g === a.pick)) && A.pickable().length >= 35, 'one dropdown, four groups');
+assert.ok(A.pickable(['jumps']).every(a => a.group === 'Jumps & landings'), 'Hybrid jumps: the jump list only');
+assert.ok(A.pickable().every(a => !a.fields.includes('session_rpe') && !a.fields.includes('effort_pct')), 'no RPE / % effort in any quick-logger form');
+// LOG-01: time-only, count-only and either — only the fields that measure the drill are required
+assert.ok(A.repComplete({ duration_s: 30 }, B.bench_toe_taps) && !A.repComplete({ reps: 40 }, B.bench_toe_taps), 'toe taps: seconds complete a row; a count alone does not');
+assert.ok(!B.high_knees.fields.includes('reps') && B.high_knees.fields.includes('duration_s'), 'high knees: seconds only, no count box');
+assert.ok(B.bench_toe_taps.count.optional && B.bench_toe_taps.fields.includes('reps'), 'toe taps: an optional count');
+assert.deepEqual(['pogo_jumps', 'lateral_bound', 'jump_rope_hiit'].map(k => ['duration_s', 'reps'].every(f => B[k].fields.includes(f))), [true, true, true], 'either: both boxes shown');
+assert.ok(A.repComplete({ reps: 10 }, B.pogo_jumps) && A.repComplete({ duration_s: 20 }, B.pogo_jumps) && A.repComplete({ reps: 10, duration_s: 20 }, B.pogo_jumps), 'pogo: jumps, seconds, or both');
+assert.ok(A.repComplete({ reps: 5 }, B.snap_down) && !A.repComplete({ duration_s: 20 }, B.snap_down), 'snap-downs: reps (no time needed)');
+assert.ok(!B.snap_down.fields.includes('duration_s') && B.snap_down.count.contacts === null, 'snap-down: no time box; reps are not jump contacts');
+assert.ok(!A.repComplete({ reps: 8 }, B.single_leg_hops) && !A.repComplete({ reps: 8, side: 'both' }, B.single_leg_hops) && A.repComplete({ reps: 8, side: 'left' }, B.single_leg_hops), 'single-leg: one leg per set');
+assert.equal(A.repProblem({ reps: 8 }, B.single_leg_hops), 'needs left or right');
+assert.equal(A.repProblem({ height_cm: 30 }, B.box_jump), 'needs jumps', 'height alone: still needs the jumps');
+assert.equal(A.repProblem({ landing_quality: 2 }, B.pogo_jumps), '', 'untouched counting fields: nothing flagged');
+// regression (defect 1): jump rope / burpee intervals could never be completed — a count box was required but never shown
+assert.ok(A.repComplete({ duration_s: 30 }, B.jump_rope_hiit) && A.repComplete({ duration_s: 30 }, B.burpee_hiit) && A.repComplete({ reps: 12 }, B.burpee_hiit));
+// invalid values are named, never saved (fractional jumps, 0 s, negative, absurd)
+assert.ok(!A.repComplete({ reps: 2.5 }, B.pogo_jumps) && /whole number/.test(A.repProblem({ reps: 2.5 }, B.pogo_jumps)));
+assert.ok(!A.repComplete({ duration_s: 0 }, B.high_knees) && !A.repComplete({ reps: -3 }, B.pogo_jumps) && !A.repComplete({ reps: 5000 }, B.pogo_jumps) && !A.repComplete({ duration_s: 99999 }, B.high_knees));
+assert.ok(A.repComplete({ reps: 5, landing_quality: 0 }, B.snap_down) && !A.repComplete({ reps: 5, landing_quality: 3 }, B.snap_down), 'landing 0 is a real answer; 3 is out of range');
+// totals: nothing is estimated — no count from time, no contacts from a timed set, snap-downs aren't contacts
+const tt = A.drillTotals([{ phase: 'work', done: true, duration_s: 30 }, { phase: 'work', done: true, duration_s: 30 }], B.bench_toe_taps);
+assert.deepEqual([tt.rows, tt.work_s, tt.count, tt.contacts], [2, 60, null, null]);
+const pj = A.drillTotals([{ phase: 'work', done: true, reps: 10 }, { phase: 'work', done: true, reps: 10 }, { phase: 'work', done: true, duration_s: 20 }], B.pogo_jumps);
+assert.deepEqual([pj.rows, pj.work_s, pj.count, pj.contacts], [3, 20, 20, 20], 'pogo: 2 × 10 jumps = 20 contacts; the timed set adds time, not a guessed count');
+assert.equal(A.drillTotals([{ phase: 'work', done: true, reps: 5 }], B.snap_down).contacts, null);
+const sl = A.drillTotals([{ phase: 'work', done: true, reps: 8, side: 'left' }, { phase: 'work', done: true, reps: 6, side: 'right' }], B.single_leg_hops);
+assert.deepEqual(sl.by_side, { left: 8, right: 6 });
+assert.equal(A.drillLine([{ phase: 'work', done: true, duration_s: 30 }, { phase: 'work', done: true, duration_s: 30 }], B.bench_toe_taps), '2 intervals · 0:30 each (1:00 work)');
+assert.equal(A.drillLine([{ phase: 'work', done: true, reps: 10 }, { phase: 'work', done: true, reps: 10 }], B.pogo_jumps), '2 sets · 20 jumps');
+assert.equal(A.drillLine(sl && [{ phase: 'work', done: true, reps: 8, side: 'left' }, { phase: 'work', done: true, reps: 6, side: 'right' }], B.single_leg_hops), '2 sets · 8 hops left, 6 hops right');
+// HYB-01: impact = sprints, jumps, footwork, jump rope, burpees, sport — whether timed or counted; machine HIIT and steady cardio aren't
+for (const k of ['bench_toe_taps', 'high_knees', 'lateral_shuffle', 'fast_feet', 'pogo_jumps', 'snap_down', 'open_sprint', 'jump_rope_hiit', 'burpee_hiit', 'jump_rope', 'sport_practice'])
+  assert.ok(A.countsForImpact(B[k]), `${k} counts as impact`);
+for (const k of ['assault_bike_sprint', 'rower_sprint', 'ski_erg_sprint', 'bike_sprint', 'battle_ropes', 'heavy_bag', 'treadmill', 'assault_bike', 'rower'])
+  assert.ok(!A.countsForImpact(B[k]), `${k} is not impact work`);
+// row words: a sprint, an interval or a set — never a fake "rep"
+assert.deepEqual(['open_sprint', 'assault_bike_sprint', 'bench_toe_taps', 'pogo_jumps', 'snap_down'].map(k => A.rowWord(B[k])), ['sprint', 'interval', 'interval', 'set', 'set']);
+// REG-01: existing sprint / machine contracts unchanged
+assert.ok(A.repComplete({ distance_m: 18.3, time_s: 3.1 }, B.open_sprint) && !A.repComplete({ distance_m: 18.3 }, B.open_sprint) && A.repComplete({ watts: 700, duration_s: 10 }, B.assault_bike_sprint));
+assert.ok(!A.pickable().some(a => a.key === 'treadmill' || a.key === 'assault_bike'), 'steady cardio machines stay out of the sprint / drill list');
 console.log('ACTIVITY RULES PASSED (units, catalog, custom, intervals + overrides, totals, internal load, like-for-like comparison, treadmill↔bike swap)');

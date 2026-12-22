@@ -1,14 +1,15 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=118';
-import { ic } from '../icons.js?v=118';
-import { esc, today as localToday } from '../format.js?v=118';
-import { plainError } from '../errors.js?v=118';
-import * as CM from '../cardio-measures.js?v=118';
-import { toast, openSheet, closeSheet } from '../ui.js?v=118';
-import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=118';
-import { check, go, unit } from '../app.js?v=118';
-import { sprintLogger, uuid } from './sprint.js?v=118';
+import * as H from '../hybrid.js?v=119';
+import { ic } from '../icons.js?v=119';
+import { esc, today as localToday } from '../format.js?v=119';
+import { plainError } from '../errors.js?v=119';
+import * as CM from '../cardio-measures.js?v=119';
+import * as A from '../activity.js?v=119';
+import { toast, openSheet, closeSheet } from '../ui.js?v=119';
+import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=119';
+import { check, go, unit } from '../app.js?v=119';
+import { sprintLogger, uuid } from './sprint.js?v=119';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -142,11 +143,13 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   // session") count as impact sessions too — for the next-day question and the "worse → impact paused" rule. A workout's
   // Accelerations item writes both records; it is counted once (its conditioning row).
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-  const acts = await sb.from('activity_sessions').select('id, workout_day_id, modality, category, status, performed_on, completed_at, next_day, copied_from')
-    .eq('category', 'athletic').eq('status', 'done').is('copied_from', null).gte('performed_on', since).then(r => r.data || [], () => []);
-  const bridged = new Set(logs.filter(l => l.kind === 'accel' && H.hasActivity(l)).map(l => l.workout_day_id));
-  const actImpact = acts.filter(a => a.category === 'athletic' && a.status === 'done' && !a.copied_from && a.workout_day_id !== day.id && !(a.workout_day_id && bridged.has(a.workout_day_id)))
-    .map(a => ({ id: a.id, src: 'activity', kind: 'sprint', next_day: a.next_day, performed_on: a.performed_on, created_at: a.completed_at }));
+  // v1.34.0 (brief HYB-01): EVERY impact activity counts — jumps, footwork & agility drills, jump rope, burpees, sport
+  // practice — whether it was logged with seconds, a count, or both (the catalog says which activities are impact work).
+  const acts = await sb.from('activity_sessions').select('id, workout_day_id, modality, name, category, status, performed_on, completed_at, next_day, copied_from')
+    .eq('status', 'done').is('copied_from', null).gte('performed_on', since).then(r => r.data || [], () => []);
+  const bridged = new Set(logs.filter(l => ['accel', 'plyo'].includes(l.kind) && H.hasActivity(l)).map(l => l.workout_day_id));
+  const actImpact = acts.filter(a => (a.category === 'athletic' || A.countsForImpact(A.BY_KEY[a.modality])) && a.status === 'done' && !a.copied_from && a.workout_day_id !== day.id && !(a.workout_day_id && bridged.has(a.workout_day_id)))
+    .map(a => ({ id: a.id, src: 'activity', kind: 'sprint', what: (A.BY_KEY[a.modality]?.name || a.name || '').toLowerCase(), next_day: a.next_day, performed_on: a.performed_on, created_at: a.completed_at }));
   const impact = [...logs.filter(l => ['walk_jog', 'accel', 'plyo'].includes(l.kind) && l.workout_day_id !== day.id && H.hasActivity(l)), ...actImpact]
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   // v1.26.0 (CAR-03): easy aerobic logs the machine's numbers (treadmill mph + incline, assault bike RPM …) in
@@ -168,9 +171,12 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   const poorSleep = !!Object.values(mine).find(l => l.poor_sleep);
   const deload = meso.weeks >= 3 && day.week === meso.weeks;
   const items = H.conditioningFor(phase, slot, { cleared: !!meso.hybrid?.impact_cleared, deload, poorSleep, worse });
+  // v1.34.0: a jumps row logged before 1.34.0 (contacts + RPE boxes) is shown as it was, read-only — never rewritten
+  const plyoEarlier = l => l.session_rpe != null || (l.contacts != null && l.reps == null)
+    ? `<div class="muted tiny" data-plyo-earlier>Logged earlier: ${[l.contacts != null ? `${l.contacts} jump contacts` : '', l.session_rpe != null ? `RPE ${l.session_rpe}` : ''].filter(Boolean).join(' · ')}</div>` : '';
   const itemHtml = it => { const l = mine[it.kind] || {}, done = H.hasActivity(l);   // v1.22.6 (WL-01): logged = activity recorded, not "a row exists"
     return `<div class="hyb-item ${done ? 'done' : ''}" data-kind="${it.kind}"${it.kind === 'aerobic' ? ` data-cm="${aerMk}"` : ''}><div class="row"><div class="grow"><b>${esc(it.title)}</b>${done ? ' <span class="pill on tiny-pill">logged</span>' : ''}<div class="muted small">${esc(it.detail)}</div></div></div>
-      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : it.kind === 'aerobic' ? aerobicHtml(it, l, done) : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
+      ${preview ? '' : it.kind === 'accel' ? '<div data-sprint-mount="accel"></div>' : it.kind === 'plyo' ? `${plyoEarlier(l)}<div data-sprint-mount="plyo"></div>` : it.kind === 'aerobic' ? aerobicHtml(it, l, done) : `<div class="hyb-fields">${FIELDS[it.kind].map(([f, ph, u]) => `<input ${f === 'activity' ? 'type="text" maxlength="60"' : `type="number" inputmode="decimal" min="0"${u === 'mi' ? ' step="0.1"' : ''}`} data-hf="${f}"${u ? ` data-u="${u}"` : ''} placeholder="${ph}" aria-label="${esc(it.title)} ${ph}" value="${esc(u ? fromMetres(l[f], u) : (l[f] ?? ''))}">`).join('')}
         <button class="sm ${done ? '' : 'primary'}" data-hsave="${it.kind}">${done ? 'Update' : 'Log'}</button></div>`}</div>`; };
   const before = items.filter(it => !AFTER_LIFTING.has(it.kind)), later = items.filter(it => AFTER_LIFTING.has(it.kind))
     .sort((x, y) => ['accel', 'plyo'].includes(y.kind) - ['accel', 'plyo'].includes(x.kind));   // sprints/jumps before steady cardio: freshest legs
@@ -178,7 +184,7 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   el.innerHTML = `<div class="card hyb-card" data-cond>
     <div class="row"><div class="grow"><b>${ic('heart')} Conditioning · phase ${phase}${deload ? ' · light week' : ''}</b>
       <div class="muted tiny">${slot === 'upper' ? 'Upper day' : 'Leg day'} · this week about ${H.weeklyAerobic(phase, { deload })} min easy aerobic in total</div></div></div>
-    ${ask && !preview ? `<div class="card info small mt6" id="ndAsk"><b>How did you feel the day after your last ${ask.kind === 'plyo' ? 'jumps' : ask.kind === 'accel' ? 'accelerations' : ask.kind === 'sprint' ? 'sprints' : 'walk-jog'}?</b>
+    ${ask && !preview ? `<div class="card info small mt6" id="ndAsk"><b>How did you feel the day after your last ${ask.kind === 'plyo' ? 'jumps' : ask.kind === 'accel' ? 'accelerations' : ask.kind === 'sprint' ? esc(ask.what || 'sprints') : 'walk-jog'}?</b>
       <div class="seg mt6">${['Fine', 'A bit sore or stiff', 'Worse (back, leg symptoms)'].map((t, i) => `<button type="button" data-nd="${i}">${t}</button>`).join('')}</div></div>` : ''}
     ${worse ? `<div class="card warn small mt6"><b>Impact paused.</b> Your symptoms were worse after recent impact work, so today is low-impact only. ${esc(H.STOP_RULES)}</div>` : ''}
     ${(laterHere ? items : before).map(itemHtml).join('')}
@@ -191,20 +197,29 @@ export async function conditioningCard(el, { meso, day, wes, preview, after }) {
   if (after) after.innerHTML = later.length ? `<div class="card hyb-card" data-cardio-after><b>${ic('heart')} ${later.some(it => it.kind === 'accel' || it.kind === 'plyo') ? 'Conditioning' : 'Cardio'} · after lifting</b>
     <div class="muted tiny">Done last so your lifts aren’t fatigued. Distance in miles (0.1 = a tenth), sprints in yards.</div>
     ${later.map(itemHtml).join('')}
-    ${preview ? '' : `<details class="mt6" data-extra-sprint><summary class="small">${ic('plus')} Add a sprint / HIIT session</summary><div data-sprint-mount="sprint"></div></details>`}</div>` : '';
+    ${preview ? '' : `<details class="mt6" data-extra-sprint><summary class="small">${ic('plus')} Add sprints, HIIT or drills</summary><div data-sprint-mount="sprint"></div></details>`}</div>` : '';
   // v1.23.0: sprints are logged rep by rep with the numbers that measure them (speed, time, watts …), never RPE
   // HYB-01 / F4: the plan's gates are advice — what you actually did is always loggable (any sprint or HIIT type).
   const advice = !meso.hybrid?.impact_cleared ? 'Your plan has impact work off until you confirm clearance — log what you did; machine intervals are the low-impact choice.'
     : worse ? 'Impact paused: symptoms were worse after recent impact work. Log what you did; keep it low-impact until they settle.'
     : poorSleep ? 'Slept poorly: the plan skips sprints and hard intervals today — keep anything you do easy.'
     : deload ? 'Light week: keep any intervals short and easy.' : null;
-  const mountSprint = (box, slot) => box && sprintLogger(box, { meso, day, slot, advice: slot === 'accel' ? null : advice, units: unit() === 'kg' ? 'metric' : 'imperial',
+  // v1.34.0: planned accelerations = running sprints / machine intervals, one session; planned jumps = the jump list,
+  // as many drills as you did (sets of jumps, timed sets, or both) — never an RPE box, never a target that grows by itself
+  const mountSprint = (box, slot) => box && sprintLogger(box, { meso, day, slot, advice: slot === 'accel' || slot === 'plyo' ? null : advice, units: unit() === 'kg' ? 'metric' : 'imperial',
+    groups: slot === 'accel' ? ['sprints', 'hiit'] : slot === 'plyo' ? ['jumps'] : undefined, multi: slot !== 'accel',
     // the clearance / next-day checks read conditioning rows: a saved sprint session also marks today's sprint row as done
     onSaved: slot === 'accel' ? async ({ segments }) => { await durableWrite({ kind: 'upsert', table: 'conditioning_logs', onConflict: 'workout_day_id,kind',
-      values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: 'accel', reps: segments.length, distance_m: segments[0]?.distance_m ?? null, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString() } }); } : null })
+      values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: 'accel', reps: segments.length, distance_m: segments[0]?.distance_m ?? null, poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString() } }); }
+    : slot === 'plyo' ? async ({ saved }) => { const sets = saved.reduce((n, x) => n + (x.activity_segments || []).filter(g => g.phase === 'work').length, 0);
+      const c = saved.reduce((n, x) => n + (A.drillTotals(x.activity_segments || [], A.BY_KEY[x.modality]).contacts || 0), 0);
+      // the day's jumps row (what the week and the next-day check read): sets done + known ground contacts; a legacy RPE stays
+      await durableWrite({ kind: 'upsert', table: 'conditioning_logs', onConflict: 'workout_day_id,kind',
+        values: { mesocycle_id: meso.id, workout_day_id: day.id, kind: 'plyo', reps: Math.max(1, Math.min(60, sets)), contacts: c > 0 ? Math.min(400, c) : (mine.plyo?.contacts ?? null), poor_sleep: el.querySelector('#hybSleep')?.checked || false, updated_at: new Date().toISOString() } }); }
+    : null })
     .catch(e => { console.error(e); box.innerHTML = '<div class="muted small">Couldn’t load the sprint log.</div>'; });
   if (!preview) [el, after].filter(Boolean).forEach(c => c.querySelectorAll('[data-sprint-mount]').forEach(b => {
-    if (b.dataset.sprintMount === 'accel') mountSprint(b, 'accel');
+    if (b.dataset.sprintMount === 'accel' || b.dataset.sprintMount === 'plyo') mountSprint(b, b.dataset.sprintMount);
     else b.closest('details')?.addEventListener('toggle', function once() { mountSprint(b, 'sprint'); this.removeEventListener('toggle', once); });
   }));
   if (preview) return;

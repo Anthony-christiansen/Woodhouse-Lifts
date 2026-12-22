@@ -3,16 +3,16 @@
 // twice: experience, session length and the detail level go to the account (and this phone), equipment and sore
 // spots to the profile (the same saves Settings uses). Goal and days only fill in the builder. The plan itself still
 // comes from the existing builder and engine; this screen calculates nothing.
-import * as L from '../logic.js?v=118';
-import { esc } from '../format.js?v=118';
-import { ic } from '../icons.js?v=118';
-import { toast } from '../ui.js?v=118';
-import { profile, setProfile, setBuilder } from '../state.js?v=118';
-import { sb, session, setSession, isNetErr } from '../net.js?v=118';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=118';
-import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=118';
-import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=118';
-import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=118';
+import * as L from '../logic.js?v=119';
+import { esc } from '../format.js?v=119';
+import { ic } from '../icons.js?v=119';
+import { toast } from '../ui.js?v=119';
+import { profile, setProfile, setBuilder } from '../state.js?v=119';
+import { sb, session, setSession, isNetErr } from '../net.js?v=119';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail } from '../detail.js?v=119';
+import { $, $$, app, go, loadExercises, setHeader } from '../app.js?v=119';
+import { EQUIPMENT, areaGrid, toggleArea, myAreas } from './library.js?v=119';
+import { freshBuilder, lsGet0, lsSet0 } from './mesos.js?v=119';
 
 // Plain-language labels (draft for the owner's review). Keys are the app's existing goal / experience ids.
 export const GOAL_CHOICES = [

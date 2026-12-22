@@ -1,17 +1,18 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=118';
-import * as LEARN from '../learn.js?v=118';
-import * as MD from '../md.js?v=118';
-import { ic } from '../icons.js?v=118';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=118';
-import { plainError } from '../errors.js?v=118';
-import { toast } from '../ui.js?v=118';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=118';
-import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=118';
-import { collectExport, downloadJson, totalRows } from '../export.js?v=118';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=118';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=118';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=118';
+import * as L from '../logic.js?v=119';
+import * as LEARN from '../learn.js?v=119';
+import * as MD from '../md.js?v=119';
+import * as A from '../activity.js?v=119';
+import { ic } from '../icons.js?v=119';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=119';
+import { plainError } from '../errors.js?v=119';
+import { toast } from '../ui.js?v=119';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=119';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=119';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=119';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=119';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=119';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=119';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -74,11 +75,19 @@ export async function renderHistory() {
   const days = check(await sb.from('workout_days').select('id, week, day_index, label, completed_at, mesocycles(name), workout_exercises(id, sets(id, completed_at))')
     .not('completed_at', 'is', null).is('copied_from', null).order('completed_at', { ascending: false }).limit(100));   // v1.22.0: a fork's copies are the same workouts
   const cardio = check(await sb.from('cardio_sessions').select('*').order('performed_on', { ascending: false }).limit(100));
-  const items = [...days.filter(d => d.completed_at).map(d => ({ t: d.completed_at, kind: 'lift', d })), ...cardio.map(c => ({ t: c.performed_on + 'T12:00:00', kind: 'cardio', c }))]
+  // v1.34.0 (brief HIST-01): sprint, HIIT and drill sessions (the quick logger, Hybrid's accelerations and jumps) are
+  // history too — shown with what was actually logged (time, count, or both). Machine numbers saved alongside a cardio
+  // item or Hybrid's easy aerobic aren't repeated here (those already show as the workout / cardio entry).
+  const drills = await sb.from('activity_sessions').select('id, modality, name, slot, performed_on, completed_at, workout_day_id, activity_segments(idx, phase, done, duration_s, reps, contacts, side, distance_m, time_s, speed_mps, watts, split_s)')
+    .in('slot', A.DRILL_SLOTS).eq('status', 'done').is('copied_from', null).order('performed_on', { ascending: false }).limit(100).then(r => r.data || [], () => []);
+  const items = [...days.filter(d => d.completed_at).map(d => ({ t: d.completed_at, kind: 'lift', d })), ...cardio.map(c => ({ t: c.performed_on + 'T12:00:00', kind: 'cardio', c })),
+    ...drills.map(a => ({ t: a.completed_at || a.performed_on + 'T12:00:00', kind: 'drill', a }))]
     .sort((a, b) => b.t.localeCompare(a.t));
   app.innerHTML = items.length ? items.map(it => it.kind === 'lift'
     ? `<button class="list-btn" data-go="#/workout/${it.d.id}"><span class="list-ico">${ic('dumbbell')}</span><div class="grow"><b>${esc(it.d.mesocycles?.name)} · Wk ${it.d.week} ${esc(dayName(it.d))}</b>
         <div class="muted small">${new Date(it.t).toLocaleDateString()} · ${it.d.workout_exercises.reduce((a, w) => a + w.sets.filter(s => s.completed_at).length, 0)} sets</div></div>›</button>`
+    : it.kind === 'drill' ? `<div class="list-btn" data-drill><span class="list-ico">${ic('zap')}</span><div class="grow"><b>${esc(A.BY_KEY[it.a.modality]?.name || it.a.name || 'Drill')}</b>
+        <div class="muted small">${it.a.performed_on} · ${esc(A.drillSummary(it.a))}</div></div></div>`
     : `<div class="list-btn"><span class="list-ico">${ic('heart')}</span><div class="grow"><b>${esc(it.c.activity)}</b>
         <div class="muted small">${it.c.performed_on} · ${fmt(it.c.minutes)} min · RPE ${it.c.rpe} · load ${fmt(L.cardioLoad(it.c))}</div></div></div>`).join('')
     : '<p class="muted">Nothing logged yet.</p>';

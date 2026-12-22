@@ -1,12 +1,13 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=118';
-import { ic } from '../icons.js?v=118';
-import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=118';
-import { toast, openSheet, closeSheet } from '../ui.js?v=118';
-import { profile } from '../state.js?v=118';
-import { sb, saveState } from '../net.js?v=118';
-import { mesoWeekRir } from '../app.js?v=118';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, weekEffortText, weekRirLabel, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=118';
+import * as L from '../logic.js?v=119';
+import * as A from '../activity.js?v=119';
+import { ic } from '../icons.js?v=119';
+import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=119';
+import { toast, openSheet, closeSheet } from '../ui.js?v=119';
+import { profile } from '../state.js?v=119';
+import { sb, saveState } from '../net.js?v=119';
+import { mesoWeekRir } from '../app.js?v=119';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, weekEffortText, weekRirLabel, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=119';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {
@@ -317,7 +318,11 @@ export async function renderStats(kind, arg) {
   if (kind === 'cardio') {
     const iso = isIso(arg) ? arg : isoDay(weekStart()); const [a, b] = range(iso);
     setHeader('Cardio', '#/', 'home');
-    const [cs, ws] = await Promise.all([cardioSince(iso), workoutCardioSince(a.toISOString())]);
+    const [cs, ws, drills] = await Promise.all([cardioSince(iso), workoutCardioSince(a.toISOString()),
+      // v1.34.0 (brief HIST-01): sprint / HIIT / drill sessions of the week, as logged (their seconds aren't added to the
+      // minutes above, so a counted-only set of jumps is never turned into made-up cardio time)
+      sb.from('activity_sessions').select('id, modality, name, performed_on, activity_segments(idx, phase, done, duration_s, reps, contacts, side, distance_m, time_s, speed_mps, watts, split_s)')
+        .in('slot', A.DRILL_SLOTS).eq('status', 'done').is('copied_from', null).gte('performed_on', iso).lt('performed_on', isoDay(b)).order('performed_on', { ascending: false }).then(r => r.data || [], () => [])]);
     const items = cardioItems(cs, ws).filter(c => c.date >= iso && c.date < isoDay(b)).sort((p, q) => q.date.localeCompare(p.date));
     const mins = items.reduce((t, c) => t + c.minutes, 0), load = items.reduce((t, c) => t + L.cardioLoad(c), 0);
     const byA = {}; for (const c of items) { const k = c.name; (byA[k] = byA[k] || { n: 0, min: 0 }); byA[k].n++; byA[k].min += c.minutes; }
@@ -325,6 +330,7 @@ export async function renderStats(kind, arg) {
       <div class="grid2"><div class="card stat"><span class="muted small">Minutes</span><span class="big">${fmt(mins)}</span></div><div class="card stat"><span class="muted small">Load (RPE × min)</span><span class="big">${fmt(load)}</span></div></div>
       ${items.length ? `<div class="card"><b>By activity</b>${Object.entries(byA).map(([k, v]) => `<div class="mover"><span>${esc(k)}</span><span class="muted small">${v.n}× · ${fmt(v.min)} min</span></div>`).join('')}</div>
       <div class="card"><b>Sessions</b>${items.map(c => `<div class="mover"><span>${esc(c.name)} <span class="muted tiny">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][(new Date(c.date + 'T12:00').getDay() + 6) % 7]}</span></span><span class="muted small">${fmt(c.minutes)} min${c.rpe ? ` · RPE ${c.rpe}` : ''}</span></div>`).join('')}</div>` : '<p class="muted center">No cardio this week.</p>'}
+      ${drills.length ? `<div class="card" data-week-drills><b>Sprints, HIIT & drills</b>${drills.map(d => `<div class="mover"><span>${esc(A.BY_KEY[d.modality]?.name || d.name || 'Drill')} <span class="muted tiny">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][(new Date(d.performed_on + 'T12:00').getDay() + 6) % 7]}</span></span><span class="muted small">${esc(A.drillSummary(d))}</span></div>`).join('')}</div>` : ''}
       <button class="ghost block" data-go="#/cardio">Log cardio / all cardio ›</button>`;
     return wire();
   }

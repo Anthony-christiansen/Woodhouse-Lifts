@@ -41,6 +41,15 @@ const F = {
   timed: ['reps', 'distance_m', 'time_s', 'side'],
 };
 const A = (key, name, group, fields, measures, extra = {}) => ({ key, name, group, fields, measures, category: 'cardio', modes: ['steady', 'intervals', 'tempo', 'easy', 'custom'], impact: 'low', ...extra });
+// v1.34.0: one builder for timed / counted drills, so every drill declares the same contract (fields, what completes a
+// row, units, impact, row label) and the logger, history and Hybrid checks all read it from here.
+function drill(key, name, group, pick, track, count, opt, desc, x = {}) {
+  const t = track !== 'count' ? ['duration_s'] : [], c = count ? ['reps'] : [];
+  const fields = [...(track === 'count' ? c : [...t, ...c]), ...opt, ...(x.sided ? ['side'] : [])];
+  const need = (track === 'count' ? [['reps']] : track === 'time' ? [['duration_s']] : [['duration_s'], ['reps']]).map(n => x.sided ? [...n, 'side'] : n);
+  return { key, name, group, pick, fields, measures: [...(count ? ['reps'] : []), ...(track !== 'count' ? ['duration_s'] : []), ...opt.filter(f => f !== 'landing_quality')],
+    category: 'athletic', modes: ['drill'], track, count, need, desc, impactDrill: true, ...x };
+}
 export const CATALOG = [
   // treadmill (featured)
   A('treadmill', 'Treadmill', 'Treadmill', F.run, ['speed_mps', 'incline_pct', 'duration_s'], { featured: true, equipment: 'Treadmill', impact: 'moderate' }),
@@ -69,17 +78,41 @@ export const CATALOG = [
   A('aqua_jog', 'Aqua jogging', 'Low impact', ['duration_s'], ['duration_s']),
   A('easy_recovery', 'Easy recovery cardio', 'Low impact', ['duration_s'], ['duration_s'], { modes: ['easy'] }),
   // general conditioning (rounds / circuits — not interchangeable with steady minutes)
-  A('jump_rope', 'Jump rope', 'Conditioning', F.rounds, ['reps', 'duration_s'], { modes: ['intervals', 'custom'], impact: 'moderate' }),
-  A('heavy_bag', 'Heavy bag rounds', 'Conditioning', F.rounds, ['duration_s'], { modes: ['intervals', 'custom'] }),
+  A('jump_rope', 'Jump rope', 'Conditioning', F.rounds, ['reps', 'duration_s'], { modes: ['intervals', 'custom'], impact: 'moderate', impactDrill: true }),
+  A('heavy_bag', 'Heavy bag rounds', 'Conditioning', ['duration_s'], ['duration_s'], { modes: ['intervals', 'custom'], pick: 'hiit', row: 'interval', track: 'time', need: [['duration_s']] }),
   A('sled', 'Sled push / pull', 'Conditioning', ['reps', 'distance_m', 'level'], ['level', 'distance_m'], { modes: ['intervals', 'custom'], note: 'level = sled load' }),
-  A('battle_ropes', 'Battle ropes', 'Conditioning', F.rounds, ['duration_s'], { modes: ['intervals', 'custom'] }),
-  A('sport_practice', 'Sport practice / soccer', 'Conditioning', ['duration_s'], ['duration_s'], { modes: ['custom'], impact: 'high', gate: 'accel' }),
+  A('battle_ropes', 'Battle ropes', 'Conditioning', ['duration_s'], ['duration_s'], { modes: ['intervals', 'custom'], pick: 'hiit', row: 'interval', track: 'time', need: [['duration_s']] }),
+  A('sport_practice', 'Sport practice / soccer', 'Conditioning', ['duration_s'], ['duration_s'], { modes: ['custom'], impact: 'high', gate: 'accel', impactDrill: true }),
   // athletic / impact (prescribed by the Hybrid plan; never counted as steady cardio)
-  ...[['pogo_jumps', 'Pogo jumps', F.jump, ['contacts', 'landing_quality']], ['snap_down', 'Snap-down landings', F.jump, ['reps', 'landing_quality']],
-    ['vertical_jump', 'Vertical jumps', F.jump, ['height_cm', 'landing_quality']], ['broad_jump', 'Broad jumps', ['reps', 'distance_m', 'landing_quality'], ['distance_m', 'landing_quality']],
-    ['box_jump', 'Box jumps (step down)', F.jump, ['height_cm', 'landing_quality']], ['drop_landing', 'Drop landings', F.jump, ['height_cm', 'landing_quality']],
-    ['lateral_bound', 'Lateral bounds', ['reps', 'distance_m', 'side', 'landing_quality'], ['distance_m', 'landing_quality']],
-  ].map(([k, n, f, m]) => ({ key: k, name: n, group: 'Jumps & landings', fields: f, measures: m, category: 'athletic', modes: ['drill'], impact: 'high', gate: 'plyo' })),
+  // v1.34.0 (owner brief 2026-12-22 "Conditioning, HIIT & Plyometrics"): a row is a SET of jumps or a timed INTERVAL —
+  // never a made-up rep. `track` says what one row needs: 'count' (jumps / landings, no time needed), 'time' (seconds,
+  // no count needed) or 'either' (seconds, a count, or both). `count.label` names what is counted; `count.contacts` is
+  // the ground contacts one of them makes (1 for a jump or a landing; null = not a jump contact, e.g. a snap-down rep or
+  // a toe tap). Nothing is ever inferred from time. Extra measures (height, distance, landing 0–2) stay optional.
+  ...[
+    ['pogo_jumps', 'Pogo jumps', 'either', { label: 'jumps', contacts: 1 }, [], 'Small, quick bounces mostly from the ankles — knees soft, as little time on the ground as you can.'],
+    ['line_hops', 'Forward / backward line hops', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops forward and back over a line, quick and light.'],
+    ['lateral_line_hops', 'Side-to-side line hops', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops side to side over a line, quick and light.'],
+    ['lateral_bound', 'Skater jumps / lateral bounds', 'either', { label: 'jumps', contacts: 1 }, [], 'Jump sideways from one leg and land on the other, then back; each landing counts once.'],
+    ['two_foot_hops', 'Repeated two-foot hops', 'either', { label: 'hops', contacts: 1 }, [], 'Continuous small two-foot hops forward, landing softly each time.'],
+    ['single_leg_hops', 'Single-leg hops', 'either', { label: 'hops', contacts: 1 }, [], 'Hops on one leg — log each leg as its own set.', { sided: true }],
+    ['snap_down', 'Snap-down landings', 'count', { label: 'reps', contacts: null }, ['landing_quality'], 'From tall with arms up, drop fast into a balanced athletic landing. Practises absorbing force; there may be no jump.'],
+    ['vertical_jump', 'Vertical jumps', 'count', { label: 'jumps', contacts: 1 }, ['height_cm', 'landing_quality'], 'Jump straight up and land softly in the same spot.'],
+    ['box_jump', 'Box jumps (step down)', 'count', { label: 'jumps', contacts: 1 }, ['height_cm', 'landing_quality'], 'Jump onto a box, stand up, step down — no jumping down.'],
+    ['tuck_jump', 'Tuck jumps', 'count', { label: 'jumps', contacts: 1 }, ['landing_quality'], 'Jump up and bring the knees toward the chest, then land softly.'],
+    ['broad_jump', 'Broad jumps', 'count', { label: 'jumps', contacts: 1 }, ['distance_m', 'landing_quality'], 'Two-foot jump forward as far as you can control, and stick the landing.'],
+    ['drop_landing', 'Drop landings', 'count', { label: 'landings', contacts: 1 }, ['height_cm', 'landing_quality'], 'Step off a low box and land on both feet, quiet and balanced.'],
+  ].map(([k, n, track, count, opt, desc, x = {}]) => drill(k, n, 'Jumps & landings', 'jumps', track, count, opt, desc, { impact: 'high', gate: 'plyo', row: 'set', ...x })),
+  // v1.34.0: footwork & agility — timed by default; a count only where the movement has a meaningful one
+  ...[
+    ['bench_toe_taps', 'Alternating bench toe taps', 'time', { label: 'taps', contacts: null, optional: true }, 'Tap the top of a low step or bench with one foot, then the other — quick and light.'],
+    ['high_knees', 'High knees', 'time', null, 'Run in place, driving each knee up toward hip height.'],
+    ['fast_feet', 'Fast feet', 'time', null, 'Tiny, very quick steps in place on the balls of your feet.'],
+    ['lateral_shuffle', 'Lateral shuffles', 'time', null, 'Side-to-side shuffle in a low athletic stance, without crossing your feet.'],
+    ['quick_steps', 'Forward / backward quick steps', 'time', null, 'Short, quick steps forward then back, staying on the balls of your feet.'],
+    ['agility_ladder', 'Agility ladder drills', 'time', null, 'Quick-foot patterns through a ladder (or lines on the ground).'],
+    ['jumping_jacks', 'Jumping jacks', 'time', { label: 'reps', contacts: 1, optional: true }, 'Jump the feet out while the arms go up, then back in.'],
+  ].map(([k, n, track, count, desc]) => drill(k, n, 'Footwork & agility', 'footwork', track, count, [], desc, { impact: 'moderate', gate: 'accel', row: 'interval' })),
   // Sprints & HIIT (v1.23.0, owner request): every option is judged by OUTPUT, never by RPE or "% effort" — a day that feels
   // harder but isn't faster is not progress. `output` says how one rep's performance is read (higher = better):
   //   belt  treadmill speed held for the rep          pace  distance ÷ time (open, hill, flying, track, sled)
@@ -98,19 +131,28 @@ export const CATALOG = [
     ['sled_sprint', 'Sled sprints', ['reps', 'level', 'distance_m', 'time_s'], ['time_s', 'level'], 'pace', { note: 'level = sled load' }],
     ['deceleration', 'Deceleration (stop on a line)', ['reps', 'distance_m', 'landing_quality'], ['distance_m', 'landing_quality'], 'none', { lowerBetterDist: true }],
   ].map(([k, n, f, m, out, x = {}]) => ({ key: k, name: n, group: 'Sprints & HIIT', fields: f.filter(z => z !== 'reps_steps'), measures: m, output: out, objective: true,
-      category: 'athletic', modes: x.modes || ['drill'], impact: 'high', gate: 'accel', ...x })),
+      category: 'athletic', modes: x.modes || ['drill'], impact: 'high', gate: 'accel', pick: 'sprints', row: 'sprint', ...x })),
   ...[
     ['assault_bike_sprint', 'Assault bike sprints', ['reps', 'duration_s', 'watts', 'rpm', 'calories'], ['watts', 'calories', 'rpm'], 'power', { equipment: 'Assault bike' }],
     ['bike_sprint', 'Bike sprints (spin / upright)', ['reps', 'duration_s', 'watts', 'rpm', 'level'], ['watts', 'rpm'], 'power'],
     ['rower_sprint', 'Rower sprints', ['reps', 'duration_s', 'distance_m', 'split_s', 'watts'], ['split_s', 'watts', 'distance_m'], 'split', { equipment: 'Rower' }],
     ['ski_erg_sprint', 'SkiErg sprints', ['reps', 'duration_s', 'distance_m', 'split_s', 'watts'], ['split_s', 'watts', 'distance_m'], 'split', { equipment: 'SkiErg' }],
-    ['jump_rope_hiit', 'Jump rope intervals', ['reps', 'duration_s'], ['reps'], 'count', { impact: 'moderate', note: 'reps = skips per interval' }],
-    ['burpee_hiit', 'Burpee intervals', ['reps', 'duration_s'], ['reps'], 'count', { impact: 'moderate', note: 'reps per interval' }],
+    ['jump_rope_hiit', 'Jump rope intervals', ['duration_s', 'reps'], ['reps'], 'count', { impact: 'moderate', impactDrill: true, track: 'either', count: { label: 'skips', contacts: 1 }, need: [['duration_s'], ['reps']] }],
+    ['burpee_hiit', 'Burpee intervals', ['duration_s', 'reps'], ['reps'], 'count', { impact: 'moderate', impactDrill: true, track: 'either', count: { label: 'reps', contacts: null }, need: [['duration_s'], ['reps']] }],
   ].map(([k, n, f, m, out, x = {}]) => ({ key: k, name: n, group: 'Sprints & HIIT', fields: f, measures: m, output: out, objective: true,
-      category: 'cardio', modes: ['intervals'], impact: 'low', ...x })),
+      category: 'cardio', modes: ['intervals'], impact: 'low', pick: 'hiit', row: 'interval', ...x })),
 ];
 export const BY_KEY = Object.fromEntries(CATALOG.map(a => [a.key, a]));
 export const GROUPS = [...new Set(CATALOG.map(a => a.group))];
+// v1.34.0: the quick logger's one dropdown, in four groups (jump rope / burpees / ropes / bag under Machine & HIIT)
+export const PICKER = [['sprints', 'Running sprints'], ['hiit', 'Machine & HIIT'], ['footwork', 'Footwork & agility'], ['jumps', 'Jumps & landings']];
+export const pickable = (groups = PICKER.map(g => g[0])) => CATALOG.filter(a => a.pick && groups.includes(a.pick));
+/** v1.34.0: does a logged session of this activity count as impact work for Hybrid's next-day check and "impact paused"?
+ *  Sprints, jumps, footwork and agility (athletic), plus jump rope, burpees and sport practice. Machine HIIT (bikes,
+ *  rowers, SkiErg, ropes, bag) and steady cardio don't. Time-only sessions count the same as counted ones. */
+export const countsForImpact = act => !!act && (act.category === 'athletic' || act.impactDrill === true);
+/** What one row is called: interval, set or sprint. */
+export const rowWord = act => act?.row || (act?.category === 'athletic' ? 'sprint' : 'interval');
 /** A custom activity the person made: their own name, the fields they chose (from the known fields only). */
 export function customActivity({ key, name, category = 'cardio', fields = ['duration_s'] }) {
   const ok = new Set(Object.values(F).flat().concat(['level']));
@@ -229,17 +271,73 @@ export function dropOff(segments, act, limit = 0.10) {
 export const REQUIRED = { belt: [['speed_mps', 'duration_s']], pace: [['distance_m', 'time_s']], time: [['time_s']],
   power: [['duration_s', 'watts'], ['duration_s', 'calories']], split: [['duration_s', 'split_s'], ['distance_m', 'split_s'], ['duration_s', 'watts']],
   count: [['reps', 'duration_s']], none: [['distance_m']] };
+// v1.34.0: an activity may say exactly what completes a row (`need`: alternatives, any one is enough); otherwise its
+// output rule decides. 'side' must be left or right (never "both": a single-leg set is one leg).
+export const needOf = act => act?.need || REQUIRED[act?.output || 'none'] || [['duration_s']];
+const has = (seg, f) => f === 'side' ? seg.side === 'left' || seg.side === 'right' : ok(+seg[f]);
+// what the logger accepts per row; the database's own limits are wider (segment reps 0–500, duration up to a day)
+export const LIMITS = { reps: [1, 500, true], contacts: [1, 1000, true], duration_s: [1, 3600, true], height_cm: [1, 200, false], landing_quality: [0, 2, true] };
+/** A value on the row that can't be saved (fractional jumps, 0 seconds, negative …), as plain words; '' when all fine. */
+export function repInvalid(seg, act) {
+  for (const [f, [lo, hi, whole]] of Object.entries(LIMITS)) {
+    const v = seg?.[f]; if (v == null || v === '') continue;
+    const n = +v;
+    if (!Number.isFinite(n) || n < lo || n > hi || (whole && !Number.isInteger(n)))
+      return `${fieldName(f, act)} must be ${whole ? 'a whole number ' : ''}${lo}–${hi}`;
+  }
+  return '';
+}
 export function repComplete(seg, act) {
-  const sets = REQUIRED[act?.output || 'none'] || [['duration_s']];
-  return sets.some(fs => fs.every(f => ok(+seg[f])));
+  return needOf(act).some(fs => fs.every(f => has(seg, f))) && !repInvalid(seg, act);
 }
 /** What's missing on a started rep, for an inline message; '' when complete or untouched. */
 export function repMissing(seg, act) {
   if (repComplete(seg, act)) return '';
   const touched = (act?.fields || []).some(f => seg[f] != null && seg[f] !== '' && f !== 'side');
   if (!touched) return '';
-  const need = (REQUIRED[act?.output || 'none'] || [['duration_s']])[0].filter(f => !ok(+seg[f]));
+  const need = needOf(act)[0].filter(f => !has(seg, f));
   return need.join(', ');
+}
+/** v1.34.0: the field's name as people say it ("jumps", "seconds", "left or right"). */
+export function fieldName(f, act) {
+  if (f === 'reps') return act?.count?.label || 'reps';
+  return { duration_s: 'seconds', time_s: 'time', distance_m: 'distance', speed_mps: 'speed', watts: 'watts', calories: 'calories', split_s: 'split',
+    side: 'left or right', height_cm: 'height', landing_quality: 'landing', contacts: 'contacts' }[f] || f;
+}
+/** v1.34.0: one plain sentence for what a started row still needs, or '' (complete or untouched). Alternatives are
+ *  offered as alternatives ("seconds or jumps"), and bad values are named. */
+export function repProblem(seg, act) {
+  const bad = repInvalid(seg, act); if (bad) return bad;
+  if (!repMissing(seg, act)) return '';
+  // the closest ways to finish the row: "needs left or right" (not "seconds and left or right or …")
+  const miss = needOf(act).map(fs => fs.filter(f => !has(seg, f))), fewest = Math.min(...miss.map(m => m.length));
+  const alts = miss.filter(m => m.length === fewest).map(m => m.map(f => fieldName(f, act)).join(' and ')).filter(Boolean);
+  return `needs ${[...new Set(alts)].join(' or ')}`;
+}
+/** v1.34.0: what was done, from DONE work rows: rows, work time (only rows that have one), the counted total (jumps,
+ *  taps, skips …) and ground contacts — explicit contacts, or counted jumps/landings at the activity's declared 1 per
+ *  jump. null = not measured (never 0, never estimated from time). */
+export function drillTotals(segments = [], act) {
+  const w = segments.filter(s => s.phase === 'work' && s.done !== false);
+  const sumOf = (xs, f) => xs.length ? xs.reduce((a, s) => a + +s[f], 0) : null;
+  const timed = w.filter(s => ok(+s.duration_s)), counted = w.filter(s => ok(+s.reps));
+  const per = act?.count?.contacts ?? null;
+  const cRows = w.filter(s => ok(+s.contacts) || (per && ok(+s.reps)));
+  const sides = [...new Set(w.map(s => s.side).filter(x => x === 'left' || x === 'right'))];
+  return { rows: w.length, work_s: sumOf(timed, 'duration_s'), timed: timed.length, count: sumOf(counted, 'reps'), counted: counted.length,
+    contacts: cRows.length ? cRows.reduce((a, s) => a + (ok(+s.contacts) ? +s.contacts : +s.reps * per), 0) : null,
+    sides, by_side: sides.length ? Object.fromEntries(sides.map(x => [x, sumOf(counted.filter(s => s.side === x), 'reps')])) : null };
+}
+/** v1.34.0: a short factual line for history and "last time": "3 intervals · 1:30 work · 24 jumps". No verdicts. */
+export function drillLine(segments, act) {
+  const t = drillTotals(segments, act), word = rowWord(act), bits = [`${t.rows} ${word}${t.rows === 1 ? '' : 's'}`];
+  const w = segments.filter(s => s.phase === 'work' && s.done !== false);
+  const same = (f) => w.length > 1 && w.every(s => s[f] != null && +s[f] === +w[0][f]);
+  if (t.work_s != null) bits.push(t.timed === t.rows && same('duration_s') ? `${fmtDuration(+w[0].duration_s)} each (${fmtDuration(t.work_s)} work)` : `${fmtDuration(t.work_s)} work`);
+  if (t.count != null) bits.push(t.by_side && t.sides.length > 1 ? t.sides.map(x => `${t.by_side[x] ?? 0} ${act?.count?.label || 'reps'} ${x}`).join(', ')
+    : `${t.count} ${act?.count?.label || 'reps'}${t.sides.length === 1 ? ` (${t.sides[0]})` : ''}`);
+  if (t.contacts != null && act?.count?.label !== 'jumps' && act?.count?.label !== 'hops' && act?.count?.label !== 'landings') bits.push(`${t.contacts} contacts`);
+  return bits.join(' · ');
 }
 
 // ---------- swapping treadmill ↔ assault bike ----------
@@ -251,4 +349,16 @@ export function translateTarget(planned = {}, toKey) {
   const to = BY_KEY[toKey];
   if (to && planned.speed_mps && !to.fields.includes('speed_mps')) out.from_speed = 'easy pace on the treadmill → same effort (RPE) here';
   return out;
+}
+// v1.34.0: the quick logger's slots (Cardio page "Sprints, HIIT & drills", Hybrid's accelerations, jumps and extra sessions)
+export const DRILL_SLOTS = ['sprint', 'accel', 'plyo'];
+/** One factual line for a sprint / HIIT / drill session: what was logged, nothing estimated. */
+export function drillSummary(a) {
+  const act = BY_KEY[a.modality], segs = (a.activity_segments || []).filter(s => s.phase === 'work' && s.done !== false);
+  if (act?.track && !act.objective) return drillLine(segs, act);
+  const sm = summarize(segs), bits = [`${segs.length} ${act ? rowWord(act) : 'rep'}${segs.length === 1 ? '' : 's'}`];
+  if (sm.best_time_s != null) bits.push(`best ${sm.best_time_s}s`);
+  if (sm.best_watts) bits.push(`best ${sm.best_watts} W`);
+  if (segs.every(s => s.duration_s) && segs.length) bits.push(`${fmtDuration(segs.reduce((n, s) => n + +s.duration_s, 0))} work`);
+  return bits.join(' · ');
 }
