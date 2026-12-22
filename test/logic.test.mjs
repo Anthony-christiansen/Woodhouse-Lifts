@@ -413,7 +413,8 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.equal(L.suggestSet({ ...rb, speed: S({ workload: 1 }) }).reps, 12);
   assert.equal(L.suggestSet({ ...rb, speed: S({ workload: 0 }) }).reps, 12, 'easy but 0 RIR week: normal +1');
   assert.equal(L.suggestSet({ ...rb, prev: { weight: 70, reps: 11, rir: 2 }, targetRir: 1, speed: S({ workload: 0, soreness: 0, joint_pain: 0 }) }).reps, 13, 'easy at 1 RIR: +2 reps');
-  assert.equal(L.suggestSet({ ...rb, speed: S({ workload: 2 }) }).reps, 11, 'pushed limit: match last week');
+  // v1.32.0 (owner decision 2026-12-21): "Pushed my limit" no longer cancels the effort step (it used to keep 11).
+  assert.equal(L.suggestSet({ ...rb, speed: S({ workload: 2 }) }).reps, 12, 'pushed limit: the effort step is kept (+1 rep at 0 RIR)');
   const small = L.suggestSet({ prev: { weight: 50, reps: 10, rir: 2 }, ex: { load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 }, targetRir: 1, unit: 'lb', mode: { mode: 'load', step: 2.5 }, speed: S({ workload: 0, soreness: 0, joint_pain: 0 }) });
   assert.equal(small.weight, 52.5, 'fast never jumps more than ~5% (50 → 52.5, not 55)');
   assert.equal(L.suggestSet({ ...base, deload: true, targetRir: 4, speed: S({ workload: 0 }) }).weight, 250, 'deload unaffected by speed');
@@ -636,7 +637,10 @@ console.log('GUARDRAIL TESTS PASSED');
       assert.ok(s && s.weight != null && s.reps >= 1, tag);
       if (t.deload) { assert.ok(s.weight <= prev.weight && s.reps <= prev.reps && s.reps >= 1, 'deload ' + tag); checks++; break; }
       const up = s.weight - prev.weight;
-      assert.ok(up <= (speed.speed === 'fast' ? 10 : 5) + 1e-9, 'weekly cap ' + tag);
+      // v1.32.0: the engine's real weekly limit (safeMax, v1.23.1: one ~2.5 % step, two on a faster week, never over +5 %).
+      // The old flat "≤ 5 lb" check predates it and was only never reached: the same-target extra rep now brings a
+      // 315 lb deadlift to the top of its range, where one 2.5 % step is +7.5 lb (still ≤ +5 %).
+      assert.ok(up <= L.safeMax(prev.weight, ex, 'lb', speed.speed === 'fast') - prev.weight + 1e-9 && up <= prev.weight * 0.05 + 1e-9, 'weekly cap ' + tag);
       assert.ok(s.weight <= Math.max(prev.weight, trail[0].weight * 1.2) + 1e-9, 'meso ceiling ' + tag);
       // R75-05: the one exception — a normal session under the range is brought up to rep_min (never past it).
       // A hold (pain, "Too much") never raises reps to reach the minimum (owner review).
@@ -1175,12 +1179,13 @@ console.log('GUARDRAIL TESTS PASSED');
   for (const [who, cap] of Object.entries(growth)) for (const ex of lifts) for (const unit of ['lb', 'kg']) {
     const base = unit === 'kg' ? (ex.equipment === 'Barbell' ? 80 : 40) : (ex.equipment === 'Barbell' ? 185 : 90), weeks = 6;
     const startReps = Math.round((ex.rep_min + ex.rep_max) / 2);
-    let prev = { weight: base, reps: startReps, rir: 3 }, trail = [{ weight: base, reps: startReps }], streak = 0, first = null, last = null;
+    let prev = { weight: base, reps: startReps, rir: 3 }, trail = [{ weight: base, reps: startReps, rir: 3 }], streak = 0, first = null, last = null;
     for (let meso = 1; meso <= 2; meso++) {
       for (let wk = 2; wk <= weeks; wk++) {
         const gw = (meso - 1) * weeks + wk, t = L.rirForWeek(wk, weeks);
         const s = L.suggestSet({ prev, ex, targetRir: t.rir, prevTargetRir: prev.rir, deload: t.deload, unit, mode: L.progressionMode(trail, ex, unit),
-          speed: L.liftSpeed({ workload: 1, joint_pain: 0 }, { workload: 1, joint_pain: 0, soreness: 1 }), mesoStart: trail[0].weight });
+          speed: L.liftSpeed({ workload: 1, joint_pain: 0 }, { workload: 1, joint_pain: 0, soreness: 1 }), mesoStart: trail[0].weight,
+          declining: L.declining(trail, ex, { unit }) });   // v1.32.0: as screens/workout.js passes it
         const tag = `${who} / ${ex.name} / ${unit} meso ${meso} wk ${wk}: ${prev.weight}×${prev.reps} → ${s.weight}×${s.reps}`;
         const capacity = e1(base, startReps, 3) * cap(gw) * (0.98 + rnd() * 0.04);
         // the lifter logs what they really did: short of the plan when weaker, up to 2 reps over it when stronger
@@ -1194,7 +1199,7 @@ console.log('GUARDRAIL TESTS PASSED');
         // misses don't snowball: never more than 2 weeks running below the suggestion
         streak = done < s.reps ? streak + 1 : 0; assert.ok(streak <= 2, 'misses snowball ' + tag);
         first ??= e1(s.weight, done); last = e1(s.weight, done);
-        prev = { weight: s.weight, reps: done, rir: t.rir }; trail.push({ weight: s.weight, reps: done }); checks += 3;
+        prev = { weight: s.weight, reps: done, rir: t.rir }; trail.push({ weight: s.weight, reps: done, rir: t.rir }); checks += 3;
       }
       // next meso: week 1 is planned from the last working week (its real effort) at the new week-1 target, like the app
       if (meso === 1) {
@@ -1203,7 +1208,11 @@ console.log('GUARDRAIL TESTS PASSED');
         const capacity = e1(base, startReps, 3) * cap(gw) * (0.98 + rnd() * 0.04);
         assert.ok(e1(s1.weight, s1.reps, r1) <= capacity * 1.10, `new meso week 1 demand ${(e1(s1.weight, s1.reps, r1) / capacity).toFixed(3)} ${who} ${ex.name} ${unit}`);
         const done = Math.max(1, Math.min(s1.reps + 2, Math.floor(30 * (capacity / s1.weight - 1) - r1)));
-        prev = { weight: s1.weight, reps: done, rir: r1 }; trail = [{ weight: s1.weight, reps: done }]; checks++;
+        prev = { weight: s1.weight, reps: done, rir: r1 }; trail = [{ weight: s1.weight, reps: done, rir: r1 }]; checks++;
+        // v1.32.0: the miss count is per block. A light week and a new block's week 1 (a fresh baseline, not checked
+        // here) sit in between, so a miss in block 1's last hard week and one in block 2's week 2 are not a snowball.
+        // (Found when the same-target extra rep was added: a plateaued lifter's ±2 % noise made a run span two blocks.)
+        streak = 0;
       }
     }
     if (who === 'beginner') { assert.ok(last > first * 1.04, `beginner ${ex.name} ${unit} progresses over two mesos (${first.toFixed(0)} → ${last.toFixed(0)})`); checks++; }

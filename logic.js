@@ -989,7 +989,24 @@ const SPEED_ORDER = { hold: 0, slow: 1, normal: 2, fast: 3 };
  *    Muscle joint pain 2+ while THIS exercise was pain-free → slower (not hold): the pain belonged to another lift.
  *  - Faster only when BOTH felt easy, the muscle never got sore, and no joint pain anywhere.
  */
+/**
+ * v1.32.0 (owner decision 2026-12-21, "Pushed my limit" correction): `addRep` says whether this lift may try ONE more rep
+ * at the same weight when this week's target RIR is the same as last time's (see suggestSetCore). Only on an answered
+ * rating that supports it — "Easy", "Pretty good" or "Pushed my limit" on the lift (or the muscle when the lift has no
+ * rating), an answered "no joint pain", no muscle joint pain, performance not down, the muscle not still beat up — and
+ * only when the speed is normal or slower (a hold never adds; "faster" already has its own extra rep).
+ */
 export function liftSpeed(exFb, muscleFb) {
+  const s = liftSpeedCore(exFb, muscleFb);
+  if (s.speed !== 'normal' && s.speed !== 'slow') return s;
+  const src = exFb && exFb.workload != null ? exFb : muscleFb;
+  const addRep = !!src && [0, 1, 2].includes(src.workload) && src.joint_pain === 0 && (muscleFb?.joint_pain ?? 0) === 0
+    && muscleFb?.performance !== -1 && muscleFb?.soreness !== 3;
+  const noAddWhy = addRep ? null : muscleFb?.performance === -1 ? 'performance dropped last time'
+    : (src?.joint_pain ?? 0) >= 1 || (muscleFb?.joint_pain ?? 0) >= 1 ? 'some joint discomfort last time' : null;
+  return { ...s, addRep, noAddWhy };
+}
+function liftSpeedCore(exFb, muscleFb) {
   const m = progressionSpeed(muscleFb);
   // v1.23.1 (audit 2026-12-19 LOG-02): pain comes first — an exercise's joint pain holds it even when its workload
   // answer is missing (before, a missing workload returned the muscle's speed and the pain was never read).
@@ -1159,7 +1176,10 @@ function suggestSetCapped(args) {
       // past the range (audit 2026-12-19 §2-C). Add reps inside the range; at the top, hold and say what the jump takes.
       const max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5, next = onLbGrid(unit) ? lbUp(w0 + inc) : Math.round((w0 + inc) * 100) / 100;   // v1.30.0: 2.5 lb grid
       const pct = Math.round((next - w0) / w0 * 100);
-      r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps), r.reps));
+      // v1.32.0: when the target RIR came closer to failure, the step it planned as weight becomes that many reps here
+      // (it said "adding reps instead" but kept last time's reps: no progress at all on a light machine weight).
+      const drop = Math.max(0, Number(prev.rir ?? args.prevTargetRir ?? args.targetRir) - Number(args.targetRir));
+      r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps) + (targetRirOk(args.targetRir) ? drop : 0), r.reps));
       const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
       notes.push(r.reps >= max
         ? `top of the ${min}–${max} range — ${next} ${u} is +${pct}%, too big to add automatically; step up by hand when ${max} feels easy${fit ? ` (about ${Math.max(1, fit.lo)} reps there)` : ''}`
@@ -1201,13 +1221,19 @@ function finish(r, notes) {
   if (notes.length) r.note = `${r.note ? r.note + ' · ' : ''}${notes.join(' · ')}`;
   return r;
 }
-function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false }) {
+function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false, declining = false }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
   // v1.30.1 (owner rule 2026-12-21, replaces review R75-04): RIR is the prescribed effort, never a number the lifter
   // sets. A set saved before 1.23.1 has no RIR stored, but it was done at that week's prescription — so it is read as
   // that target, exactly like a newer set (which stores the target when logged). History itself is never changed.
   if (prev && prev.rir == null && prevTargetRir != null) prev = { ...prev, rir: prevTargetRir };
+  // v1.32.0 (owner decision 2026-12-21): the same target RIR as last time is a chance for ONE more rep at the same
+  // weight — on "Pretty good" and on "Pushed my limit" alike — when the ratings support it (speed.addRep), the reps
+  // haven't dropped (declining), and it isn't a light week, the first week of a block or a set with no prescription.
+  // It is a recommendation, not a requirement: log what you actually did. The rep range and every cap still apply.
+  const plusOne = !!speed?.addRep && (sp === 'normal' || sp === 'slow') && !deload && !firstWeek && !declining && !jointHold
+    && !!prev && prev.reps != null && prev.rir != null && !prev.deload && Number(prev.rir) === Number(targetRir);
   // Load progression: the week's RIR drop is taken as more weight at the same reps (RP style), not +1 rep.
   // With no prescription at all (no RIR stored and no target), nothing is evidence for adding load.
   if (mode?.mode === 'load' && prev && prev.reps != null && prev.weight != null && prev.rir != null && !deload && !jointHold && ex?.load_type === 'weighted') {
@@ -1215,23 +1241,36 @@ function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExpo
     const drop = loggedRir - targetRir, min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30;
     if (drop > 0 && Number(prev.reps) >= min && Number(prev.reps) <= max) {
       const step = mode.step > 0 ? mode.step : increment(ex, unit), w0 = Number(prev.weight), u = unit || 'lb';
-      if (sp === 'slow') return { weight: w0, reps: Number(prev.reps) + drop, note: `Same weight, +${drop} rep — ${speed.why}` };
-      let add = step * drop;
+      // v1.32.0: "Pushed my limit" takes the effort step as reps at the same weight (never cancels it). When those reps
+      // would pass the top of the range, it takes the smallest weight step instead, under the same caps as any raise.
+      if (sp === 'slow' && Number(prev.reps) + drop <= max) return { weight: w0, reps: Number(prev.reps) + drop, note: `Same weight, +${drop} rep${drop > 1 ? 's' : ''} — ${speed.why}, so reps before weight` };
+      let add = sp === 'slow' ? increment(ex, unit) : step * drop;
       if (sp === 'fast') add = step * (drop + 1);   // suggestSet's cap keeps every auto raise ≤ 5 lb (10 lb on a faster week)
       const nw = Math.max(barFloor(ex, unit, w0), w0 + add);
       // v1.11.1: on light loads one step can be far more than the effort the RIR drop allows (45 → 50 lb is +11%).
       // Keep the reps only when the effort model says they still fit; otherwise target the reps that do.
       // A "faster" week's extra step is backed by the easy rating (more in reserve than logged), so it's judged at the normal step.
-      const fit = repsAtLoad({ prev, ex, weight: Math.max(barFloor(ex, unit, w0), w0 + step * drop), targetRir, prevTargetRir });
+      const fit = repsAtLoad({ prev, ex, weight: Math.max(barFloor(ex, unit, w0), w0 + (sp === 'slow' ? add : step * drop)), targetRir, prevTargetRir });
       // Rounding noise (6.4 vs 7) keeps the reps; only a clearly-too-big step (more than ¾ of a rep) lowers them.
       const reps = fit && fit.raw < Number(prev.reps) - 0.75 ? Math.max(1, fit.lo) : Number(prev.reps);
-      const fast = sp === 'fast' && add > step * drop ? ` — faster: ${speed.why}` : '';
+      const fast = sp === 'fast' && add > step * drop ? ` — faster: ${speed.why}` : sp === 'slow' && speed?.why ? ` — smallest step: ${speed.why}` : '';
       return { weight: nw, reps, note: reps < Number(prev.reps) ? `+${add} ${u}, ${reps} reps at the heavier weight${fast}` : `+${add} ${u}, same reps${fast}` };
     }
   }
   if (deload) { const d = deloadPlan({ prev, ex, unit, exposure: deloadExposure }); return d && d.weight != null ? { ...d, weight: Math.max(barFloor(ex, unit, prev?.weight), d.weight) } : d; }
-  const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, shortStreak, newBlock: !!firstWeek, extraReps: sp === 'fast' ? 1 : sp === 'slow' ? -1 : 0 });
-  if (r && sp !== 'normal' && !deload && r.note == null && speed?.why) r.note = sp === 'fast' ? `+1 extra rep — ${speed.why}` : `Smaller jump — ${speed.why}`;
+  // v1.32.0: "Pushed my limit" (slow) no longer subtracts a rep from the effort step (that could leave weight AND reps
+  // unchanged while the target moved closer to failure). It never gets "Easy"'s extra rep or weight step.
+  const r = suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, shortStreak, newBlock: !!firstWeek, extraReps: sp === 'fast' ? 1 : 0, plusOne });
+  if (r && sp === 'fast' && !deload && r.note == null && speed?.why) r.note = `+1 extra rep — ${speed.why}`;
+  if (r && sp === 'slow' && !deload && r.note == null && speed?.why && prev?.reps != null) {
+    const w0 = prev.weight == null ? null : Number(prev.weight), pr = Number(prev.reps);
+    if (w0 != null && r.weight > w0) r.note = `Smallest weight step — ${speed.why}`;
+    else if (r.weight === w0 && r.reps > pr) r.note = `Same weight, +${r.reps - pr} rep${r.reps - pr > 1 ? 's' : ''} — ${speed.why}, so reps before weight`;
+  }
+  // Why the same-target extra rep wasn't offered, when the suggestion is exactly last time's set.
+  const noAdd = declining && speed?.addRep ? (declining === 'flat' ? 'your reps didn’t go up last time' : 'your reps dropped last time') : speed?.noAddWhy;
+  if (r && !deload && !firstWeek && noAdd && r.note == null && prev?.rir != null && Number(prev.rir) === Number(targetRir) && r.reps === Number(prev.reps) && r.weight === (prev.weight == null ? r.weight : Number(prev.weight)))
+    r.note = `Same weight and reps — ${noAdd}; match last time before adding more`;
   if (r && sp === 'hold' && !deload && speed?.why) r.note = `Holding — ${speed.why}`;
   return r && r.weight != null ? { ...r, weight: Math.max(barFloor(ex, unit, prev?.weight), r.weight) } : r;
 }
@@ -1276,6 +1315,24 @@ export function shortStreak(trail, ex, ctx = {}) {
   }
   return n;
 }
+/** v1.32.0 (owner decision 2026-12-21): did this lift's reps fail to go UP last time? Compares the two latest comparable
+ *  entries of the trail (first completed working set per week, oldest → newest; same rules as shortStreak: completed,
+ *  same slot, not a light week, each with an RIR or that week's target). At the same or a lighter weight (within half an
+ *  increment) and a target RIR that stayed the same or came closer to failure:
+ *    'down' — the reps fell (performance declining);
+ *    'flat' — the reps stayed the same (the extra rep, or the effort step, didn't happen: a stall).
+ *  A planned move to more reps in reserve, or a heavier weight, explains fewer reps and is neither. Returns null otherwise.
+ *  Either way the "one more rep at the same target" is not offered: match last time first, so a stalled lifter is not
+ *  asked for a rep they keep missing (the closed-loop simulation in test/logic.test.mjs checks this). */
+export function declining(trail, ex, ctx = {}) {
+  const ok = x => x && x.reps != null && x.weight != null && x.completed !== false && !x.deload && x.same !== false && (x.rir ?? x.targetRir) != null;
+  const t = (trail || []).filter(ok);
+  if (t.length < 2) return null;
+  const a = t[t.length - 2], b = t[t.length - 1], inc = ctx.inc ?? increment(ex, ctx.unit);
+  const ta = Number(a.targetRir ?? a.rir), tb = Number(b.targetRir ?? b.rir);
+  if (!(Number(b.weight) <= Number(a.weight) + inc / 2 && tb <= ta)) return null;
+  return Number(b.reps) < Number(a.reps) ? 'down' : Number(b.reps) === Number(a.reps) ? 'flat' : null;
+}
 /** Review R75-02b: last week's set for today's set n (1-based) — the same set_index; if that slot wasn't logged, the
  *  nearest logged set below it; with none below, the top (first) logged set. Never an unlogged slot. */
 export function prevSetFor(sets, n) {
@@ -1283,7 +1340,7 @@ export function prevSetFor(sets, n) {
   if (!done.length) return null;
   return done.find(z => z.set_index === n) || [...done].reverse().find(z => z.set_index < n) || done[0];
 }
-function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps = 0, shortStreak: streak = null, newBlock = false }) {
+function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, unit, extraReps = 0, shortStreak: streak = null, newBlock = false, plusOne = false }) {
   if (!prev || prev.reps == null) return null;
   const weight = prev.weight == null ? (ex?.load_type === 'weighted' ? null : 0) : Number(prev.weight);
   const loggedRir = prev.rir != null ? Number(prev.rir) : (prevTargetRir ?? targetRir);
@@ -1296,6 +1353,9 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
   // reps mode: +1 rep per RIR dropped; fast adds one more, slow adds one fewer (never below last week's reps)
   let reps = Number(prev.reps) + Math.max(0, (loggedRir - targetRir) + (deload ? 0 : extraReps));
   if (loggedRir - targetRir < 0) reps = Number(prev.reps) + (loggedRir - targetRir);
+  // v1.32.0: one more rep at the same target (suggestSetCore decides when). "Faster" already has its own extra rep.
+  const oneMore = plusOne && !unknownRir && loggedRir === targetRir && extraReps === 0;
+  if (oneMore) reps += 1;
   if (deload) return deloadPlan({ prev, ex, unit });   // v1.21.3: never "reps − RIR change" (that gave 1–2 reps)
   const inc = increment(ex, unit);
   let w = weight;
@@ -1339,12 +1399,17 @@ function suggestSetRaw({ prev, ex, targetRir, prevTargetRir, deload, jointHold, 
     reps = Math.max(min, reps - 2);
     // v1.11.1: on light loads one increment is a big jump (15 → 20 lb is +33%) — target the reps that fit the new weight.
     if (ex?.load_type === 'weighted') { const fit = repsAtLoad({ prev, ex, weight: w, targetRir, prevTargetRir }); if (fit) reps = Math.max(1, Math.min(reps, fit.lo)); }
+    // v1.32.0: the same-target extra rep would pass the top of the range — the smallest weight step instead (the caps in
+    // suggestSet still apply, and a step that is too big for them becomes a hold that says so).
+    if (oneMore && ex?.load_type === 'weighted' && w > weight) return { weight: w, reps: Math.max(1, reps), note: `Top of the ${min}–${max} range — a small weight step instead of another rep; ${Math.max(1, reps)} reps at the heavier weight` };
   } else if (reps < min && w != null && w > 0 && ex?.load_type !== 'bodyweight') {
     w = ex?.load_type === 'assisted' ? w + inc : Math.max(0, w - inc);
     reps = Math.min(max, reps + 2);
     return { weight: w, reps: Math.max(1, reps), note: plannedShift && !repeatedShort ? `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — this week leaves ${targetRir - loggedRir} more reps in reserve`
       : `${ex?.load_type === 'assisted' ? 'More assistance' : 'A little lighter'} — under the ${min}–${max} range two sessions running` };
   }
+  if (oneMore && w === weight && reps === pr + 1)
+    return { weight: w, reps, note: `Same weight, ${reps} reps — one more than last time at the same effort (${rirShort(targetRir)}); log what you actually do` };
   // v1.30.1 (owner request): when the reps go up only because this week's prescription is closer to failure, say so.
   if (w === weight && extraReps === 0 && reps > pr && loggedRir > targetRir && reps - pr === loggedRir - targetRir)
     return { weight: w, reps, note: `Same weight, ${reps} reps — today is ${rirShort(targetRir)} instead of ${loggedRir}` };
