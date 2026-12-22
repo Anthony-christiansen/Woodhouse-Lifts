@@ -12,6 +12,46 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.33.0 — 2026-12-22 · Remove an exercise from today, or from today and every later eligible workout (owner decision 2026-12-22, UX-EX-01)
+
+**For people using the app**
+- **A visible Remove button (×)** on every exercise, next to Replace and Skip. Before, "Remove … from today" was a link at the bottom of Replace's sheet, shown only in some cases. Replace's sheet now links to Remove.
+- **Two choices:** "Remove from today" or "Remove from today and N later workouts" (this day of the week, in this program).
+  - The sheet lists the exact weeks that change ("Day 1: Week 3, Week 5").
+  - It also lists the weeks that are kept and why ("Kept: Week 4 (started)").
+  - Nothing changes until you choose.
+- **History is never deleted:**
+  - Today's exercise is removed only if none of its sets is logged and it isn't rated. Otherwise it stays today ("It stays today: you've logged 2 sets of it today") and only later weeks are offered.
+  - A later week is changed only if its workout isn't completed, skipped or started, and the exercise there has no set (logged or not) and no rating.
+  - A workout is never left empty: a day's only exercise is kept (use Skip workout instead).
+  - Workouts hidden by an early light week are left alone.
+- **Atomic, in the database:** the check and the removal happen in one database transaction, with the workouts and rows locked (`remove_planned_exercises`). A set saved at the same moment on another phone is either saved first (the row is then kept, "has sets") or refused by the database and kept in that phone's Settings → Sync problems. A logged set is never deleted. Sets still waiting to sync on this phone keep their row.
+- **Kept, and named:** anything the database refuses is listed in the notice ("2 kept (has sets, started)"). If everything is refused: "Nothing was removed: … is protected (has sets)".
+- **Retries are safe:** each tap has a request id. No signal: "not removed yet", the sheet stays, and tapping again reuses the id, so it can never remove twice.
+- **Undo** (`undo_exercise_removal`) puts back the same rows (ids, targets, positions, notes), in one transaction. It never writes into a workout finished, skipped or hidden since, never adds a second copy of an exercise put back meanwhile, never changes any other row, and says what it couldn't put back.
+- Until the migration is applied, Remove says "Removing isn't available yet — nothing was changed" and changes nothing. The app never deletes these rows itself any more.
+- The "sets waiting to sync" badge no longer covers an open sheet's buttons (it sat above every sheet).
+- **Unchanged:** other exercises' targets, progression, the RIR schedule, Skip, Replace, and the exercise library. Library hide/delete is draft PR #87, kept separate.
+
+**Underneath**
+- **Migration `20261222020000_remove_planned_exercises.sql`** (needs separate approval to apply; nothing else in the schema changes):
+  - table `exercise_removals` (the removed rows and the answers, for Undo and retries), row-level security "own removals", closed to signed-out callers;
+  - `remove_planned_exercises(ids, today, request)` and `undo_exercise_removal(removal)`: security invoker (row-level security applies), `search_path ''`, executable by signed-in users only. Locks the workout days then the rows `FOR UPDATE`, in id order; checks in later statements; deletes the eligible rows; records the answer.
+  - Refusal reasons: has sets, rated, skipped, workout done / skipped / hidden / started (today's row may be on a started workout), only exercise that day, not found (another account's, or already gone), listed twice.
+- `screens/workout.js`: `openRemove()` keeps its preview read; the choice calls the function (with a request id reused on retry) and leaves out rows with queued sets; Undo calls `undo_exercise_removal`. The direct `delete()` and the upsert Undo are gone.
+- `styles.css`: Remove gets the 44 px target rule; the sync badge is hidden while a sheet is open.
+- `export.js`: the data export includes `exercise_removals` (your removed rows). **So the migration is applied before this version is deployed** (the export reads every table and fails as a whole if one is missing); rollback goes the other way.
+- Tests:
+  - new `test/pg.removeex.mjs` (real PostgreSQL, 3 connections, 254 checks): a set save racing the removal both ways, a workout started during the removal, a double tap, two requests, a workout finished during Undo, 200 random interleavings (every accepted set kept), every refusal reason, completed history byte-identical, Undo exact and idempotent, other accounts and signed-out callers, deleting an account, rollback and re-apply. Runs in CI.
+  - new `test/e2e/removeex269.py` (40 checks): the button and preview, one function call and no direct delete, history kept, refusals named, queued sets kept, offline and retry with the same request id, the function missing, Undo (offline, partial), 320 px, keyboard. On 1.32.1 it fails at its first step.
+  - `test/e2e/midmeso150.py`: "remove from today" goes through the function.
+  - `test/e2e/mock-supabase.js`: the two functions (`__RM_REFUSE`, `__UNDO_RES`), `__LATER`, `__SETS_OF`, `__DAYS_OF`; deletes record their `.in()` ids.
+
+**Rollback:**
+1. Revert the merge, bump the patch version and every `?v=` (Remove then goes back to the 1.32.1 Replace-sheet link).
+2. Then (after the reverted version is live, since 1.33.0's export reads the table), only if the migration was applied, run `supabase/ops/rollback_20261222020000_remove_planned_exercises.sql`. It drops the two functions and the table, and changes no workout, row or set.
+3. Rows already removed stay removed (they had nothing logged); after step 2 they can be put back with Replace/Add, not Undo.
+
 ## 1.32.1 — 2026-12-22 · One ✓ logs one set (owner decision 2026-12-22, UX-LOG-01; first, isolated part of workout UI cleanup PR 1)
 
 **For people using the app**

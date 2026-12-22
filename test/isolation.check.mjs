@@ -45,6 +45,7 @@ await ins('conditioning_logs', { user_id: V, mesocycle_id: id.meso, workout_day_
 id.act = (await ins('activity_sessions', { user_id: V, client_key: uuid(), category: 'cardio', modality: 'treadmill', mesocycle_id: id.meso, workout_day_id: id.day })).id;
 await ins('activity_segments', { user_id: V, session_id: id.act, idx: 0, phase: 'work', duration_s: 60 });
 await ins('app_feedback', { user_id: V, kind: 'idea', message: 'victim note', app_version: '1.23.2' });
+id.rm = (await ins('exercise_removals', { user_id: V, request_id: '00000000-0000-0000-0000-0000000000f1', removed: JSON.stringify([{ id: uuid(), user_id: V, workout_day_id: id.day, exercise_id: id.exPriv }]), result: '{}' })).id;   // 1.33.0
 
 // ---------- every public table, with its owner column ----------
 const tables = (await q(`
@@ -54,7 +55,7 @@ const tables = (await q(`
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`));
 const KNOWN_TABLES = ['activity_segments', 'activity_sessions', 'app_feedback', 'cardio_sessions', 'conditioning_logs', 'exercise_feedback',
-  'exercise_prefs', 'exercises', 'mesocycles', 'muscle_feedback', 'profiles', 'set_tombstones', 'sets', 'templates', 'workout_days', 'workout_exercises'];
+  'exercise_prefs', 'exercise_removals', 'exercises', 'mesocycles', 'muscle_feedback', 'profiles', 'set_tombstones', 'sets', 'templates', 'workout_days', 'workout_exercises'];
 assert.deepEqual(tables.map(t => t.t), KNOWN_TABLES, 'a table was added or removed: add it to this matrix (and seed a victim row) before merging');
 for (const t of tables) {
   assert.ok(t.rls, `${t.t}: row-level security must be on`);
@@ -146,19 +147,22 @@ const ATTACKS = {
   lift_recent: [`select * from public.lift_recent($1::uuid[], 5, 3650)`, [[id.exPriv, id.exGlobal]]],
   lift_sessions: [`select * from public.lift_sessions($1)`, [id.exPriv]],
   light_week_preview: [`select public.light_week_preview($1) r`, [id.meso]],
+  // 1.33.0: the answer echoes the ids the caller sent ("not found"); those are allowed back, nothing else of the victim's
+  remove_planned_exercises: [`select public.remove_planned_exercises($1, $2, $3) r`, [[id.we], id.we, uuid()], [id.we]],
   save_activity_session: [`select public.save_activity_session($1)`, [{ client_key: uuid(), session: { category: 'cardio', modality: 'treadmill', mesocycle_id: id.meso, workout_day_id: id.day, status: 'done' }, segments: [] }]],
   start_light_week: [`select public.start_light_week($1, 0)`, [id.meso]],
   strength_summary: [`select * from public.strength_summary()`, []],
   switch_active_day: [`select public.switch_active_day($1, $1)`, [id.day]],
   switch_mesocycle: [`select public.switch_mesocycle($1)`, [id.meso2]],
+  undo_exercise_removal: [`select public.undo_exercise_removal($1) r`, [id.rm]],
   undo_light_week: [`select public.undo_light_week($1, 0)`, [id.meso]],
 };
 assert.deepEqual(fns, Object.keys(ATTACKS).sort(), 'a callable database function was added or removed: add an attack for it here before merging');
-for (const [f, [sql, params]] of Object.entries(ATTACKS)) {
+for (const [f, [sql, params, echo = []]] of Object.entries(ATTACKS)) {
   for (const who of ['x', 'anon']) {
     const r = await run(who, sql, params);
     if (r.err) { ok(true, ''); continue; }
-    const text = JSON.stringify(r.rows);
+    const text = echo.reduce((t, e) => t.split(e).join('<sent>'), JSON.stringify(r.rows));
     ok(![...victimIds].some(v => text.includes(v)) && !text.includes('Victim'), `${f} as ${who === 'x' ? 'another account' : 'signed out'} returned the victim's data: ${text.slice(0, 200)}`);
   }
 }

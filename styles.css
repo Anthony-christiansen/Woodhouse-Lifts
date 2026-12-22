@@ -392,7 +392,7 @@ nav#tabs a span svg { display: block; }
 .ic.fill { fill: currentColor; }
 .ic.accent { color: var(--accent-text); }
 .ic.pr { color: var(--pr); }
-.icon-btn, [data-info], [data-replace], .exrow .pref, #gearBtn { min-width: 44px; min-height: 44px; }
+.icon-btn, [data-info], [data-replace], [data-remove], .exrow .pref, #gearBtn { min-width: 44px; min-height: 44px; }
 .list-ico { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--surface-2); color: var(--accent-text); flex: none; }
 .list-ico .ic { width: 20px; height: 20px; }
 .tile .ico { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--surface-2); color: var(--accent-text); }
@@ -544,6 +544,8 @@ h3 > .trend { display: inline; width: auto; } /* v1.20.4: the exercise-header pi
 .next-bar .nb-text { min-width: 0; }
 .next-bar button { min-height: 44px; flex: none; }
 body.has-next { padding-bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 76px); }
+/* 1.33.0: the sync badge never covers an open sheet's buttons (it was above every sheet while a set waited to sync) */
+#sheet:not([hidden]) ~ .sync-badge { display: none; }
 body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 72px); }
 
 /* v1.21.12: "a newer version is ready" bar (under the header) */

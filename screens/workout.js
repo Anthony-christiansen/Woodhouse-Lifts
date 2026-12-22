@@ -1,21 +1,23 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=117';
-import { ic } from '../icons.js?v=117';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=117';
-import { plainError } from '../errors.js?v=117';
-import { toast, openSheet, closeSheet } from '../ui.js?v=117';
-import { conditioningCard } from '../screens/hybrid.js?v=117';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=117';
-import { isHybrid } from '../hybrid.js?v=117';
-import * as CM from '../cardio-measures.js?v=117';
-import { profile, setBuilder } from '../state.js?v=117';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=117';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=117';
+import * as L from '../logic.js?v=118';
+import { ic } from '../icons.js?v=118';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=118';
+import { plainError } from '../errors.js?v=118';
+import { toast, openSheet, closeSheet } from '../ui.js?v=118';
+import { conditioningCard } from '../screens/hybrid.js?v=118';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=118';
+import { isHybrid } from '../hybrid.js?v=118';
+import * as CM from '../cardio-measures.js?v=118';
+import { profile, setBuilder } from '../state.js?v=118';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=118';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=118';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
 // so a failed save (no signal, database not updated) never stops you starting the workout.
 const REC_LATER = 'wl_recovery_later';
+// v1.33.0 (UX-EX-01): the last removal on this screen (its rows, for Undo). Cleared when another workout is opened.
+let lastRemoval = null;
 const recLater = () => { try { return new Set(JSON.parse(sessionStorage.getItem(REC_LATER) || '[]')); } catch { return new Set(); } };
 const addRecLater = id => { const s = recLater(); s.add(id); try { sessionStorage.setItem(REC_LATER, JSON.stringify([...s])); } catch {} };
 export async function pendingRecovery(day, muscles) {
@@ -367,6 +369,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // the rating questions, the next-set bar, the rated count, Finish's "not checked off" check and the performance
   // comparison. Undo brings it back. Later weeks are unaffected.
   const skipBtn = we => `<button class="ghost sm skip-btn" data-skip="${we.id}" ${we.skipped_at ? 'hidden' : ''} aria-label="Skip ${esc(we.exercises.name)} today">Skip</button>`;
+  // v1.33.0 (owner decision 2026-12-22, UX-EX-01): a visible Remove on every exercise (was a link at the bottom of Replace)
+  const removeBtn = we => `<button class="ghost sm" data-remove="${we.id}" aria-label="Remove ${esc(we.exercises.name)}" title="Remove exercise">${ic('x')}</button>`;
   const skipText = (we, card) => { const done = card ? card.querySelectorAll('.set.done').length : we.sets.filter(x => x.completed_at).length,
     total = card ? card.querySelectorAll('.set').length : Math.max(we.sets.length, we.target_sets || 0, 1);
     return `${ic('skip')} Skipped today${done ? ` after ${done} of ${total} ${isCardio(we) ? 'bouts' : 'sets'}` : ''}`; };
@@ -429,7 +433,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       return `<div class="card${we.skipped_at ? ' skipped' : ''}" data-we="${we.id}" data-muscle="${esc(ex.muscle_group)}">
         <div class="row"><div class="grow"><h3>${esc(ex.name)} <span class="trend" data-trend="${we.id}"></span></h3>
           <div class="meta">${esc(ex.muscle_group)} · ${we.target_sets} × ${ex.rep_min}–${ex.rep_max} reps · ${deload ? 'light week' : effortShort(we.target_rir)}</div></div>
-          ${infoBtn(we)}${!day.completed_at && !preview ? `<button class="ghost sm" data-replace="${we.id}" aria-label="Replace ${esc(ex.name)}" title="Replace exercise">${ic('swap')}</button>${skipBtn(we)}` : ''}</div>
+          ${infoBtn(we)}${!day.completed_at && !preview ? `<button class="ghost sm" data-replace="${we.id}" aria-label="Replace ${esc(ex.name)}" title="Replace exercise">${ic('swap')}</button>${skipBtn(we)}${removeBtn(we)}` : ''}</div>
         ${skipLine(we)}
         <button type="button" class="fold-line" data-unfold="${we.id}" aria-expanded="false"></button>
         ${coachLine(we)}
@@ -1027,6 +1031,74 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     scope.scrollIntoView({ block: 'end' });
   };
   // Replace an exercise — just today, or today and every later week of this meso (same day). Doc §5.7.
+  // v1.33.0 (owner decision 2026-12-22, UX-EX-01): Remove from today, or from today and every later eligible workout of
+  // this day. Logged history is never deleted: today's row goes only if nothing of it is logged or rated, and a later
+  // row only if its workout isn't completed, skipped or started and the row has no set (logged or not) and no rating.
+  // Both are checked again on the server just before the delete; anything that changed is kept. A day is never left
+  // empty (use Skip workout). Undo puts the same rows back (same ids and values). Targets of other exercises don't change.
+  const removedNote = () => { if (!lastRemoval || lastRemoval.dayId !== dayId) return; app.querySelector('#rmNote')?.remove();
+    const n = document.createElement('div'); n.id = 'rmNote'; n.className = 'card notice ok small'; n.setAttribute('role', 'status');
+    n.innerHTML = `<span>${esc(lastRemoval.text)}</span> <button class="ghost sm" id="rmUndo">Undo</button>`;
+    const first = app.querySelector('.card[data-we]'); if (first) first.before(n); else app.appendChild(n);
+    n.querySelector('#rmUndo').onclick = async e => { e.target.disabled = true;
+      // undo_exercise_removal puts the same rows back in one transaction, only where still safe (never into a finished,
+      // skipped or hidden workout, never a second copy, never over anything added since); repeating it is harmless
+      const r = await sb.rpc('undo_exercise_removal', { p_removal: lastRemoval.id });
+      if (r.error) { e.target.disabled = false; return toast(isNetErr(r.error) ? 'No signal — couldn’t undo yet. Try again when you’re connected.' : plainError(r.error, 'Couldn’t undo'), true); }
+      const back = r.data?.restored?.length || 0, not = r.data?.not_restored || [], name = lastRemoval.name; lastRemoval = null;
+      toast(not.length ? `${name} is back in ${back} workout${back === 1 ? '' : 's'}; ${not.length} not put back (${[...new Set(not.map(x => x.reason))].join(', ')}).` : `${name} is back`, !!not.length && !back, not.length ? 5000 : null);
+      renderWorkout(dayId); }; };
+  if (lastRemoval && lastRemoval.dayId !== dayId) lastRemoval = null;
+  if (!preview) removedNote();
+  const dayEmbed = 'workout_days!inner(id, week, day_index, mesocycle_id, completed_at, skipped_at, started_at, superseded_at, workout_exercises(id))';
+  async function openRemove(we) {
+    const name = we.exercises.name, todayLogged = we.sets.filter(x => x.completed_at).length, rated = !!(exFbOn && exFb[we.id]);
+    const todayWhy = todayLogged ? `you’ve logged ${todayLogged} set${todayLogged > 1 ? 's' : ''} of it today` : rated ? 'you’ve rated it today' : wes.length < 2 ? 'it’s the only exercise today (use Skip workout instead)' : null;
+    openSheet(`<h3>Remove ${esc(name)}</h3><p class="muted small">Logged sets and past workouts are never deleted.</p><div id="rmBody" aria-live="polite"><p class="muted small">Checking later weeks…</p></div>`, async panel => {
+      const r = await sb.from('workout_exercises').select(`*, sets(id), ${exFbOn ? 'exercise_feedback(workout_exercise_id), ' : ''}${dayEmbed}`)
+        .eq('exercise_id', we.exercise_id).eq('workout_days.mesocycle_id', meso.id).eq('workout_days.day_index', day.day_index).gt('workout_days.week', day.week);
+      const body = panel.querySelector('#rmBody'); if (!body) return;
+      if (r.error) { body.innerHTML = `<p class="small warn-text">Couldn’t read later weeks${isNetErr(r.error) ? ' (no signal)' : ''}. Nothing was changed.</p>${todayWhy ? '' : `<button class="primary block" data-rm="today">Remove from today only</button>`}`; }
+      const later = (r.data || []).filter(x => x.exercise_id === we.exercise_id && x.workout_days && x.workout_days.mesocycle_id === meso.id && x.workout_days.day_index === day.day_index && x.workout_days.week > day.week);
+      const why = x => { const d = x.workout_days; return d.completed_at ? 'done' : d.skipped_at ? 'skipped' : d.superseded_at ? null : d.started_at ? 'started' : x.skipped_at ? 'skipped' : (x.sets || []).length ? 'has sets' : (x.exercise_feedback || []).length ? 'rated' : (d.workout_exercises || []).length < 2 ? 'only exercise that day' : ''; };
+      const ok = later.filter(x => why(x) === ''), kept = later.filter(x => why(x)).sort((a, b) => a.workout_days.week - b.workout_days.week);
+      const weeks = xs => [...new Set(xs.map(x => x.workout_days.week))].sort((a, b) => a - b).map(w => `Week ${w}`).join(', ');
+      if (!r.error) body.innerHTML = `
+        ${todayWhy ? `<p class="small">It stays today: ${esc(todayWhy)}.</p>` : `<button class="primary block" data-rm="today">Remove from today</button>`}
+        ${ok.length ? `<button class="block mt6" data-rm="${todayWhy ? 'later' : 'both'}">${todayWhy ? `Remove from ${ok.length} later workout${ok.length > 1 ? 's' : ''}` : `Remove from today and ${ok.length} later workout${ok.length > 1 ? 's' : ''}`}</button>
+          <p class="small mt6" id="rmWhere">Day ${day.day_index}: ${esc(weeks(ok))}.</p>` : `<p class="muted small">No later workout to change${later.length ? '' : ` (it isn’t in later weeks of Day ${day.day_index})`}.</p>`}
+        ${kept.filter(x => why(x)).length ? `<p class="muted small" id="rmKept">Kept: ${kept.filter(x => why(x)).map(x => `Week ${x.workout_days.week} (${why(x)})`).join(', ')}.</p>` : ''}
+        <button class="ghost block mt6" data-rm="cancel">Cancel</button>`;
+      // v1.33.0 (owner decision 2026-12-22): the check and the delete happen in ONE database transaction, with the rows
+      // locked (remove_planned_exercises), so a set saved on another phone can't be lost in between. The app never
+      // deletes these rows itself. The same request id is reused when the answer didn't arrive, so a retry can't
+      // remove twice. Sets still waiting on this phone (offline queue) keep their row.
+      const req = uuid(), REASON = { 'has sets': 'has sets', rated: 'rated', skipped: 'skipped', 'workout done': 'done', 'workout skipped': 'skipped',
+        'workout hidden': 'hidden', 'workout started': 'started', 'only exercise that day': 'only exercise that day', 'not found': 'already gone', 'listed twice': 'listed twice' };
+      body.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+        const what = b.dataset.rm; if (what === 'cancel') return closeSheet();
+        const wantToday = what === 'today' || what === 'both', q = qLoad();
+        const queued = id => Object.keys(q).some(k => k.startsWith(id + ':'));
+        const ids = [...(wantToday ? [we.id] : []), ...(what === 'today' ? [] : ok.map(x => x.id))].filter(id => !queued(id));
+        const waiting = (wantToday && queued(we.id) ? 1 : 0) + (what === 'today' ? 0 : ok.filter(x => queued(x.id)).length);
+        if (!ids.length) { closeSheet(); return toast(`Nothing was removed: ${name} has sets waiting to sync on this phone.`, true); }
+        body.querySelectorAll('button').forEach(x => x.disabled = true);
+        const r = await sb.rpc('remove_planned_exercises', { p_ids: ids, p_today: wantToday ? we.id : null, p_request: req });
+        if (r.error) { body.querySelectorAll('button').forEach(x => x.disabled = false);
+          const msg = /remove_planned_exercises|PGRST202|42883/.test(`${r.error.code} ${r.error.message}`) ? 'Removing isn’t available yet — nothing was changed.'
+            : isNetErr(r.error) ? 'No signal — not removed yet. Tap again when you’re connected (it won’t remove twice).' : plainError(r.error, 'Couldn’t remove it — nothing was changed');
+          return toast(msg, true); }
+        const res = r.data || {}, gone = res.removed || [], kept = (res.refused || []).filter(x => x.reason !== 'listed twice');
+        Object.keys(q).filter(k => gone.some(id => k.startsWith(id + ':'))).forEach(k => delete q[k]); qStore(q); syncBadge();
+        if (!gone.length) { closeSheet(); return toast(`Nothing was removed: ${name} ${kept.length ? `is protected (${[...new Set(kept.map(x => REASON[x.reason] || x.reason))].join(', ')})` : 'changed meanwhile'}.`, true); }
+        const nLater = gone.filter(id => id !== we.id).length, today = gone.includes(we.id);
+        const keptTxt = kept.length + waiting ? ` ${kept.length + waiting} kept (${[...new Set([...kept.map(x => REASON[x.reason] || x.reason), ...(waiting ? ['sets waiting to sync'] : [])])].join(', ')}).` : '';
+        lastRemoval = { dayId, name, id: res.removal_id, text: `Removed ${name} from ${today ? 'today' : ''}${today && nLater ? ' and ' : ''}${nLater ? `${nLater} later workout${nLater > 1 ? 's' : ''}` : ''}.${keptTxt}` };
+        closeSheet(); renderWorkout(dayId);
+      });
+    });
+  }
+  $$('[data-remove]').forEach(b => b.onclick = () => openRemove(wes.find(w => w.id === b.dataset.remove)));
   $$('[data-replace]').forEach(b => b.onclick = async () => {
     const we = wes.find(w => w.id === b.dataset.replace), m = we.exercises.muscle_group;
     const [lib, prefs] = await Promise.all([loadExercises(), loadPrefs()]);
@@ -1044,18 +1116,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
         <button class="primary block" data-scope="today">Just today</button>
         <button class="block mt6" data-scope="future">Today and every later week (this day)</button>
         <p class="muted tiny">The new exercise starts fresh: no history means you pick the weight the first time, then it progresses normally.</p></div>
-      ${!logged && wes.length > 1 ? `<div class="sheet-foot"><button class="ghost block danger-text" id="rpRemove">Remove ${esc(we.exercises.name)} from today</button></div>` : ''}`,
+      <div class="sheet-foot"><button class="ghost block danger-text" id="rpRemove">Remove ${esc(we.exercises.name)} instead…</button></div>`,
       panel => {
         const list = panel.querySelector('#rpList');
         panel.querySelector('#rpSearch').oninput = e => { const q = e.target.value.toLowerCase(); list.querySelectorAll('[data-rp]').forEach(x => x.hidden = !x.textContent.toLowerCase().includes(q)); };
         list.querySelectorAll('[data-rp]').forEach(x => x.onclick = () => { pick = ok.find(e => e.id === x.dataset.rp);
           list.querySelectorAll('[data-rp]').forEach(y => y.classList.toggle('on', y === x)); panel.querySelector('#rpName').textContent = pick.name; showChoices(list, x, panel.querySelector('#rpScope')); });
-        const rm = panel.querySelector('#rpRemove'); if (rm) rm.onclick = async () => {
-          if (!confirm(`Remove ${we.exercises.name} from today? Later weeks keep it.`)) return;
-          const q = qLoad(); Object.keys(q).filter(k => k.startsWith(we.id + ':')).forEach(k => delete q[k]); qStore(q); syncBadge();
-          check(await sb.from('workout_exercises').delete().eq('id', we.id));
-          closeSheet(); toast(`Removed ${we.exercises.name} from today`); renderWorkout(dayId);
-        };
+        const rm = panel.querySelector('#rpRemove'); if (rm) rm.onclick = () => { closeSheet(); openRemove(we); };
         panel.querySelectorAll('[data-scope]').forEach(x => x.onclick = async () => {
           if (!pick) return;
           // v1.22.2 (independent audit 2026-12-08, F04): Replace is several separate requests (remove today's logged sets and

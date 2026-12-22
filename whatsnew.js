@@ -3,6 +3,12 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.33.0', title: 'Remove an exercise from your plan', items: [
+    '<b>Every exercise has a Remove button</b> (×), next to Replace and Skip.',
+    '<b>Remove it from today, or from today and every later week of that day.</b> Before anything changes, you see exactly which weeks change and which are kept (for example a workout you’ve already started).',
+    '<b>Your history is never deleted.</b> Logged sets, ratings and workouts you’ve started or finished stay. If you’ve logged sets of it today, it stays today and you can still remove it from later weeks.',
+    '<b>Changed your mind?</b> Tap Undo to put it back exactly as it was.',
+  ] },
   { v: '1.32.1', title: 'One tap logs a set', items: [
     '<b>One ✓ logs the set.</b> If you leave the reps box as it is, the ✓ logs the reps it shows (the button says exactly what it will log, for example “70 lb × 10 reps at 2 RIR”). No more second tap.',
     '<b>Did a different number?</b> Type it before the ✓ (or change it after). What you type is what’s logged, at the planned effort, and next week builds on it.',
