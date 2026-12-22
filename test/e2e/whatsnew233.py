@@ -35,7 +35,7 @@ async def main():
         ok('existing account: card pops up on Home', shown)
         t=await pg.locator(card).inner_text() if shown else ''
         ok(f'card is about {APPV}', APPV in t, t[:200])
-        vs=re.findall(r'1\.2\d\.\d+', t)
+        vs=re.findall(r'\b1\.\d+\.\d+', t)   # any version (was 1.2x only: from 1.31.1 on, one 1.2x entry is left among the 5 shown)
         ok('recent versions, newest first', len(vs)>=2 and vs==sorted(vs, key=lambda v: [int(x) for x in v.split('.')], reverse=True), vs)
         newest=re.search(r"title: '([^']+)'", open(ROOT+'/whatsnew.js').read()).group(1).replace("’","’")
         ok('plain words: shows the newest release’s note (was: Skip / New meso, which have since scrolled off the 5 shown)', newest in t, [newest, t[:300]])
