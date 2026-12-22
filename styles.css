@@ -544,6 +544,8 @@ h3 > .trend { display: inline; width: auto; } /* v1.20.4: the exercise-header pi
 .next-bar .nb-text { min-width: 0; }
 .next-bar button { min-height: 44px; flex: none; }
 body.has-next { padding-bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 76px); }
+/* 1.33.0: the sync badge never covers an open sheet's buttons (it was above every sheet while a set waited to sync) */
+#sheet:not([hidden]) ~ .sync-badge { display: none; }
 body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 72px); }
 
 /* v1.21.12: "a newer version is ready" bar (under the header) */

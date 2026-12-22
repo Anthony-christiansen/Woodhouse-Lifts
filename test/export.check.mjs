@@ -47,6 +47,7 @@ async function seed(u, tag) {
   const s = await ins('activity_sessions', { user_id: u, client_key: uuid(), category: 'cardio', modality: 'treadmill', mesocycle_id: m.id, workout_day_id: d.id });
   await ins('activity_segments', { user_id: u, session_id: s.id, idx: 0, phase: 'work', duration_s: 60 });
   await ins('app_feedback', { user_id: u, kind: 'idea', message: `${tag} note`, app_version: '1.25.0' });
+  await ins('exercise_removals', { user_id: u, request_id: uuid(), removed: '[]', result: '{}' });   // 1.33.0
 }
 await seed(A, 'A'); await seed(B, 'B');
 const shared = (await q(`select count(*)::int n from public.exercises where owner_id is null`))[0].n;

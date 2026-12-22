@@ -21,6 +21,7 @@ export const EXPORT_TABLES = [
   ['activity_sessions', 'user_id', 'id'],
   ['activity_segments', 'user_id', 'id'],
   ['app_feedback', 'user_id', 'id'],
+  ['exercise_removals', 'user_id', 'id'],   // 1.33.0: what Remove took out (copies of your planned rows), for Undo
 ];
 export const PAGE = 1000;   // PostgREST returns at most 1000 rows per request by default
 

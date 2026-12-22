@@ -13,7 +13,7 @@ MOCK=open(HERE+'/mock-supabase.js').read(); B=f'http://localhost:{PORT}/'
 R=[]
 def ok(n,c,x=''): R.append(('PASS' if c else 'FAIL',n,x))
 TABLES=['profiles','mesocycles','workout_days','workout_exercises','sets','set_tombstones','muscle_feedback','exercise_feedback',
-  'exercises','exercise_prefs','templates','cardio_sessions','conditioning_logs','activity_sessions','activity_segments','app_feedback']
+  'exercises','exercise_prefs','templates','cardio_sessions','conditioning_logs','activity_sessions','activity_segments','app_feedback','exercise_removals']
 OWN={'profiles':'id','exercises':'owner_id'}
 # two accounts' rows in every table (u1 = signed in, u2 = someone else) + the shared library; set N_SETS of u1's sets
 FIX="""(n) => { const own = t => t === 'profiles' ? 'id' : t === 'exercises' ? 'owner_id' : 'user_id', F = {};

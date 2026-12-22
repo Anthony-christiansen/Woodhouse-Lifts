@@ -49,6 +49,9 @@ jobs:
         run: |
           if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends postgresql; fi
           PG_BIN=$(dirname $(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)) REQUIRE_PG=1 node test/pg.concurrency.mjs
+      - name: Real PostgreSQL tests (exercise removal is atomic, 1.33.0)
+        # Races a set save against remove_planned_exercises / undo on three connections; isolation, retry, rollback.
+        run: PG_BIN=$(dirname $(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)) REQUIRE_PG=1 node test/pg.removeex.mjs
 
   browser:
     name: browser tests (shard ${{ matrix.shard }} of 4)

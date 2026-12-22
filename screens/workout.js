@@ -1041,12 +1041,15 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     n.innerHTML = `<span>${esc(lastRemoval.text)}</span> <button class="ghost sm" id="rmUndo">Undo</button>`;
     const first = app.querySelector('.card[data-we]'); if (first) first.before(n); else app.appendChild(n);
     n.querySelector('#rmUndo').onclick = async e => { e.target.disabled = true;
-      const r = await sb.from('workout_exercises').upsert(lastRemoval.rows, { onConflict: 'id' });
+      // undo_exercise_removal puts the same rows back in one transaction, only where still safe (never into a finished,
+      // skipped or hidden workout, never a second copy, never over anything added since); repeating it is harmless
+      const r = await sb.rpc('undo_exercise_removal', { p_removal: lastRemoval.id });
       if (r.error) { e.target.disabled = false; return toast(isNetErr(r.error) ? 'No signal — couldn’t undo yet. Try again when you’re connected.' : plainError(r.error, 'Couldn’t undo'), true); }
-      const name = lastRemoval.name; lastRemoval = null; toast(`${name} is back`); renderWorkout(dayId); }; };
+      const back = r.data?.restored?.length || 0, not = r.data?.not_restored || [], name = lastRemoval.name; lastRemoval = null;
+      toast(not.length ? `${name} is back in ${back} workout${back === 1 ? '' : 's'}; ${not.length} not put back (${[...new Set(not.map(x => x.reason))].join(', ')}).` : `${name} is back`, !!not.length && !back, not.length ? 5000 : null);
+      renderWorkout(dayId); }; };
   if (lastRemoval && lastRemoval.dayId !== dayId) lastRemoval = null;
   if (!preview) removedNote();
-  const strip = r => { const { sets, exercise_feedback, workout_days, exercises, ...row } = r; return row; };
   const dayEmbed = 'workout_days!inner(id, week, day_index, mesocycle_id, completed_at, skipped_at, started_at, superseded_at, workout_exercises(id))';
   async function openRemove(we) {
     const name = we.exercises.name, todayLogged = we.sets.filter(x => x.completed_at).length, rated = !!(exFbOn && exFb[we.id]);
@@ -1066,29 +1069,31 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
           <p class="small mt6" id="rmWhere">Day ${day.day_index}: ${esc(weeks(ok))}.</p>` : `<p class="muted small">No later workout to change${later.length ? '' : ` (it isn’t in later weeks of Day ${day.day_index})`}.</p>`}
         ${kept.filter(x => why(x)).length ? `<p class="muted small" id="rmKept">Kept: ${kept.filter(x => why(x)).map(x => `Week ${x.workout_days.week} (${why(x)})`).join(', ')}.</p>` : ''}
         <button class="ghost block mt6" data-rm="cancel">Cancel</button>`;
+      // v1.33.0 (owner decision 2026-12-22): the check and the delete happen in ONE database transaction, with the rows
+      // locked (remove_planned_exercises), so a set saved on another phone can't be lost in between. The app never
+      // deletes these rows itself. The same request id is reused when the answer didn't arrive, so a retry can't
+      // remove twice. Sets still waiting on this phone (offline queue) keep their row.
+      const req = uuid(), REASON = { 'has sets': 'has sets', rated: 'rated', skipped: 'skipped', 'workout done': 'done', 'workout skipped': 'skipped',
+        'workout hidden': 'hidden', 'workout started': 'started', 'only exercise that day': 'only exercise that day', 'not found': 'already gone', 'listed twice': 'listed twice' };
       body.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
         const what = b.dataset.rm; if (what === 'cancel') return closeSheet();
+        const wantToday = what === 'today' || what === 'both', q = qLoad();
+        const queued = id => Object.keys(q).some(k => k.startsWith(id + ':'));
+        const ids = [...(wantToday ? [we.id] : []), ...(what === 'today' ? [] : ok.map(x => x.id))].filter(id => !queued(id));
+        const waiting = (wantToday && queued(we.id) ? 1 : 0) + (what === 'today' ? 0 : ok.filter(x => queued(x.id)).length);
+        if (!ids.length) { closeSheet(); return toast(`Nothing was removed: ${name} has sets waiting to sync on this phone.`, true); }
         body.querySelectorAll('button').forEach(x => x.disabled = true);
-        const wantToday = what === 'today' || what === 'both', laterIds = what === 'today' ? [] : ok.map(x => x.id);
-        // check again just before deleting: anything logged, rated or started since the sheet opened is kept
-        const ids = [...(wantToday ? [we.id] : []), ...laterIds];
-        const [sr, fr, dr, tr] = await Promise.all([
-          sb.from('sets').select('workout_exercise_id, completed_at').in('workout_exercise_id', ids),
-          exFbOn ? sb.from('exercise_feedback').select('workout_exercise_id').in('workout_exercise_id', ids) : Promise.resolve({ data: [] }),
-          laterIds.length ? sb.from('workout_days').select('id, completed_at, skipped_at, started_at').in('id', ok.map(x => x.workout_days.id)) : Promise.resolve({ data: [] }),
-          wantToday ? sb.from('workout_exercises').select('*').eq('id', we.id).maybeSingle() : Promise.resolve({ data: null })]);
-        const err = sr.error || fr.error || dr.error || tr.error;
-        if (err) { closeSheet(); return toast(isNetErr(err) ? 'No signal — nothing was removed. Try again when you’re connected.' : plainError(err, 'Couldn’t remove it — nothing was changed'), true); }
-        const hasSet = id => (sr.data || []).some(x => x.workout_exercise_id === id && (id !== we.id || x.completed_at)), hasFb = id => (fr.data || []).some(x => x.workout_exercise_id === id);
-        const busyDay = id => (dr.data || []).some(d => d.id === id && (d.completed_at || d.skipped_at || d.started_at));
-        const toDel = ids.filter(id => id === we.id ? !hasSet(id) && !hasFb(id) : !hasSet(id) && !hasFb(id) && !busyDay(ok.find(x => x.id === id).workout_days.id));
-        if (!toDel.length) { closeSheet(); return toast(`Nothing was removed: ${name} was logged or started meanwhile.`, true); }
-        const rows = [...(toDel.includes(we.id) && tr.data ? [strip(tr.data)] : []), ...ok.filter(x => toDel.includes(x.id)).map(strip)];
-        const d = await sb.from('workout_exercises').delete().in('id', toDel);
-        if (d.error) { closeSheet(); return toast(isNetErr(d.error) ? 'No signal — nothing was removed. Try again when you’re connected.' : plainError(d.error, 'Couldn’t remove it — nothing was changed'), true); }
-        const q = qLoad(); Object.keys(q).filter(k => toDel.some(id => k.startsWith(id + ':'))).forEach(k => delete q[k]); qStore(q); syncBadge();
-        const nLater = toDel.filter(id => id !== we.id).length, skippedNow = ids.length - toDel.length;
-        lastRemoval = { dayId, name, rows, text: `Removed ${name} from ${toDel.includes(we.id) ? 'today' : ''}${toDel.includes(we.id) && nLater ? ' and ' : ''}${nLater ? `${nLater} later workout${nLater > 1 ? 's' : ''}` : ''}.${skippedNow ? ` ${skippedNow} kept: logged or started meanwhile.` : ''}` };
+        const r = await sb.rpc('remove_planned_exercises', { p_ids: ids, p_today: wantToday ? we.id : null, p_request: req });
+        if (r.error) { body.querySelectorAll('button').forEach(x => x.disabled = false);
+          const msg = /remove_planned_exercises|PGRST202|42883/.test(`${r.error.code} ${r.error.message}`) ? 'Removing isn’t available yet — nothing was changed.'
+            : isNetErr(r.error) ? 'No signal — not removed yet. Tap again when you’re connected (it won’t remove twice).' : plainError(r.error, 'Couldn’t remove it — nothing was changed');
+          return toast(msg, true); }
+        const res = r.data || {}, gone = res.removed || [], kept = (res.refused || []).filter(x => x.reason !== 'listed twice');
+        Object.keys(q).filter(k => gone.some(id => k.startsWith(id + ':'))).forEach(k => delete q[k]); qStore(q); syncBadge();
+        if (!gone.length) { closeSheet(); return toast(`Nothing was removed: ${name} ${kept.length ? `is protected (${[...new Set(kept.map(x => REASON[x.reason] || x.reason))].join(', ')})` : 'changed meanwhile'}.`, true); }
+        const nLater = gone.filter(id => id !== we.id).length, today = gone.includes(we.id);
+        const keptTxt = kept.length + waiting ? ` ${kept.length + waiting} kept (${[...new Set([...kept.map(x => REASON[x.reason] || x.reason), ...(waiting ? ['sets waiting to sync'] : [])])].join(', ')}).` : '';
+        lastRemoval = { dayId, name, id: res.removal_id, text: `Removed ${name} from ${today ? 'today' : ''}${today && nLater ? ' and ' : ''}${nLater ? `${nLater} later workout${nLater > 1 ? 's' : ''}` : ''}.${keptTxt}` };
         closeSheet(); renderWorkout(dayId);
       });
     });

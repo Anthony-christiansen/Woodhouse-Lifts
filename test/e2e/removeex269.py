@@ -4,10 +4,11 @@
 #  - the sheet lists the exact later weeks that change, and the ones kept and why, before anything happens
 #  - later rows go only on workouts not completed, skipped or started, with no set and no rating, never leaving a day empty
 #  - today goes only when nothing of it is logged or rated; otherwise only later weeks are offered
-#  - checked again just before deleting: something logged or started meanwhile is kept
-#  - offline / failed: nothing is removed, and it says so
-#  - Undo puts the same rows back (same ids and values)
-#  - never a delete of sets or of any completed/started workout's row
+#  - the app never deletes the rows itself: it calls remove_planned_exercises (check + delete in one locked database
+#    transaction; its races are tested on real PostgreSQL in test/pg.removeex.mjs) and shows what the database kept
+#  - sets waiting to sync on this phone keep their row; a retry after a lost answer reuses the request id
+#  - offline / failed / the database function missing: nothing is removed, and it says so (never a fallback delete)
+#  - Undo calls undo_exercise_removal and says what couldn't be put back
 # Fails on 1.32.1 (no Remove button, no later-weeks removal).
 import os, asyncio, subprocess, sys, json
 HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.abspath(os.path.join(HERE,'..','..'))
@@ -34,14 +35,17 @@ async def page(br, init='', w=390):
     await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=MOCK))
     await ctx.add_init_script("localStorage.setItem('wl_warmup_seen','1');"+init)
     pg=await ctx.new_page(); pg.set_default_timeout(5000); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-    await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500); await pg.evaluate(CLOSE); await pg.evaluate("window.__writes=[]; window.__deletes=[]; window.__rows=[]")
+    await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500); await pg.evaluate(CLOSE); await pg.evaluate("window.__writes=[]; window.__deletes=[]; window.__rows=[]; window.__rpcs=[]")
     return ctx, pg, errs
 async def open_rm(pg, we):
     await pg.click(f'[data-remove="{we}"]'); await pg.wait_for_timeout(800); return await pg.locator('#sheet').inner_text()
+RPC="(window.__rpcs||[]).filter(r=>r.fn==='remove_planned_exercises').map(r=>r.args)"
+UNDO="(window.__rpcs||[]).filter(r=>r.fn==='undo_exercise_removal').map(r=>r.args)"
+NOTE="(document.getElementById('rmNote')||{}).innerText||''"
 async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(args=['--no-sandbox'])
-        # 1. the button, the preview, remove today + later weeks, Undo
+        # 1. the button, the preview, remove today + later weeks through the database function, Undo
         ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};")
         b=pg.locator('[data-remove="w3"]')
         ok('each exercise has a labelled Remove button', await b.count()==1 and await b.get_attribute('aria-label')=='Remove Hack Squat' and await pg.locator('[data-remove]').count()>=4)
@@ -51,19 +55,15 @@ async def main():
         ok('…lists the exact days that change', 'Day 1: Week 3, Week 5.' in t, t)
         ok('…and the one kept, with the reason', 'Kept: Week 4 (started)' in t, t)
         await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
-        d=await pg.evaluate(DELS)
-        ok('removes today’s row and the 2 eligible later rows only', d==[['w3','w3_31','w3_51']], d)
-        ok('no set or rating is deleted directly', await pg.evaluate(SETDELS)==[], await pg.evaluate(SETDELS))
-        note=await pg.locator('#rmNote').inner_text() if await pg.locator('#rmNote').count() else ''
+        c=await pg.evaluate(RPC)
+        ok('one database call removes today and the 2 eligible rows (today named as today)', len(c)==1 and c[0]['p_ids']==['w3','w3_31','w3_51'] and c[0]['p_today']=='w3' and len(c[0]['p_request'])==36, c)
+        ok('the app deletes nothing itself', await pg.evaluate(DELS)==[] and await pg.evaluate(SETDELS)==[], await pg.evaluate("window.__deletes"))
+        note=await pg.evaluate(NOTE)
         ok('says what was removed, with Undo', 'Removed Hack Squat from today and 2 later workouts.' in note and await pg.locator('#rmUndo').count()==1, note)
         await pg.click('#rmUndo'); await pg.wait_for_timeout(1000)
-        rows=await pg.evaluate("(window.__rows||[]).filter(r=>r[0]==='workout_exercises' && r[1]==='upsert').map(r=>r[2])")
-        back=rows[-1] if rows else []
-        later=[r for r in back if r['id'] in ('w3_31','w3_51')]
-        want=[{k:v for k,v in r.items() if k not in ('sets','exercise_feedback','workout_days')} for r in LATER_W3 if r['id']!='w3_41']
-        ok('Undo puts the same rows back: same ids and values', sorted(r['id'] for r in back)==['w3','w3_31','w3_51'] and sorted(later,key=lambda r:r['id'])==want, back)
-        ok('…with no embedded data in what it writes', all(not set(r)&{'sets','exercise_feedback','workout_days','exercises'} for r in back), [list(r) for r in back])
-        ok('…and the notice goes', await pg.locator('#rmNote').count()==0)
+        u=await pg.evaluate(UNDO)
+        ok('Undo asks the database to put that removal back', u==[{'p_removal': 'rm-'+c[0]['p_request'][:8]}], u)
+        ok('…says it is back, and the notice goes', 'Hack Squat is back' in await pg.evaluate(TOASTS) and await pg.locator('#rmNote').count()==0, await pg.evaluate(TOASTS))
         ok('no page errors (remove + undo)', not errs, errs[:2]); await ctx.close()
         # 2. logged history: today stays; a later week with a set stays; a day isn't left empty
         ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W1)};")
@@ -72,50 +72,63 @@ async def main():
         ok('…later weeks still offered: only the eligible one', 'Remove from 1 later workout' in t and 'Day 1: Week 4.' in t, t)
         ok('…a week with a set, and a day’s only exercise, are kept and named', 'Week 3 (has sets)' in t and 'Week 5 (only exercise that day)' in t, t)
         await pg.click('#sheet [data-rm="later"]'); await pg.wait_for_timeout(1200)
-        d=await pg.evaluate(DELS)
-        ok('removes only week 4’s row — never today’s logged row or a row with sets', d==[['w1_41']], d)
+        c=await pg.evaluate(RPC)
+        ok('asks only for week 4’s row — never today’s logged row or a row with sets', len(c)==1 and c[0]['p_ids']==['w1_41'] and c[0]['p_today'] is None, c)
         ok('no page errors (history)', not errs, errs[:2]); await ctx.close()
-        # 3. logged or started meanwhile → kept (checked again just before the delete)
-        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};")
-        await open_rm(pg,'w3')
-        await pg.evaluate("window.__SETS_OF = [{ workout_exercise_id: 'w3_31', completed_at: new Date().toISOString() }]; window.__DAYS_OF = ds => ds.map(d => d.id === 'd51' ? { ...d, started_at: '2026-12-22T10:00:00Z' } : d); 0")
-        await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
-        d=await pg.evaluate(DELS)
-        ok('a set logged / a workout started since the preview is kept', d==[['w3']], d)
-        note=await pg.locator('#rmNote').inner_text() if await pg.locator('#rmNote').count() else ''
-        ok('…and the notice says so', '2 kept: logged or started meanwhile.' in note, (note, await pg.evaluate(TOASTS), errs))
+        # 3. the database refuses some (logged / started meanwhile, e.g. on another phone): they are kept and named
+        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)}; window.__RM_REFUSE = {{ w3_31: 'has sets', w3_51: 'workout started' }};")
+        await open_rm(pg,'w3'); await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
+        note=await pg.evaluate(NOTE)
+        ok('rows the database protected are kept and the notice names why', 'Removed Hack Squat from today.' in note and '2 kept (has sets, started).' in note, note)
         await ctx.close()
-        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};")
+        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)}; window.__RM_REFUSE = {{ w3: 'has sets' }};")
+        await open_rm(pg,'w3'); await pg.click('#sheet [data-rm="today"]'); await pg.wait_for_timeout(1000)
+        ok('all refused → nothing removed, and it says why', 'Nothing was removed: Hack Squat is protected (has sets).' in await pg.evaluate(TOASTS) and await pg.locator('#rmNote').count()==0, await pg.evaluate(TOASTS))
+        ok('no page errors (refused)', not errs, errs[:2]); await ctx.close()
+        # 4. a set waiting to sync on this phone keeps its row (it is not even sent)
+        Q="window.__FAIL_NET = true; localStorage.setItem('wl_pending_sets_v1:u1', JSON.stringify({ 'w3_31:1': { workout_exercise_id: 'w3_31', set_index: 1, weight: 100, reps: 8, rir: 2, completed_at: '2026-12-22T10:00:00Z' } }));"
+        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};"+Q)
         await open_rm(pg,'w3')
-        await pg.evaluate("window.__SETS_OF = [{ workout_exercise_id: 'w3', completed_at: new Date().toISOString() }, { workout_exercise_id: 'w3_31', completed_at: null }, { workout_exercise_id: 'w3_51', completed_at: null }]")
-        await pg.click('#sheet [data-rm="today"]'); await pg.wait_for_timeout(1000)
-        ok('today’s set logged meanwhile (e.g. on another phone) → nothing removed', await pg.evaluate(DELS)==[] and 'Nothing was removed' in await pg.evaluate(TOASTS), await pg.evaluate(TOASTS))
-        ok('no page errors (meanwhile)', not errs, errs[:2]); await ctx.close()
-        # 4. offline: nothing removed, it says so; Cancel changes nothing
+        ok('the “waiting to sync” badge doesn’t cover the sheet’s buttons', await pg.locator('#syncBadge').is_hidden())
+        await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
+        c=await pg.evaluate(RPC); note=await pg.evaluate(NOTE)
+        ok('a row with a set waiting to sync on this phone is not sent, and is named', c and c[0]['p_ids']==['w3','w3_51'] and '1 kept (sets waiting to sync).' in note, (c, note))
+        ok('…and that waiting set is still on the phone', 'w3_31:1' in await pg.evaluate("localStorage.getItem('wl_pending_sets_v1:u1')||''"))
+        ok('no page errors (queue)', not errs, errs[:2]); await ctx.close()
+        # 5. offline: nothing removed; tapping again once online reuses the request id (can't remove twice)
         ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};")
         await open_rm(pg,'w3'); await pg.evaluate("window.__OFFLINE = true")
         await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1000)
-        ok('offline: nothing removed, and it says so', await pg.evaluate(DELS)==[] and 'No signal — nothing was removed' in await pg.evaluate(TOASTS), await pg.evaluate(TOASTS))
-        await pg.evaluate("window.__OFFLINE = false")
-        await open_rm(pg,'w3'); await pg.click('#sheet [data-rm="cancel"]'); await pg.wait_for_timeout(500)
-        ok('Cancel changes nothing', await pg.evaluate(DELS)==[] and await pg.locator('#sheet').is_hidden())
-        await pg.evaluate("window.__OFFLINE = true"); t=await open_rm(pg,'w3')
+        ok('offline: not removed yet, and it says so', 'No signal — not removed yet' in await pg.evaluate(TOASTS) and await pg.locator('#rmNote').count()==0, await pg.evaluate(TOASTS))
+        ok('…the sheet stays, ready to tap again', await pg.locator('#sheet [data-rm="both"]').is_enabled())
+        await pg.evaluate("window.__OFFLINE = false"); await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
+        c=await pg.evaluate(RPC)
+        ok('…the retry uses the same request id', len(c)==2 and c[0]['p_request']==c[1]['p_request'], c)
+        ok('…and then removes', 'Removed Hack Squat' in await pg.evaluate(NOTE))
+        await open_rm(pg,'w2'); await pg.click('#sheet [data-rm="cancel"]'); await pg.wait_for_timeout(500)
+        ok('Cancel changes nothing', len(await pg.evaluate(RPC))==2 and await pg.locator('#sheet').is_hidden())
+        await pg.evaluate("window.__OFFLINE = true"); t=await open_rm(pg,'w2')
         ok('offline when opening: says later weeks couldn’t be read, nothing changed', 'Couldn’t read later weeks (no signal). Nothing was changed.' in t, t)
         ok('no page errors (offline)', not errs, errs[:2]); await ctx.close()
-        # 5. Undo offline keeps the notice; a light-week row is restored with its own target
-        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};")
+        # 6. the database function isn't there yet (app deployed before the migration): nothing, and never a fallback delete
+        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)}; window.__RPC_ERR = {{ remove_planned_exercises: {{ code: 'PGRST202', message: 'Could not find the function public.remove_planned_exercises' }} }};")
+        await open_rm(pg,'w3'); await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1000)
+        ok('function missing: "isn’t available yet", nothing deleted', 'Removing isn’t available yet — nothing was changed.' in await pg.evaluate(TOASTS) and await pg.evaluate(DELS)==[], await pg.evaluate(TOASTS))
+        ok('no page errors (no function)', not errs, errs[:2]); await ctx.close()
+        # 7. Undo: offline keeps it available; a partial undo says what wasn't put back
+        ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)}; window.__UNDO_RES = {{ restored: ['w3', 'w3_51'], not_restored: [{{ id: 'w3_31', reason: 'workout done' }}] }};")
         await open_rm(pg,'w3'); await pg.click('#sheet [data-rm="both"]'); await pg.wait_for_timeout(1200)
         await pg.evaluate("window.__OFFLINE = true"); await pg.click('#rmUndo'); await pg.wait_for_timeout(800)
         ok('Undo offline: says so and keeps Undo available', 'couldn’t undo yet' in await pg.evaluate(TOASTS) and await pg.locator('#rmUndo').is_enabled(), await pg.evaluate(TOASTS))
         await pg.evaluate("window.__OFFLINE = false"); await pg.click('#rmUndo'); await pg.wait_for_timeout(1000)
-        rows=await pg.evaluate("(window.__rows||[]).filter(r=>r[0]==='workout_exercises' && r[1]==='upsert').map(r=>r[2])")
-        ok('…and works once back online (light week keeps its own target)', rows and any(r['id']=='w3_51' and r['target_rir']==4 for r in rows[-1]), rows[-1:] )
-        ok('no page errors (undo offline)', not errs, errs[:2]); await ctx.close()
-        # 6. 320 px: no sideways scroll on the workout or in the sheet; the button is a real target
+        ok('…once online: says what was put back and what wasn’t, and why', 'Hack Squat is back in 2 workouts; 1 not put back (workout done).' in await pg.evaluate(TOASTS), await pg.evaluate(TOASTS))
+        ok('…two Undo calls for the same removal (harmless: the database answers a repeat the same)', len(await pg.evaluate(UNDO))==2)
+        ok('no page errors (undo)', not errs, errs[:2]); await ctx.close()
+        # 8. 320 px and keyboard
         ctx,pg,errs=await page(br, f"window.__LATER = {json.dumps(LATER_W3)};", w=320)
         sw=await pg.evaluate("document.documentElement.scrollWidth")
         bb=await pg.locator('[data-remove="w3"]').bounding_box(); rb=await pg.locator('[data-replace="w3"]').bounding_box()
-        ok('320 px: workout has no sideways scroll; Remove is the same size target as Replace (≥ 24 px, WCAG 2.5.8)', sw<=320 and bb and bb['height']>=rb['height']-0.5 and bb['width']>=24 and bb['height']>=24, (sw, bb, rb))
+        ok('320 px: workout has no sideways scroll; Remove is the same 44 px target as Replace', sw<=320 and bb and bb['height']>=43.9 and bb['width']>=43.9 and abs(bb['height']-rb['height'])<0.5, (sw, bb, rb))
         await open_rm(pg,'w3'); sw=await pg.evaluate("document.documentElement.scrollWidth")
         ok('320 px: the Remove sheet has no sideways scroll', sw<=320, sw)
         await pg.evaluate(CLOSE); await pg.focus('[data-remove="w3"]'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(800)
