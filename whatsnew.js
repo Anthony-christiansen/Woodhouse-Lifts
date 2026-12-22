@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.32.0', title: '“Pushed my limit” still moves you forward', items: [
+    '<b>Rating a lift “Pushed my limit” no longer stops your progress.</b> When this week asks you to stop closer to failure, you still get the extra rep, at the same weight (reps before weight).',
+    '<b>Same effort as last week? Try one more rep.</b> After “Pretty good” or “Pushed my limit”, the app suggests one more rep at the same weight, set by set. At the top of your rep range it adds the smallest weight step instead, within the usual limits.',
+    '<b>It still holds when it should:</b> after “Too much”, joint pain, still being sore, a drop in performance, or reps that didn’t go up last time, it suggests matching last time. Your effort targets, sets and logged workouts don’t change. Log what you actually do.',
+  ] },
   { v: '1.31.1', title: 'Clearer error messages', items: [
     '<b>When something can’t be saved, the app now says why in plain words</b> (for example “the server didn’t accept one of the numbers — check them and try again”) instead of showing a database message.',
     '<b>Nothing is hidden:</b> a refused change is still kept in Settings → Sync problems, now with a “Technical detail” line you can share if you need help.',

@@ -12,6 +12,21 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.32.0 — 2026-12-22 · "Pushed my limit" progresses conservatively; one more rep at the same target RIR (owner decision 2026-12-21)
+
+**For people using the app**
+- **"Pushed my limit" no longer cancels progress.** Before, it took one rep off the week's effort step, so 70 × 10 at 2 RIR stayed 70 × 10 when the target moved to 1 RIR. Now it keeps the step as reps at the same weight (70 × 11). On machines and cables it still adds the rep instead of weight (300 × 11, where "Pretty good" gets 307.5 × 10). If that rep would pass the top of the range, it takes the smallest weight step instead.
+- **One more rep at the same target.** When this week's target RIR is the same as last time's, "Pretty good" and "Pushed my limit" suggest one more rep at the same weight (70 × 10 → 70 × 11), for each set from what that set actually did. Only when the rating and the joint-pain answer were given (no pain), performance wasn't down, the muscle wasn't still beat up, and the lift's reps didn't fall or stay flat last time; never in the light week or week 1 of a block. No rating: last time's set, as before. "Easy" is unchanged.
+- **At the top of the rep range** the extra rep becomes the smallest weight step, with the reps re-fitted (bench 185 × 10 on 6–10 → 187.5 × 9), under the same caps (about 2.5 % a step, ≤ +5 % a week, ≤ +20 % over the block's week 1, 2.5 lb grid). If even that step is too big (70 → 75 lb dumbbells, +7 %), it holds at the top and says so. The old "+1 rep" note that appeared without a rep is gone.
+- **Light machine weights:** when the next weight step is over 5 % (45 → 47.5 lb) on a week whose target came closer to failure, the app said "adding reps instead" but kept the same reps. It now adds them (45 × 14 → 45 × 15).
+- Unchanged: "Too much", joint pain, still beat up and performance down with soreness hold; the RIR schedule, saved targets, logged sets and set counts; the weekly and block caps.
+
+**Underneath**
+- `logic.js`: `liftSpeed` adds `addRep` (and `noAddWhy`); new `declining(trail)` ('down' / 'flat' / null); `suggestSetCore` passes `plusOne` and no longer gives "slow" −1 rep; the load path for "slow" keeps the step as reps, or the smallest increment at the top of the range; `suggestSetRaw` adds the same-target rep and its notes; the capped no-raise branch adds the effort step's reps. `screens/workout.js` passes `declining` from the lift's trail. `docs/training-logic.md` §4.3b: the decision tree and worked examples.
+- Tests: new `test/progression.test.mjs` (the owner's six scenarios + "Pretty good" never less progressive than "Pushed" over every weight, rep and target combination; 6 of 7 sections fail on 1.31.0) in CI's engine job; new `test/e2e/pushed267.py` (the workout screen, per set, for six ratings; 5 of 30 checks fail on 1.31.0). `test/logic.test.mjs`: the old "pushed limit: match last week" check now expects the step to be kept; the longitudinal weekly-cap check uses the engine's real cap (`safeMax`, v1.23.1) instead of a flat 5 lb; the closed-loop simulation passes `declining` like the app and counts misses per block.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change; suggestions go back to 1.31.1's.
+
 ## 1.31.1 — 2026-12-21 · Plain-language error messages (owner decision 2026-12-21, found in the workout UI review)
 
 **For people using the app**

@@ -1,14 +1,14 @@
 // Woodhouse Lifts — Hybrid Athlete screens (v1.22.0, owner brief 2026-12-09): fork preview, program switch, hybrid
 // settings and the conditioning card. Only shown for hybrid mesos (or on the meso page as the fork action).
-import * as H from '../hybrid.js?v=115';
-import { ic } from '../icons.js?v=115';
-import { esc, today as localToday } from '../format.js?v=115';
-import { plainError } from '../errors.js?v=115';
-import * as CM from '../cardio-measures.js?v=115';
-import { toast, openSheet, closeSheet } from '../ui.js?v=115';
-import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=115';
-import { check, go, unit } from '../app.js?v=115';
-import { sprintLogger, uuid } from './sprint.js?v=115';
+import * as H from '../hybrid.js?v=116';
+import { ic } from '../icons.js?v=116';
+import { esc, today as localToday } from '../format.js?v=116';
+import { plainError } from '../errors.js?v=116';
+import * as CM from '../cardio-measures.js?v=116';
+import { toast, openSheet, closeSheet } from '../ui.js?v=116';
+import { sb, durableWrite, isNetErr, lsGet, lsSet, oLoad } from '../net.js?v=116';
+import { check, go, unit } from '../app.js?v=116';
+import { sprintLogger, uuid } from './sprint.js?v=116';
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
