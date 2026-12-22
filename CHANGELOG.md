@@ -12,6 +12,19 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.31.1 — 2026-12-21 · Plain-language error messages (owner decision 2026-12-21, found in the workout UI review)
+
+**For people using the app**
+- Messages about a failed save, delete, switch, replace or create now explain the problem in plain words instead of showing the raw database text (e.g. `new row violates check constraint "sets_reps_check"` becomes "the server didn’t accept one of the numbers — check them and try again"). Sentences the app's own database functions write on purpose ("This meso changed since you opened it — nothing was changed") are shown as before.
+- Settings → Sync problems shows the plain reason and keeps the code and raw message under "Technical detail".
+
+**Underneath**
+- New `errors.js` (pure): `plainError(err, what)` and `techDetail(err)`; `isNetErr` now lives there (`net.js` re-exports it). Every toast that showed `error.message` uses `plainError`, which also writes the full detail to the developer console. The refused-change list stores `_error` (plain) and `_detail` (technical); older entries still show as they were.
+- No change to what is saved, queued, retried or kept aside; no database change.
+- Tests: new `test/errors.test.mjs` (every raw PostgreSQL/PostgREST error class stays out of the message; every message our own migrations raise is kept; a source scan fails on any toast or error screen showing a raw `.message`). `test/e2e/savestate208.py` now checks the plain reason and the "Technical detail" line.
+
+**Rollback:** revert the merge, bump the patch version and every `?v=`. Tier A, no database change.
+
 ## 1.31.0 — 2026-12-21 · RIR schedule with one 0-RIR week; recovery never changes the prescribed RIR (owner policy 2026-12-21, PR B)
 
 **For people using the app**

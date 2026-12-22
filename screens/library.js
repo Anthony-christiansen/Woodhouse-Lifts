@@ -1,16 +1,17 @@
 // Woodhouse Lifts — Learn, exercise library, injuries & sore spots (shared by Settings and the meso builder), settings (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=114';
-import * as LEARN from '../learn.js?v=114';
-import * as MD from '../md.js?v=114';
-import { ic } from '../icons.js?v=114';
-import { esc, fmt, dayName, isoDay } from '../format.js?v=114';
-import { toast } from '../ui.js?v=114';
-import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=114';
-import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=114';
-import { collectExport, downloadJson, totalRows } from '../export.js?v=114';
-import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=114';
-import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=114';
-import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=114';
+import * as L from '../logic.js?v=115';
+import * as LEARN from '../learn.js?v=115';
+import * as MD from '../md.js?v=115';
+import { ic } from '../icons.js?v=115';
+import { esc, fmt, dayName, isoDay } from '../format.js?v=115';
+import { plainError } from '../errors.js?v=115';
+import { toast } from '../ui.js?v=115';
+import { profile, builder, setProfile, setExCache, setBuilder } from '../state.js?v=115';
+import { sb, session, setSession, isNetErr, loadIncrements, qFailed, clearFailed, saveState } from '../net.js?v=115';
+import { collectExport, downloadJson, totalRows } from '../export.js?v=115';
+import { DETAIL_LEVELS, DETAIL_LABELS, detailOf, markDetail, saveDetail } from '../detail.js?v=115';
+import { $, $$, APP_VERSION, CHANGELOG_URL, W, activeMeso, app, bwD, check, fetchAll, go, liftInsights, loadExercises, loadPrefs, mesoDays, openDays, renderNewPassword, setHeader, setPref, setTheme, whatsNew, statusPill, themePref, toLb, unit } from '../app.js?v=115';
+import { builderFromTemplate, freshBuilder, onceNote } from '../screens/mesos.js?v=115';
 
 // ---------- Learn ----------
 // v1.11.4 — "How it works": the full training rules and evidence, rendered from docs/training-logic.md (same origin,
@@ -310,7 +311,7 @@ export async function toggleArea(key, btn) {
   const next = cur.includes(tag) ? cur.filter(t => t !== tag) : [...cur, tag];
   if (btn) btn.disabled = true;
   const r = await sb.from('profiles').update({ avoid_tags: next }).eq('id', session.user.id).select().single();
-  if (r.error) { if (btn) btn.disabled = false; toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : r.error.message, true); return false; }
+  if (r.error) { if (btn) btn.disabled = false; toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : plainError(r.error), true); return false; }
   setProfile({ ...profile, ...r.data });
   toast(next.includes(tag) ? `${L.BODY_AREAS[key].name}: going easy — the exercises that load it most are left out` : `${L.BODY_AREAS[key].name}: back to normal`);
   return true;
@@ -320,13 +321,13 @@ export async function setAllowed(id, on) {
   const tag = 'allow:' + id, cur = profile?.avoid_tags || [];
   const next = on ? [...new Set([...cur, tag])] : cur.filter(t => t !== tag);
   const r = await sb.from('profiles').update({ avoid_tags: next }).eq('id', session.user.id).select().single();
-  if (r.error) { toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : r.error.message, true); return false; }
+  if (r.error) { toast(isNetErr(r.error) ? 'No signal — try again when you’re back online' : plainError(r.error), true); return false; }
   setProfile({ ...profile, ...r.data, avoid_tags: next }); return true;
 }
 export async function clearAreas() {
   const keep = (profile?.avoid_tags || []).filter(t => !Object.values(L.BODY_AREAS).some(a => a.tag === t));
   const r = await sb.from('profiles').update({ avoid_tags: keep }).eq('id', session.user.id).select().single();
-  if (r.error) { toast(r.error.message, true); return false; }
+  if (r.error) { toast(plainError(r.error), true); return false; }
   setProfile({ ...profile, ...r.data }); return true;
 }
 
@@ -342,7 +343,7 @@ export async function renderSettings() {
   const refusedHtml = !refused.length ? '' : `<div class="card warn" id="syncProblems"><h3>${ic('alert')} Sync problems</h3>
       <p class="small">${refused.length} change${refused.length === 1 ? ' was' : 's were'} refused by the server, so ${refused.length === 1 ? 'it isn’t' : 'they aren’t'} in your history. ${refused.length === 1 ? 'It’s' : 'They’re'} kept here so nothing is lost silently. If ${refused.length === 1 ? 'it matters' : 'one matters'}, re-enter it in that workout, then clear the list.</p>
       <ul class="small">${refused.slice().reverse().map(f => `<li>${f.op ? `A ${f.op.table === 'workout_days' ? 'finish / skip' : f.op.table === 'muscle_feedback' || f.op.table === 'exercise_feedback' ? 'rating' : 'change'}` : `Set ${f.set_index ?? '?'}${f.reps != null ? `: ${f.weight != null ? `${fmt(W(f.weight))} ${unit()} × ` : ''}${f.reps} reps` : ''}`}
-        <span class="muted tiny">· ${esc(String(f._at || '').slice(0, 10))} · ${esc(f._error || 'refused')}</span></li>`).join('')}</ul>
+        <span class="muted tiny">· ${esc(String(f._at || '').slice(0, 10))} · ${esc(f._error || 'refused')}</span>${f._detail ? `<details class="tiny muted"><summary>Technical detail</summary><code>${esc(f._detail)}</code></details>` : ''}</li>`).join('')}</ul>
       <button class="block" id="clearFailed">Clear the list</button></div>`;
   app.innerHTML = `${refusedHtml}<div class="card">
       <div class="muted small">Signed in as</div><div>${esc(session.user.email)}</div>
