@@ -111,7 +111,7 @@ git push origin HEAD:refs/heads/release/vX.Y.Z-rolled-back
 
 ### 6.4 Data restore from a snapshot
 
-Snapshots: `backup.snapshot` (all 11 user tables as JSON). Weekly automatic (Sunday 09:15 UTC, kept 35 days) plus on-demand before every tier-B/C release.
+Snapshots: `backup.snapshot` (every user table as JSON: 16 once `20261223000000_snapshot_exercise_removals` is applied, including the exercise-removal log that Undo reads; 15 before). Weekly automatic (Sunday 09:15 UTC, kept 35 days) plus on-demand before every tier-B/C release.
 
 1. Find the snapshot: `select distinct taken_at from backup.snapshot order by 1 desc;`
 2. Open `supabase/ops/restore_user_from_snapshot.sql`, fill in `__USER__`, `__TAKEN_AT__`, `__MODE__`.
@@ -122,7 +122,7 @@ Snapshots: `backup.snapshot` (all 11 user tables as JSON). Weekly automatic (Sun
    - Rows created after the snapshot are never touched. Parents are restored before children.
 5. Re-run the preview and spot-check the user's latest workout in the app.
 
-**Proven by** `node test/restore.drill.mjs`: snapshot → bad edits + a whole meso deleted (cascading to days, sets, ratings) → restore → every row identical in all 11 tables, the other user untouched; and `missing` mode leaves later edits alone. Runs on a throwaway database in every release.
+**Proven by** `node test/restore.drill.mjs`: snapshot → bad edits + a whole meso deleted (cascading to days, sets, ratings) → restore → every row identical in every table (16, including the exercise-removal log), the other user untouched; and `missing` mode leaves later edits alone. Runs on a throwaway database in every release.
 
 ### 6.5 Off-project backups (owner's private Drive)
 
