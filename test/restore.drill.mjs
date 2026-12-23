@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { freshDb } from './dbkit.mjs';
 import { runChecks } from './db.checks.mjs';
 const db = await freshDb(); await runChecks(db);
-const T = ['profiles','exercises','templates','mesocycles','workout_days','workout_exercises','sets','muscle_feedback','exercise_feedback','exercise_prefs','cardio_sessions','app_feedback','conditioning_logs','activity_sessions','activity_segments'];
+const T = ['profiles','exercises','templates','mesocycles','workout_days','workout_exercises','sets','muscle_feedback','exercise_feedback','exercise_prefs','cardio_sessions','app_feedback','conditioning_logs','activity_sessions','activity_segments','exercise_removals'];
 const own = t => t === 'profiles' ? 'id' : t === 'exercises' ? 'owner_id' : 'user_id';
 const dump = async uid => { const o = {}; for (const t of T) o[t] = (await db.query(`select to_jsonb(x) j from public.${t} x where ${own(t)} = $1 order by 1::text`, [uid])).rows.map(r => JSON.stringify(r.j)).sort(); return o; };
 const users = (await db.query('select id from public.profiles order by id')).rows.map(r => r.id);
@@ -23,7 +23,10 @@ await db.query(`insert into public.activity_sessions (user_id, client_key, categ
   select $1, gen_random_uuid(), 'cardio', 'treadmill', 'steady', 'done', current_date, now(), 1200, 4 where not exists (select 1 from public.activity_sessions where user_id = $1)`, [A]);
 await db.query(`insert into public.activity_segments (user_id, session_id, idx, phase, done, duration_s, speed_mps, incline_pct)
   select $1, id, 0, 'work', true, 1200, 2.68, 1 from public.activity_sessions where user_id = $1 and not exists (select 1 from public.activity_segments where user_id = $1) limit 1`, [A]);
+// 20261223000000: the exercise-removal log (what Undo reads) is in the snapshot and survives a restore too
+await db.query(`insert into public.exercise_removals (user_id, request_id, removed, result) values ($1, gen_random_uuid(), '[{"id":"x","target_sets":3}]', '{"removed":["x"]}'), ($2, gen_random_uuid(), '[]', '{}')`, [A, B]);
 const before = await dump(A), beforeB = await dump(B); const before0 = before;
+assert.ok(before0.exercise_removals.length > 0 && beforeB.exercise_removals.length > 0, 'drill needs removal log rows for both users');
 assert.ok(before0.activity_sessions.length > 0 && before0.activity_segments.length > 0 && before0.conditioning_logs.length > 0 && before0.app_feedback.length > 0 && before0.workout_days.some(r => JSON.parse(r).superseded_at) && before0.mesocycles.some(r => JSON.parse(r).light_week_undo), 'drill covers app_feedback + light-week columns');
 assert.ok(before.sets.length > 0 && before.muscle_feedback.length > 0, 'drill needs data');
 await db.query('select backup.take_snapshot()');
@@ -33,8 +36,10 @@ await db.query(`update public.sets set reps = reps + 1, weight = weight + 5 wher
 await db.query(`delete from public.mesocycles where user_id = $1`, [A]);
 await db.query(`update public.profiles set unit = 'kg' where id = $1`, [A]);
 await db.query(`delete from public.app_feedback where user_id = $1`, [A]);
+await db.query(`delete from public.exercise_removals where user_id = $1`, [A]);
 const mid = await dump(A);
-assert.equal(mid.sets.length, 0, 'damage applied');
+assert.equal(mid.sets.length, 0, 'damage applied'); assert.equal(mid.exercise_removals.length, 0, 'removal log deleted');
+assert.ok((await db.query(`select 1 from backup.snapshot where taken_at = $1 and tbl = 'exercise_removals'`, [ts])).rows.length === 1, 'the snapshot holds the removal log');
 const tpl = readFileSync(new URL('../supabase/ops/restore_user_from_snapshot.sql', import.meta.url), 'utf8');
 const fill = mode => tpl.replaceAll('__USER__', A).replaceAll('__TAKEN_AT__', ts).replaceAll('__MODE__', mode);
 await db.exec(fill('overwrite'));
