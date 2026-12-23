@@ -605,7 +605,16 @@ body.has-next .sync-badge { bottom: calc(env(safe-area-inset-bottom) + var(--tab
 .sprint-log .sp-saved { margin: 4px 0 6px; }
 .sprint-log .sp-saved-row { gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .sprint-log .sp-saved-row.on .small { font-weight: 600; }
-.sprint-log .sp-saved-row button, .sprint-log [data-newdrill] { min-height: 44px; }
+.sprint-log button, .sprint-log select, .sprint-log input[type=text] { min-height: 44px; }   /* v1.34.0 (C-09): every logger control is a 44 px target */
+.sprint-log .sp-fb { border: 0; margin: 8px 0 0; padding: 0; min-width: 0; }
+.sprint-log .sp-fb legend { padding: 0; margin-bottom: 4px; }
+.sprint-log .sp-fb-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sprint-log .sp-fb-opt { position: relative; display: inline-flex; }
+.sprint-log .sp-fb-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.sprint-log .sp-fb-opt span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-sm); }
+.sprint-log .sp-fb-opt input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); font-weight: 600; }
+.sprint-log .sp-fb-opt input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sprint-log .sp-custom input[type=text] { width: 100%; }
 .sprint-log .sp-info summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 4px; }
 /* 1.23.4: staging copies only (env.js); never shown on the real site */
 .test-banner { position: sticky; top: 0; z-index: 1000; padding: 6px 12px; text-align: center; font-weight: 700; font-size: 14px;

@@ -22,7 +22,7 @@ Versions follow **MAJOR.MINOR.PATCH**:
   - Each drill has a one-line "What is …?" explanation.
 - **Each drill asks only for what measures it:**
   - Timed drills (toe taps, high knees, shuffles, fast feet …) ask for seconds. A count is optional where it means something (toe taps, jumping jacks). The others have no count box at all.
-  - Counted drills (snap-downs, vertical, box, tuck and broad jumps, drop landings) ask for reps or jumps, with no time box. Height, distance and landing quality stay optional.
+  - Counted drills (snap-downs, vertical, box, tuck and broad jumps, drop landings) ask for reps or jumps, with no time box. Height and distance stay optional.
   - "Either" drills (pogo jumps, line hops, skater jumps, two-foot and single-leg hops, jump rope, burpees) take seconds, a count, or both.
   - Single-leg hops are one leg per set, so they need left or right.
 - **Rows have honest names:** "+ sprint" for running sprints, "+ interval" for machine and timed work, "+ set" for jumps. Rows are no longer all called reps.
@@ -45,6 +45,13 @@ Versions follow **MAJOR.MINOR.PATCH**:
 - **History** lists sprint, HIIT and drill sessions as logged ("2 intervals · 0:30 each (1:00 work)", "2 sets · 20 jumps", "2 sets · 8 hops left, 6 hops right").
 - **The week's Cardio page** has a "Sprints, HIIT & drills" card. Its seconds are not added to the cardio minutes, so a counted set of jumps never becomes invented minutes.
 - **"Last time"** for a drill shows facts only: no "better" or "worse" from time alone.
+- **After the owner's review (2026-12-23):**
+  - **"Other / not listed":** log something that isn't in the list under your own name, measured in reps, seconds or both. The name shows in History, "Last time" and Edit, and earlier names are suggested as you type. Its reps are never counted as jumps. "Any jumping or landing?" defaults to "Yes, or not sure", so an unknown movement counts for Hybrid's next-day check; "No" keeps it out.
+  - **Delete a drill logged by mistake:** every logged drill has Delete. It asks first, deletes only that one (your other drills and workouts stay), and offers Undo, which restores the same session. Hybrid's day row is recomputed. Offline, the delete waits in the queue in order. If the drill was changed on another device after this phone showed it, nothing is deleted and the delete is kept in Sync problems with the reason.
+  - **Two optional questions on every jumping and landing drill,** replacing the "landing 0–2" box: *Pain or discomfort* (None / Mild / Significant) and *Landing control* (Controlled / A little unstable / Poor). They're stored apart, shown in History and "Last time", and reopened by Edit. "Last time" can say to hold or ease (mild pain or a little unstable: keep the same amount; poor landings: same or easier, fewer reps; significant pain: skip impact), never to add. Significant pain on a drill in the last 3 days pauses Hybrid's impact work, like a "worse" next day.
+  - **Nothing typed is silently changed:** out-of-range numbers (0 seconds, RPM 300, 2.5 jumps…) stay as typed and are explained with the allowed range. A session over the database's limits (24 hours, 200 km, 5,000 calories) is refused on the form with the reason, never later in Sync problems.
+  - **Plainer names and info:** "Pogo jumps (both feet)", "Snap-down landings (no jump)", "Box drop landings (step off, stick it)" — not a depth jump, with snap-downs as the no-box swap. Every jump drill's info has a stop rule. Routine how-to text moved behind "What is …?". Every logger button and control is at least 44 px tall.
+  - **Mixed sets read clearly:** "1 set × 10 jumps · 1 set × 0:20 · 10 jumps in all".
 - **No automatic progression:** jump counts, sets and seconds never go up by themselves, and Hybrid's jump prescription is unchanged. Nothing about RIR, lifting targets, mesocycles, steady cardio or sprint drop-off changed.
 
 **Underneath**

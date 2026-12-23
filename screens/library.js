@@ -78,7 +78,7 @@ export async function renderHistory() {
   // v1.34.0 (brief HIST-01): sprint, HIIT and drill sessions (the quick logger, Hybrid's accelerations and jumps) are
   // history too — shown with what was actually logged (time, count, or both). Machine numbers saved alongside a cardio
   // item or Hybrid's easy aerobic aren't repeated here (those already show as the workout / cardio entry).
-  const drills = await sb.from('activity_sessions').select('id, modality, name, slot, performed_on, completed_at, workout_day_id, activity_segments(idx, phase, done, duration_s, reps, contacts, side, distance_m, time_s, speed_mps, watts, split_s)')
+  const drills = await sb.from('activity_sessions').select('id, modality, name, category, symptoms, slot, performed_on, completed_at, workout_day_id, activity_segments(idx, phase, done, duration_s, reps, contacts, landing_quality, side, distance_m, time_s, speed_mps, watts, split_s)')
     .in('slot', A.DRILL_SLOTS).eq('status', 'done').is('copied_from', null).order('performed_on', { ascending: false }).limit(100).then(r => r.data || [], () => []);
   const items = [...days.filter(d => d.completed_at).map(d => ({ t: d.completed_at, kind: 'lift', d })), ...cardio.map(c => ({ t: c.performed_on + 'T12:00:00', kind: 'cardio', c })),
     ...drills.map(a => ({ t: a.completed_at || a.performed_on + 'T12:00:00', kind: 'drill', a }))]

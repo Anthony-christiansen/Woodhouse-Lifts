@@ -162,4 +162,41 @@ assert.deepEqual(['open_sprint', 'assault_bike_sprint', 'bench_toe_taps', 'pogo_
 // REG-01: existing sprint / machine contracts unchanged
 assert.ok(A.repComplete({ distance_m: 18.3, time_s: 3.1 }, B.open_sprint) && !A.repComplete({ distance_m: 18.3 }, B.open_sprint) && A.repComplete({ watts: 700, duration_s: 10 }, B.assault_bike_sprint));
 assert.ok(!A.pickable().some(a => a.key === 'treadmill' || a.key === 'assault_bike'), 'steady cardio machines stay out of the sprint / drill list');
+// ---- v1.34.0 owner review 2026-12-23 (each fails on e3aad56) ----
+// OTHER-01: "Other / not listed" — your name, reps / seconds / both, never counted as jumps; 'not sure' is careful
+const cu = A.customDrill({ name: '  Leg up to bench thing ', track: 'count' });
+assert.deepEqual([cu.key, cu.name, cu.fields, cu.category, cu.count.contacts, cu.feedback], ['custom', 'Leg up to bench thing', ['reps'], 'athletic', null, true]);
+assert.deepEqual(A.customDrill({ track: 'time' }).fields, ['duration_s']);
+assert.deepEqual(A.customDrill({ track: 'either' }).need, [['duration_s'], ['reps']]);
+assert.equal(A.customDrill({ track: 'nonsense' }).track, 'count', 'an unknown measure falls back to reps');
+assert.equal(A.customDrill({ jumping: false }).category, 'cardio', 'no jumping: not impact work');
+assert.equal(A.drillTotals([{ phase: 'work', done: true, reps: 60 }], cu).contacts, null, 'its reps are never contacts');
+const back = A.actOf({ modality: 'custom', name: 'Wall sit', category: 'cardio', activity_segments: [{ phase: 'work', duration_s: 45 }] });
+assert.deepEqual([back.name, back.track, back.category], ['Wall sit', 'time', 'cardio'], 'a saved "Other" reopens with its name and measure');
+assert.equal(A.drillSummary({ modality: 'custom', name: 'X', category: 'athletic', activity_segments: [{ phase: 'work', done: true, reps: 60 }] }), '1 set · 60 reps');
+// FB-01: pain and landing control, stored apart, in words; advice holds or eases — never adds
+assert.deepEqual(A.PAIN.map(x => x[1]), ['None', 'Mild', 'Significant']);
+assert.deepEqual(A.LANDING.map(x => x[1]), ['Controlled', 'A little unstable', 'Poor']);
+assert.equal(A.landingOf([{ phase: 'work', landing_quality: 1 }, { phase: 'work', landing_quality: 1 }]), 1);
+assert.equal(A.landingOf([{ phase: 'work', landing_quality: 1 }, { phase: 'work', landing_quality: 2 }]), null, 'mixed answers are not merged into one');
+assert.equal(A.feedbackLine({ symptoms: 'mild', activity_segments: [{ phase: 'work', landing_quality: 0 }] }), 'pain: mild · landings: poor');
+assert.equal(A.feedbackLine({ symptoms: 'whatever', activity_segments: [] }), '', 'free text in symptoms is never shown as an answer');
+assert.equal(A.feedbackAdvice({ pain: 'none', landing: 2 }), '', 'pain-free + controlled: nothing (and never "add more")');
+for (const f of [{ pain: 'mild' }, { landing: 1 }, { landing: 0 }, { pain: 'significant' }, { pain: 'none', landing: 2 }, {}])
+  assert.ok(!/\b(add|increase|more|progress)\b/i.test(A.feedbackAdvice(f).replace('don’t add', '')), `advice never suggests more volume: ${JSON.stringify(f)}`);
+assert.ok(/Skip impact/.test(A.feedbackAdvice({ pain: 'significant', landing: 2 })), 'significant pain wins over controlled landings');
+for (const a of A.pickable(['jumps'])) {
+  assert.ok(a.feedback && !a.fields.includes('landing_quality'), `${a.key}: two questions, no 0–2 box`);
+  assert.ok(/Stop the set if/.test(a.desc), `${a.key}: a stop rule in its info`);
+}
+assert.ok(!A.pickable(['footwork', 'hiit', 'sprints']).some(a => a.feedback), 'the questions are only on jumps & landings');
+assert.ok(/both feet/.test(B.pogo_jumps.name) && /no jump/.test(B.snap_down.name) && /Step — don’t jump/.test(B.drop_landing.desc) && /No box/.test(B.drop_landing.desc), 'plain names and a no-box swap');
+// VAL-01: nothing is silently changed — out of range is explained with the range; session totals checked before saving
+assert.equal(A.repProblem({ duration_s: 0 }, B.high_knees), 'seconds must be a whole number 1–3600');
+assert.equal(A.repProblem({ rpm: 300, watts: 500 }, B.assault_bike_sprint), 'RPM must be a whole number 10–250');
+assert.equal(A.repProblem({ watts: 250.5 }, B.assault_bike_sprint), 'watts must be a whole number 1–3000');
+assert.equal(A.sessionProblem({ duration_s: 86400 }), '', '24 h exactly is the database limit, allowed');
+assert.ok(/24 hours/.test(A.sessionProblem({ duration_s: 86401 })) && /200 km/.test(A.sessionProblem({ distance_m: 200001 })) && /5,000 calories/.test(A.sessionProblem({ calories_sum: 5001 })));
+// C-11: mixed formats are listed apart, never blended
+assert.equal(A.drillLine([{ phase: 'work', done: true, reps: 10 }, { phase: 'work', done: true, duration_s: 20 }], B.pogo_jumps), '1 set × 10 jumps · 1 set × 0:20 · 10 jumps in all');
 console.log('ACTIVITY RULES PASSED (units, catalog, custom, intervals + overrides, totals, internal load, like-for-like comparison, treadmill↔bike swap)');

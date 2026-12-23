@@ -126,7 +126,7 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
   }
   items.push({ kind: 'warmup', title: 'Sport warm-up · 8–10 min', detail: 'Jog-in-place or easy bike, leg swings, hip openers, glute bridges, side planks, slow lunges (FIFA 11+-style). Before lifting.' });
   if (slot === 'lower1') {
-    if (noImpact) items.push({ kind: 'aerobic', title: `Easy walk · ${p >= 3 ? 15 : 10} min`, detail: worse ? 'Walking only today — your symptoms were worse after the last impact session.' : 'Pain-free walking. Walk-jog starts once you’ve confirmed clearance (hybrid settings).', minutes: p >= 3 ? 15 : 10 });
+    if (noImpact) items.push({ kind: 'aerobic', title: `Easy walk · ${p >= 3 ? 15 : 10} min`, detail: worse ? 'Walking only today — your symptoms were worse after recent impact work, or you noted significant pain.' : 'Pain-free walking. Walk-jog starts once you’ve confirmed clearance (hybrid settings).', minutes: p >= 3 ? 15 : 10 });
     else if (deload || poorSleep) items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: deload ? 'Light week: no running intensity.' : 'Poor sleep: keep it easy today.', minutes: 10 });
     else {
       items.push({ kind: 'walk_jog', title: `Walk-jog · ${p >= 3 ? 15 : 12} min`, detail: '1 min easy jog / 2 min walk. Stop if your back or legs complain. After lifting.', minutes: p >= 3 ? 15 : 12 });
@@ -136,7 +136,7 @@ export function conditioningFor(phase, slot, { cleared = false, deload = false, 
     if (!noImpact && !poorSleep) items.push({ kind: 'plyo', title: 'Landing & jumps', detail: deload ? 'Light week: pogo jumps 1 × 10, snap-down landings 1 × 5.'
       : p >= 5 ? 'Pogo jumps 2 × 10, snap-down landings 2 × 5, low box jump with step-down 2 × 5 (or lateral bounds 2 × 5 per side). Soft, quiet landings. After lifting — stop if landings get heavy or sloppy.'
       : 'Low pogo jumps 2 × 10, snap-down landings 2 × 5. Soft, quiet landings. After lifting — stop if landings get heavy or sloppy.' });
-    else items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: worse ? 'No jumps today — your symptoms were worse after the last impact session.' : poorSleep ? 'Poor sleep: no jumps today.' : 'Jumps start once you’ve confirmed clearance (hybrid settings).', minutes: 10 });
+    else items.push({ kind: 'aerobic', title: 'Easy walk · 10 min', detail: worse ? 'No jumps today — your symptoms were worse after recent impact work, or you noted significant pain.' : poorSleep ? 'Poor sleep: no jumps today.' : 'Jumps start once you’ve confirmed clearance (hybrid settings).', minutes: 10 });
   }
   return items;
 }

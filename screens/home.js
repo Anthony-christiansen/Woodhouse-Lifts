@@ -321,7 +321,7 @@ export async function renderStats(kind, arg) {
     const [cs, ws, drills] = await Promise.all([cardioSince(iso), workoutCardioSince(a.toISOString()),
       // v1.34.0 (brief HIST-01): sprint / HIIT / drill sessions of the week, as logged (their seconds aren't added to the
       // minutes above, so a counted-only set of jumps is never turned into made-up cardio time)
-      sb.from('activity_sessions').select('id, modality, name, performed_on, activity_segments(idx, phase, done, duration_s, reps, contacts, side, distance_m, time_s, speed_mps, watts, split_s)')
+      sb.from('activity_sessions').select('id, modality, name, category, symptoms, performed_on, activity_segments(idx, phase, done, duration_s, reps, contacts, landing_quality, side, distance_m, time_s, speed_mps, watts, split_s)')
         .in('slot', A.DRILL_SLOTS).eq('status', 'done').is('copied_from', null).gte('performed_on', iso).lt('performed_on', isoDay(b)).order('performed_on', { ascending: false }).then(r => r.data || [], () => [])]);
     const items = cardioItems(cs, ws).filter(c => c.date >= iso && c.date < isoDay(b)).sort((p, q) => q.date.localeCompare(p.date));
     const mins = items.reduce((t, c) => t + c.minutes, 0), load = items.reduce((t, c) => t + L.cardioLoad(c), 0);

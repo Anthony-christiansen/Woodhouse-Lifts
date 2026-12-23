@@ -43,12 +43,14 @@ const F = {
 const A = (key, name, group, fields, measures, extra = {}) => ({ key, name, group, fields, measures, category: 'cardio', modes: ['steady', 'intervals', 'tempo', 'easy', 'custom'], impact: 'low', ...extra });
 // v1.34.0: one builder for timed / counted drills, so every drill declares the same contract (fields, what completes a
 // row, units, impact, row label) and the logger, history and Hybrid checks all read it from here.
+const STOP = 'Stop the set if landings get loud or heavy, your knees cave in, or anything hurts.';
 function drill(key, name, group, pick, track, count, opt, desc, x = {}) {
+  if (group === 'Jumps & landings') desc = `${desc} ${STOP}`;
   const t = track !== 'count' ? ['duration_s'] : [], c = count ? ['reps'] : [];
   const fields = [...(track === 'count' ? c : [...t, ...c]), ...opt, ...(x.sided ? ['side'] : [])];
   const need = (track === 'count' ? [['reps']] : track === 'time' ? [['duration_s']] : [['duration_s'], ['reps']]).map(n => x.sided ? [...n, 'side'] : n);
   return { key, name, group, pick, fields, measures: [...(count ? ['reps'] : []), ...(track !== 'count' ? ['duration_s'] : []), ...opt.filter(f => f !== 'landing_quality')],
-    category: 'athletic', modes: ['drill'], track, count, need, desc, impactDrill: true, ...x };
+    category: 'athletic', modes: ['drill'], track, count, need, desc, impactDrill: true, feedback: group === 'Jumps & landings', ...x };
 }
 export const CATALOG = [
   // treadmill (featured)
@@ -90,18 +92,20 @@ export const CATALOG = [
   // the ground contacts one of them makes (1 for a jump or a landing; null = not a jump contact, e.g. a snap-down rep or
   // a toe tap). Nothing is ever inferred from time. Extra measures (height, distance, landing 0–2) stay optional.
   ...[
-    ['pogo_jumps', 'Pogo jumps', 'either', { label: 'jumps', contacts: 1 }, [], 'Small, quick bounces mostly from the ankles — knees soft, as little time on the ground as you can.'],
-    ['line_hops', 'Forward / backward line hops', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops forward and back over a line, quick and light.'],
-    ['lateral_line_hops', 'Side-to-side line hops', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops side to side over a line, quick and light.'],
-    ['lateral_bound', 'Skater jumps / lateral bounds', 'either', { label: 'jumps', contacts: 1 }, [], 'Jump sideways from one leg and land on the other, then back; each landing counts once.'],
-    ['two_foot_hops', 'Repeated two-foot hops', 'either', { label: 'hops', contacts: 1 }, [], 'Continuous small two-foot hops forward, landing softly each time.'],
-    ['single_leg_hops', 'Single-leg hops', 'either', { label: 'hops', contacts: 1 }, [], 'Hops on one leg — log each leg as its own set.', { sided: true }],
-    ['snap_down', 'Snap-down landings', 'count', { label: 'reps', contacts: null }, ['landing_quality'], 'From tall with arms up, drop fast into a balanced athletic landing. Practises absorbing force; there may be no jump.'],
-    ['vertical_jump', 'Vertical jumps', 'count', { label: 'jumps', contacts: 1 }, ['height_cm', 'landing_quality'], 'Jump straight up and land softly in the same spot.'],
-    ['box_jump', 'Box jumps (step down)', 'count', { label: 'jumps', contacts: 1 }, ['height_cm', 'landing_quality'], 'Jump onto a box, stand up, step down — no jumping down.'],
-    ['tuck_jump', 'Tuck jumps', 'count', { label: 'jumps', contacts: 1 }, ['landing_quality'], 'Jump up and bring the knees toward the chest, then land softly.'],
-    ['broad_jump', 'Broad jumps', 'count', { label: 'jumps', contacts: 1 }, ['distance_m', 'landing_quality'], 'Two-foot jump forward as far as you can control, and stick the landing.'],
-    ['drop_landing', 'Drop landings', 'count', { label: 'landings', contacts: 1 }, ['height_cm', 'landing_quality'], 'Step off a low box and land on both feet, quiet and balanced.'],
+    // v1.34.0 (owner review 2026-12-23): plain names; how-to, a stop rule and a no-equipment swap live behind "What is …?".
+    // Landing control and pain are two optional questions per drill (below the sets), not a 0–2 box per set.
+    ['pogo_jumps', 'Pogo jumps (both feet)', 'either', { label: 'jumps', contacts: 1 }, [], 'Small, quick bounces from the ankles with both feet together — knees soft, as little time on the ground as you can.'],
+    ['line_hops', 'Line hops, forward and back', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops forward and back over a line, quick and light.'],
+    ['lateral_line_hops', 'Line hops, side to side', 'either', { label: 'jumps', contacts: 1 }, [], 'Two-foot hops side to side over a line, quick and light.'],
+    ['lateral_bound', 'Skater jumps (side to side)', 'either', { label: 'jumps', contacts: 1 }, [], 'Jump sideways from one leg and land on the other, then back. Each landing counts as one.'],
+    ['two_foot_hops', 'Two-foot hops (moving forward)', 'either', { label: 'hops', contacts: 1 }, [], 'Small, continuous two-foot hops moving forward, landing softly each time.'],
+    ['single_leg_hops', 'Single-leg hops', 'either', { label: 'hops', contacts: 1 }, [], 'Small hops on one leg. Log each leg as its own set.', { sided: true }],
+    ['snap_down', 'Snap-down landings (no jump)', 'count', { label: 'reps', contacts: null }, [], 'Stand tall with arms up, then drop quickly into a balanced athletic stance and hold it. Practises absorbing force — no jump needed.'],
+    ['vertical_jump', 'Vertical jumps', 'count', { label: 'jumps', contacts: 1 }, ['height_cm'], 'Jump straight up and land softly in the same spot.'],
+    ['box_jump', 'Box jumps (step down)', 'count', { label: 'jumps', contacts: 1 }, ['height_cm'], 'Jump onto a box, stand up, then step down — never jump down. No box: vertical jumps instead.'],
+    ['tuck_jump', 'Tuck jumps', 'count', { label: 'jumps', contacts: 1 }, [], 'Jump up and bring the knees toward the chest, then land softly. More demanding than vertical jumps.'],
+    ['broad_jump', 'Broad jumps', 'count', { label: 'jumps', contacts: 1 }, ['distance_m'], 'Two-foot jump forward as far as you can control, and hold the landing.'],
+    ['drop_landing', 'Box drop landings (step off, stick it)', 'count', { label: 'landings', contacts: 1 }, ['height_cm'], 'Step — don’t jump — off a low box and land on both feet, quiet and balanced, then hold. Not a depth jump: no bounce. No box: snap-down landings instead.'],
   ].map(([k, n, track, count, opt, desc, x = {}]) => drill(k, n, 'Jumps & landings', 'jumps', track, count, opt, desc, { impact: 'high', gate: 'plyo', row: 'set', ...x })),
   // v1.34.0: footwork & agility — timed by default; a count only where the movement has a meaningful one
   ...[
@@ -147,6 +151,45 @@ export const GROUPS = [...new Set(CATALOG.map(a => a.group))];
 // v1.34.0: the quick logger's one dropdown, in four groups (jump rope / burpees / ropes / bag under Machine & HIIT)
 export const PICKER = [['sprints', 'Running sprints'], ['hiit', 'Machine & HIIT'], ['footwork', 'Footwork & agility'], ['jumps', 'Jumps & landings']];
 export const pickable = (groups = PICKER.map(g => g[0])) => CATALOG.filter(a => a.pick && groups.includes(a.pick));
+/** v1.34.0 (owner review 2026-12-23, C-01): "Other / not listed" — your own name, measured in reps, seconds or both.
+ *  Stored as modality 'custom' with the name you typed (shown in History, "Last time" and Edit). Its reps are never
+ *  counted as ground contacts. jumping = did it involve jumping or landing ('yes or not sure' counts for Hybrid's
+ *  next-day check, so an unknown movement is treated carefully; 'no' doesn't). */
+export const MEASURES = [['count', 'Reps'], ['time', 'Seconds'], ['either', 'Both']];
+export function customDrill({ name = '', track = 'count', jumping = true } = {}) {
+  track = MEASURES.some(m => m[0] === track) ? track : 'count';
+  const fields = track === 'count' ? ['reps'] : track === 'time' ? ['duration_s'] : ['duration_s', 'reps'];
+  return { key: 'custom', name: String(name).trim().slice(0, 80), group: 'Other', pick: 'other', fields, measures: fields, track, custom: true,
+    count: { label: 'reps', contacts: null }, need: track === 'count' ? [['reps']] : track === 'time' ? [['duration_s']] : [['duration_s'], ['reps']],
+    category: jumping ? 'athletic' : 'cardio', modes: ['drill'], impact: jumping ? 'unknown' : 'low', row: 'set', feedback: !!jumping,
+    desc: 'Something not in the list. Give it a name you’ll recognise later and log it the way you counted it.' };
+}
+/** The custom drill a saved session describes: its name, what was measured (from the rows), and its category. */
+export function customFrom(sess) {
+  const w = (sess?.activity_segments || []).filter(g => g.phase === 'work');
+  const t = w.some(g => g.duration_s != null), c = w.some(g => g.reps != null);
+  return customDrill({ name: sess?.name || '', track: t && c ? 'either' : t ? 'time' : 'count', jumping: sess?.category !== 'cardio' });
+}
+export const actOf = sess => sess?.modality === 'custom' ? customFrom(sess) : BY_KEY[sess?.modality] || null;
+/** v1.34.0 (C-03): two optional questions per jumping / landing drill, kept apart. Pain is stored on the session
+ *  (symptoms = none | mild | significant); landing control on its sets (landing_quality 2 controlled · 1 a little
+ *  unstable · 0 poor). Neither ever raises a prescription; significant pain counts like "worse" for Hybrid's impact pause. */
+export const PAIN = [['none', 'None'], ['mild', 'Mild'], ['significant', 'Significant']];
+export const LANDING = [[2, 'Controlled'], [1, 'A little unstable'], [0, 'Poor']];
+export const painLabel = v => PAIN.find(p => p[0] === v)?.[1] || null;
+export const landingLabel = v => LANDING.find(p => p[0] === v)?.[1] || null;
+/** The landing answer of a session: the value its sets share (null if none or mixed). */
+export function landingOf(segments = []) {
+  const v = [...new Set(segments.filter(g => g.phase === 'work' && g.landing_quality != null).map(g => +g.landing_quality))];
+  return v.length === 1 ? v[0] : null;
+}
+/** Plain safety guidance from the last session's answers — holds or eases, never adds. '' when nothing to say. */
+export function feedbackAdvice({ pain, landing } = {}) {
+  if (pain === 'significant') return 'Last time: significant pain. Skip impact work until it settles, and get it checked if it doesn’t.';
+  if (landing === 0) return 'Last time: landings were poor. Stay with the same or an easier drill, fewer reps, until they’re controlled.';
+  if (pain === 'mild' || landing === 1) return 'Last time: ' + [pain === 'mild' ? 'mild discomfort' : '', landing === 1 ? 'landings a little unstable' : ''].filter(Boolean).join(', ') + '. Keep the same amount — don’t add yet.';
+  return '';
+}
 /** v1.34.0: does a logged session of this activity count as impact work for Hybrid's next-day check and "impact paused"?
  *  Sprints, jumps, footwork and agility (athletic), plus jump rope, burpees and sport practice. Machine HIIT (bikes,
  *  rowers, SkiErg, ropes, bag) and steady cardio don't. Time-only sessions count the same as counted ones. */
@@ -276,7 +319,17 @@ export const REQUIRED = { belt: [['speed_mps', 'duration_s']], pace: [['distance
 export const needOf = act => act?.need || REQUIRED[act?.output || 'none'] || [['duration_s']];
 const has = (seg, f) => f === 'side' ? seg.side === 'left' || seg.side === 'right' : ok(+seg[f]);
 // what the logger accepts per row; the database's own limits are wider (segment reps 0–500, duration up to a day)
-export const LIMITS = { reps: [1, 500, true], contacts: [1, 1000, true], duration_s: [1, 3600, true], height_cm: [1, 200, false], landing_quality: [0, 2, true] };
+export const LIMITS = { reps: [1, 500, true], contacts: [1, 1000, true], duration_s: [1, 3600, true], height_cm: [1, 200, false], landing_quality: [0, 2, true],
+  // v1.34.0 (owner review: visible validation, never a silent change): machine and sprint numbers too
+  time_s: [0.5, 3600, false], watts: [1, 3000, true], rpm: [10, 250, true], calories: [1, 500, true], split_s: [30, 600, false], incline_pct: [-5, 40, false], level: [0, 100, false] };
+/** Whole-session limits of the database (activity_sessions), checked before saving so a refusal never reaches Sync problems. */
+export const SESSION_MAX = { duration_s: 86400, distance_m: 200000, calories: 5000, contacts: 2000 };
+export function sessionProblem(summary = {}) {
+  if (summary.duration_s > SESSION_MAX.duration_s) return 'adds up to more than 24 hours — check the seconds';
+  if (summary.distance_m > SESSION_MAX.distance_m) return 'adds up to more than 200 km — check speed, time and distance';
+  if (summary.calories_sum > SESSION_MAX.calories) return 'adds up to more than 5,000 calories — check the calories';
+  return '';
+}
 /** A value on the row that can't be saved (fractional jumps, 0 seconds, negative …), as plain words; '' when all fine. */
 export function repInvalid(seg, act) {
   for (const [f, [lo, hi, whole]] of Object.entries(LIMITS)) {
@@ -302,7 +355,7 @@ export function repMissing(seg, act) {
 export function fieldName(f, act) {
   if (f === 'reps') return act?.count?.label || 'reps';
   return { duration_s: 'seconds', time_s: 'time', distance_m: 'distance', speed_mps: 'speed', watts: 'watts', calories: 'calories', split_s: 'split',
-    side: 'left or right', height_cm: 'height', landing_quality: 'landing', contacts: 'contacts' }[f] || f;
+    side: 'left or right', height_cm: 'height cm', landing_quality: 'landing', contacts: 'contacts', rpm: 'RPM', incline_pct: 'incline %', level: 'level' }[f] || f;
 }
 /** v1.34.0: one plain sentence for what a started row still needs, or '' (complete or untouched). Alternatives are
  *  offered as alternatives ("seconds or jumps"), and bad values are named. */
@@ -330,16 +383,31 @@ export function drillTotals(segments = [], act) {
 }
 /** v1.34.0: a short factual line for history and "last time": "3 intervals · 1:30 work · 24 jumps". No verdicts. */
 export function drillLine(segments, act) {
-  const t = drillTotals(segments, act), word = rowWord(act), bits = [`${t.rows} ${word}${t.rows === 1 ? '' : 's'}`];
+  const t = drillTotals(segments, act), word = rowWord(act), label = act?.count?.label || 'reps';
   const w = segments.filter(s => s.phase === 'work' && s.done !== false);
-  const same = (f) => w.length > 1 && w.every(s => s[f] != null && +s[f] === +w[0][f]);
-  if (t.work_s != null) bits.push(t.timed === t.rows && same('duration_s') ? `${fmtDuration(+w[0].duration_s)} each (${fmtDuration(t.work_s)} work)` : `${fmtDuration(t.work_s)} work`);
-  if (t.count != null) bits.push(t.by_side && t.sides.length > 1 ? t.sides.map(x => `${t.by_side[x] ?? 0} ${act?.count?.label || 'reps'} ${x}`).join(', ')
-    : `${t.count} ${act?.count?.label || 'reps'}${t.sides.length === 1 ? ` (${t.sides[0]})` : ''}`);
-  if (t.contacts != null && act?.count?.label !== 'jumps' && act?.count?.label !== 'hops' && act?.count?.label !== 'landings') bits.push(`${t.contacts} contacts`);
-  return bits.join(' · ');
+  const pl = (n, x) => `${n} ${x}${n === 1 ? '' : 's'}`;
+  // C-11: sets of different formats are listed apart ("1 set × 10 jumps, 1 set × 20 s"), never blended into one line
+  const kinds = { both: w.filter(g => ok(+g.reps) && ok(+g.duration_s)), count: w.filter(g => ok(+g.reps) && !ok(+g.duration_s)), time: w.filter(g => !ok(+g.reps) && ok(+g.duration_s)) };
+  const used = Object.entries(kinds).filter(([, v]) => v.length);
+  const sideTxt = t.by_side && t.sides.length > 1 ? t.sides.map(x => `${t.by_side[x] ?? 0} ${label} ${x}`).join(', ') : null;
+  const one = t.sides.length === 1 ? ` (${t.sides[0]})` : '';
+  if (used.length <= 1) {
+    const bits = [pl(t.rows, word)];
+    const same = (f) => w.length > 1 && w.every(s => s[f] != null && +s[f] === +w[0][f]);
+    if (t.work_s != null) bits.push(t.timed === t.rows && same('duration_s') ? `${fmtDuration(+w[0].duration_s)} each (${fmtDuration(t.work_s)} work)` : `${fmtDuration(t.work_s)} work`);
+    if (t.count != null) bits.push(sideTxt || `${t.count} ${label}${one}`);
+    return bits.join(' · ');
+  }
+  const part = ([k, v]) => k === 'count' ? `${pl(v.length, word)} × ${v.reduce((a, g) => a + +g.reps, 0) / v.length === +v[0].reps ? v[0].reps : '…'} ${label}`
+    : k === 'time' ? `${pl(v.length, word)} × ${fmtDuration(+v[0].duration_s)}${v.some(g => +g.duration_s !== +v[0].duration_s) ? ' …' : ''}`
+    : `${pl(v.length, word)} of time + ${label}`;
+  return [...used.map(part), t.count != null ? `${sideTxt || `${t.count} ${label}`} in all${one}` : ''].filter(Boolean).join(' · ');
 }
-
+/** v1.34.0 (C-03): the drill's answers as plain words, for History and "Last time" ('' when none). */
+export function feedbackLine(sess) {
+  const p = painLabel(sess?.symptoms), l = landingLabel(landingOf(sess?.activity_segments || []));
+  return [p ? `pain: ${p.toLowerCase()}` : '', l ? `landings: ${l.toLowerCase()}` : ''].filter(Boolean).join(' · ');
+}
 // ---------- swapping treadmill ↔ assault bike ----------
 /** Keep the INTENT of a prescription (duration, effort, intervals) when swapping equipment — never copy mph into RPM.
  *  Speed / incline targets are dropped; an effort target (RPE / % effort) and the timing stay. */
@@ -354,8 +422,8 @@ export function translateTarget(planned = {}, toKey) {
 export const DRILL_SLOTS = ['sprint', 'accel', 'plyo'];
 /** One factual line for a sprint / HIIT / drill session: what was logged, nothing estimated. */
 export function drillSummary(a) {
-  const act = BY_KEY[a.modality], segs = (a.activity_segments || []).filter(s => s.phase === 'work' && s.done !== false);
-  if (act?.track && !act.objective) return drillLine(segs, act);
+  const act = actOf(a), segs = (a.activity_segments || []).filter(s => s.phase === 'work' && s.done !== false);
+  if (act?.track && !act.objective) return [drillLine(segs, act), feedbackLine(a)].filter(Boolean).join(' · ');
   const sm = summarize(segs), bits = [`${segs.length} ${act ? rowWord(act) : 'rep'}${segs.length === 1 ? '' : 's'}`];
   if (sm.best_time_s != null) bits.push(`best ${sm.best_time_s}s`);
   if (sm.best_watts) bits.push(`best ${sm.best_watts} W`);
