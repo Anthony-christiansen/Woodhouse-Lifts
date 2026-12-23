@@ -3,6 +3,14 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.34.0', title: 'Drills, footwork and jumps', items: [
+    '<b>More to choose from:</b> toe taps, high knees, lateral shuffles, fast feet, agility ladder, line hops, skater jumps, tuck jumps, single-leg hops and more, in four groups: running sprints, machine & HIIT, footwork & agility, and jumps & landings. Tap “What is …?” for a one-line explanation.',
+    '<b>Log what you tracked:</b> seconds for timed drills, jumps or reps for sets, or both. Each drill shows only the boxes it needs. Snap-downs are reps, pogo jumps can be jumps or seconds, and single-leg hops are one leg per set.',
+    '<b>Several drills in one workout.</b> Save adds a new one, and Edit changes exactly the one you pick. Saved drills show in History and on the week’s Cardio page.',
+    '<b>Not in the list?</b> Pick “Other / not listed”, give it a name, and log reps, seconds or both. Logged the wrong thing? Delete it, with Undo.',
+    '<b>Jumps & landings ask two optional questions:</b> any pain (none, mild, significant) and how the landings felt (controlled, a little unstable, poor). They’re kept in History.',
+    '<b>Nothing is added for you:</b> jump numbers never go up by themselves, and the next set never copies a finished result.',
+  ] },
   { v: '1.33.0', title: 'Remove an exercise from your plan', items: [
     '<b>Every exercise has a Remove button</b> (×), next to Replace and Skip.',
     '<b>Remove it from today, or from today and every later week of that day.</b> Before anything changes, you see exactly which weeks change and which are kept (for example a workout you’ve already started).',

@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=118';
-import { ic } from '../icons.js?v=118';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=118';
-import { plainError } from '../errors.js?v=118';
-import { toast, openSheet, closeSheet } from '../ui.js?v=118';
-import { conditioningCard } from '../screens/hybrid.js?v=118';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=118';
-import { isHybrid } from '../hybrid.js?v=118';
-import * as CM from '../cardio-measures.js?v=118';
-import { profile, setBuilder } from '../state.js?v=118';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=118';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=118';
+import * as L from '../logic.js?v=119';
+import { ic } from '../icons.js?v=119';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=119';
+import { plainError } from '../errors.js?v=119';
+import { toast, openSheet, closeSheet } from '../ui.js?v=119';
+import { conditioningCard } from '../screens/hybrid.js?v=119';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=119';
+import { isHybrid } from '../hybrid.js?v=119';
+import * as CM from '../cardio-measures.js?v=119';
+import { profile, setBuilder } from '../state.js?v=119';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=119';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=119';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -1477,7 +1477,7 @@ export async function renderCardio() {
   const maxLoad = Math.max(1, ...byWeek.map(w => w.load));
   let rpe = 5;
   app.innerHTML = `
-    <details class="card" id="sprintCard"><summary><b>${ic('zap')} Sprints & HIIT</b> <span class="muted small">treadmill, turf, hill, bike, rower… measured by speed, time or watts</span></summary><div id="sprintMount" class="mt6"></div></details>
+    <details class="card" id="sprintCard"><summary><b>${ic('zap')} Sprints, HIIT & drills</b> <span class="muted small">sprints, bike or rower intervals, footwork drills, jumps — timed, counted or both</span></summary><div id="sprintMount" class="mt6"></div></details>
     <div class="card"><h3>Log cardio</h3>
       <form id="f">
         <div class="row"><div class="grow"><label>Activity</label><select name="activity">${ACTIVITIES.map(a => `<option>${a}</option>`).join('')}</select></div>

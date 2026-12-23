@@ -1,10 +1,10 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
-import { startEnv } from './env.js?v=118';
+import { startEnv } from './env.js?v=119';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import * as L from './logic.js?v=118';
-import { toast } from './ui.js?v=118';
-import { plainError, techDetail, isNetErr as netErr } from './errors.js?v=118';
+import * as L from './logic.js?v=119';
+import { toast } from './ui.js?v=119';
+import { plainError, techDetail, isNetErr as netErr } from './errors.js?v=119';
 
 // Public by design: access is enforced by row-level security in the database. Which project: env.js (1.23.4).
 const ENV = startEnv();   // 1.23.4: the real site → production; localhost → an explicit test project only; else refuse
@@ -224,6 +224,10 @@ export function opQuery(op) {
   if (op.kind === 'upsert') return sb.from(op.table).upsert(op.values, { onConflict: op.onConflict });
   // v1.23.0: a database function that is safe to replay (save_activity_session upserts by client_key)
   if (op.kind === 'rpc') return sb.rpc(op.fn, op.args);
+  // v1.34.0 (owner review 2026-12-23, C-02): a delete matched on every field of `eq` — a drill session is deleted only if it
+  // is still exactly the version this phone showed (client_key + completed_at). A newer save from another device changes
+  // completed_at, so a late delete matches nothing and is kept aside (below), never removing the newer work.
+  if (op.kind === 'delete') { let q = sb.from(op.table).delete(); for (const [c, v] of Object.entries(op.eq || {})) q = q.eq(c, v); return q.select('id'); }
   let q = sb.from(op.table).update(op.values);
   for (const [c, v] of Object.entries(op.eq || {})) q = q.eq(c, v);
   // v1.20.10 (audit 1.20.8, F01): ask for the updated row back. An UPDATE that matches nothing (the workout was deleted,
@@ -231,7 +235,7 @@ export function opQuery(op) {
   return q.select('id');
 }
 // An update that matched no row: a conflict, not a hiccup — retrying can't fix it, so it's kept aside with a reason.
-export const missedTarget = (op, data) => op.kind === 'update' && Array.isArray(data) && data.length === 0;
+export const missedTarget = (op, data) => (op.kind === 'update' || op.kind === 'delete') && Array.isArray(data) && data.length === 0;
 export let opsFlushing = null;
 export function flushOps() {
   if (opsFlushing) return opsFlushing;
@@ -244,7 +248,8 @@ export function flushOps() {
       if (session?.user?.id !== uid) return 'queued';
       if (!error && missedTarget(op, data)) {
         oStore(k, oLoad(k).filter(x => x.id !== op.id)); opFailed.add(op.id);
-        qAddFailed({ op }, `nothing to update — that ${op.table === 'workout_days' ? 'workout' : op.table === 'mesocycles' ? 'meso' : 'item'} no longer exists or isn’t on this account`);
+        qAddFailed({ op }, op.kind === 'delete' ? 'not deleted — it was changed on another device after this phone showed it, or it’s already gone. Nothing was removed.'
+          : `nothing to update — that ${op.table === 'workout_days' ? 'workout' : op.table === 'mesocycles' ? 'meso' : 'item'} no longer exists or isn’t on this account`);
         toast('A change saved on your phone couldn’t be applied — what it was for no longer exists. It’s kept in Settings → Sync problems.', true);
         continue;
       }
