@@ -1,6 +1,6 @@
 # v1.35.0 (owner-approved workout UI cleanup, PR 1; spec §2 and §5): one compact header at the top of the workout.
 #  - "Week N of M" (the program's length), a mode chip (Light week / Hybrid / Strength / Athletic), the save state,
-#    and ONE progress bar of working sets with "X of Y sets done"
+#    and ONE progress bar of working sets with "X of Y sets"
 #  - the top bar shows only the day's name (the week moved into the header)
 #  - progress follows every logged, undone, added, removed and skipped set; skipped exercises and cardio never count
 #  - the save state says "Saved" or "On this phone · N to sync" (offline); a queued set never reads as saved
@@ -41,13 +41,13 @@ async def main():
         ok('it says "Week N of 5" (the program is 5 weeks)', h and 'of 5' in h['text'] and h['text'].startswith('Week '), h and h['text'])
         ok('the top bar shows the day name only, no "Wk"', h and 'Wk' not in h['title'] and h['title'].strip()!='', h and h['title'])
         ok('one progress bar, named by its visible count', h and h['label']=='wkCount' and await pg.locator('#app progress').count()==1)
-        ok('the count matches the set rows on screen', h and h['count']==f'{d} of {t} sets done' and h['value']==d and h['max']==t, (h, d, t))
+        ok('the count matches the set rows on screen', h and h['count']==f'{d} of {t} sets' and h['value']==d and h['max']==t, (h, d, t))
         # 2. log one set → +1; the write is the same one-tap write as before
         before=d
         await pg.locator('.card[data-we="w1"] .set[data-idx="3"] .check').click(); await pg.wait_for_timeout(900); await pg.evaluate(CLOSE)   # logging the last set opens its rating sheet
         h=await head(pg); d,t=await pg.evaluate(COUNT)
         ws=[s for s in await pg.evaluate(SETS) if s.get('workout_exercise_id')=='w1' and s.get('set_index')==3 and s.get('completed_at')]
-        ok('logging a set moves the count up by one', d==before+1 and h['count']==f'{d} of {t} sets done' and h['value']==d, (h, d))
+        ok('logging a set moves the count up by one', d==before+1 and h['count']==f'{d} of {t} sets' and h['value']==d, (h, d))
         ok('…and the saved set is unchanged: 70 × 10 at the planned 2 RIR', len(ws)==1 and ws[0]['weight']==70 and ws[0]['reps']==10 and ws[0]['rir']==2, ws)
         ok('…the save state reads "Saved" once synced', h['save']=='Saved', h['save'])
         # 3. a later tap undoes → −1
@@ -57,7 +57,7 @@ async def main():
         # 4. + set / − set change the total
         await pg.locator('.card[data-we="w1"] [data-addset]').click(); await pg.wait_for_timeout(300)
         h=await head(pg); _,t2=await pg.evaluate(COUNT)
-        ok('+ set adds one to the total', t2==t+1 and h['count'].endswith(f'of {t2} sets done') and h['max']==t2, (h, t2))
+        ok('+ set adds one to the total', t2==t+1 and h['count'].endswith(f'of {t2} sets') and h['max']==t2, (h, t2))
         await pg.locator('.card[data-we="w1"] [data-rmset]').click(); await pg.wait_for_timeout(600)
         h=await head(pg); _,t3=await pg.evaluate(COUNT)
         ok('− set takes it away again', t3==t and h['max']==t, (h, t3))
@@ -66,23 +66,37 @@ async def main():
         pg.once('dialog', lambda dg: asyncio.ensure_future(dg.accept()))
         await pg.locator('[data-skip="w2"]').click(); await pg.wait_for_timeout(900)
         sk=await pg.locator('.card[data-we="w2"].skipped').count(); h=await head(pg); d1,t1=await pg.evaluate(COUNT)
-        ok('skipping an exercise takes its sets out of the total (never counted as done)', sk==1 and t1==t0-w2 and h['max']==t1 and h['count']==f'{d1} of {t1} sets done', (sk, w2, t0, t1, h))
+        ok('skipping an exercise takes its sets out of the total (never counted as done)', sk==1 and t1==t0-w2 and h['max']==t1 and h['count']==f'{d1} of {t1} sets', (sk, w2, t0, t1, h))
         cr=await pg.evaluate("document.querySelectorAll('.card[data-we][data-muscle=\"Cardio\"]:not(.skipped) .set').length")
         allr=await pg.evaluate("document.querySelectorAll('.card[data-we]:not(.skipped) .set').length")
         ok('cardio rows never count (this day has cardio rows, and the total leaves them out)', cr>0 and h['max']==allr-cr, (cr, allr, h['max']))
         ok('no page errors (header)', not errs, errs[:2]); await ctx.close()
-        # 6. offline: a queued set says "on this phone", never "Saved"
+        # 6. offline: a queued set says "on this phone", never "Saved" — and the header never changes height
         ctx,pg,errs=await page(br); await pg.evaluate("window.__OFFLINE=true")
+        GEO="[document.getElementById('wkHead').getBoundingClientRect().height, document.querySelector('.card[data-we]').getBoundingClientRect().top + scrollY]"   # the first exercise card, just below the header
+        g0=await pg.evaluate(GEO)
         await pg.locator('.card[data-we="w1"] .set[data-idx="3"] .check').click(); await pg.wait_for_timeout(1500); await pg.evaluate(CLOSE)
         h=await head(pg)
+        g1=await pg.evaluate(GEO)
+        ok('the header keeps its height when the save state appears (rows below never move)', g0==g1, (g0, g1))
         ok('offline: the header says the set is on this phone, waiting to sync', 'On this phone' in h['save'] and 'to sync' in h['save'] and h['save']!='Saved', h['save'])
         await pg.evaluate("window.__OFFLINE=false; window.dispatchEvent(new Event('online'))"); await pg.wait_for_timeout(2500)
         h=await head(pg)
         ok('back online: it turns to "Saved" by itself', h['save']=='Saved', h['save'])
+        ok('…still the same height', await pg.evaluate(GEO)==g0, (g0, await pg.evaluate(GEO)))
         ok('no page errors (offline)', not errs, errs[:2]); await ctx.close()
+        # 6b. regression (found by flows3 on this branch): type, then ✓ straight away with no signal. The blur save
+        #     changes the save state mid-tap; the ✓ must still log the set (done, queued), not land elsewhere.
+        for w in (390, 320):
+            ctx,pg,errs=await page(br, w=w); row=pg.locator('[data-we="w3"] .set').first
+            await row.locator('[data-f="weight"]').fill('200'); await row.locator('[data-f="reps"]').fill('8')
+            await pg.evaluate("window.__FAIL_NET = true"); await row.locator('.check').click(); await pg.wait_for_timeout(400)
+            cls=await row.get_attribute('class'); q=await pg.evaluate("Object.values(JSON.parse(localStorage.getItem('wl_pending_sets_v1:u1')||'{}'))")
+            ok(f'{w} px: type then ✓ with no signal logs the set (done + queued, kept as done)', 'done' in cls and 'queued' in cls and len(q)==1 and q[0].get('completed_at'), (cls, q))
+            ok(f'no page errors (type-then-tap {w})', not errs, errs[:2]); await ctx.close()
         # 7. preview: progress, no save state
         ctx,pg,errs=await page(br, path='#/workout/d22/view'); h=await head(pg)
-        ok('a preview shows progress but no save state', h and h['save']=='' and 'sets done' in h['count'], h)
+        ok('a preview shows progress but no save state', h and h['save']=='' and 'sets' in h['count'], h)
         ok('no page errors (preview)', not errs, errs[:2]); await ctx.close()
         # 8. leave and come back: the old screen's listeners never write into the new header
         ctx,pg,errs=await page(br)
@@ -90,14 +104,16 @@ async def main():
         await pg.locator('.card[data-we="w1"] .set[data-idx="3"] .check').click(); await pg.wait_for_timeout(900); await pg.evaluate(CLOSE)   # logging the last set opens its rating sheet
         await pg.evaluate("window.dispatchEvent(new Event('wl-sync'))"); await pg.wait_for_timeout(200)
         h=await head(pg); d,t=await pg.evaluate(COUNT)
-        ok('after leaving and coming back the header still matches the rows', h['count']==f'{d} of {t} sets done' and h['value']==d and h['save']=='Saved', (h, d, t))
+        ok('after leaving and coming back the header still matches the rows', h['count']==f'{d} of {t} sets' and h['value']==d and h['save']=='Saved', (h, d, t))
         ok('no page errors (return)', not errs, errs[:2]); await ctx.close()
         # 9. small phones, both themes: fits, first set visible, axe clean
         for scheme in ('dark','light'):
             ctx,pg,errs=await page(br, w=320, scheme=scheme, axe=True)
             ok(f'320 px {scheme}: no sideways scroll', await pg.evaluate("document.documentElement.scrollWidth")<=320)
             hb=await pg.evaluate("document.getElementById('wkHead').getBoundingClientRect().height")
-            ok(f'320 px {scheme}: the header is compact (≤ 64 px tall)', hb<=64, hb)
+            tr=await pg.evaluate("[...document.querySelectorAll('#wkHead .wk-line, #wkHead .wk-bar, #wkCount')].map(e => e.scrollWidth - e.clientWidth)")
+            ok(f'320 px {scheme}: nothing in the header is cut off or wraps', all(x<=0 for x in tr) and hb<=50, (tr, hb))
+            ok(f'320 px {scheme}: the header is compact (≤ 50 px tall)', hb<=50, hb)
             ok('axe-core is installed for this check', os.path.exists(AXE))
             await pg.add_script_tag(path=AXE)
             v=await pg.evaluate("axe.run(document.getElementById('wkHead'), {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r => r.violations.map(v => v.id + ':' + v.nodes.length))")

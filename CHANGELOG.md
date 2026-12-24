@@ -16,9 +16,10 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 **For people using the app**
 - **A compact header at the top of every workout:** "Week 3 of 5", a small chip for the kind of week or program (Light week, Hybrid, Strength or Athletic), and whether your sets are saved.
-- **One progress bar:** "8 of 20 sets done". It moves as you log, undo, add or remove a set. Skipped exercises and cardio don't count as done or as planned.
+- **One progress bar:** "8 of 20 sets". It moves as you log, undo, add or remove a set. Skipped exercises and cardio don't count as done or as planned.
 - **Save state you can trust:** "Saved" once the server has your sets; "On this phone · 2 to sync" while you have no signal. It never says saved while a set is only waiting on your phone.
 - The top bar shows just the day's name, so it fits on small phones.
+- **The header never changes height during a workout**, so a save message appearing can't move the set rows while you tap. Both of its lines stay on one line, even at 320 px.
 
 **Underneath**
 - Presentation only. Nothing about what is suggested, logged or saved changes: the same weights, reps, planned RIR and set writes. The header reads the set rows already on screen, the same ones the Next-set bar uses.

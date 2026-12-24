@@ -402,12 +402,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // v1.21.12 (QA 1.21.11 P2): sets that reached this day after it stopped being the workout in progress (another phone
   // synced late, after a switch) — say so on the "Just looking" banner, so the way to carry on is clear.
   // 1.35.0 (UI cleanup PR 1, spec §5): one compact header: week of the program, a mode chip, the save state and
-  // ONE progress bar of working sets. Presentation only: it reads the set rows already on screen (the same rows the
+  // ONE progress bar of working sets. Both lines never wrap, so the header's height can't change mid-workout (a save
+  // state appearing must never shift the set rows under your thumb). Presentation only: it reads the set rows already on screen (the same rows the
   // Next-set bar uses), so it can never disagree with them, and skipped exercises don't count as done or as planned.
   const modeChip = deload ? ['Light week', 'info'] : isHybrid(meso) ? ['Hybrid', ''] : goal === 'strength' ? ['Strength', ''] : goal === 'athletic' ? ['Athletic', ''] : null;
   const headHtml = `<section class="wk-head" id="wkHead" aria-label="Workout progress">
-    <div class="wk-line"><span class="wk-week">Week ${day.week} of ${meso.weeks}</span><span class="wk-count small muted" id="wkCount"></span>${modeChip ? `<span class="pill${modeChip[1] ? ' ' + modeChip[1] : ''}">${modeChip[0]}</span>` : ''}<span class="wk-save small" id="wkSave"></span></div>
-    <progress id="wkProg" max="1" value="0" aria-labelledby="wkCount"></progress></section>`;
+    <div class="wk-line"><span class="wk-week">Week ${day.week} of ${meso.weeks}</span><span class="wk-count small muted" id="wkCount"></span>${modeChip ? `<span class="pill${modeChip[1] ? ' ' + modeChip[1] : ''}">${modeChip[0]}</span>` : ''}</div>
+    <div class="wk-bar"><progress id="wkProg" max="1" value="0" aria-labelledby="wkCount"></progress><span class="wk-save small" id="wkSave"></span></div></section>`;
   const loggedHere = preview && lookCtx?.live ? wes.reduce((n, w) => n + (w.sets || []).filter(x => x.completed_at).length, 0) : 0;
   app.innerHTML = `${headHtml}
     ${exFbFailed ? `<div class="card warn small" id="exFbProblem" role="alert"><b>Couldn’t load this workout’s exercise ratings</b>${isNetErr(exFbFailed) ? ' (no signal)' : ''}. You may be asked again about an exercise you already rated — your latest answer replaces the earlier one. <button class="sm mt6" type="button">Try again</button></div>` : ''}${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
@@ -1309,7 +1310,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     const rows = [...app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"]):not(.skipped) .set')];
     const done = rows.filter(r => r.classList.contains('done')).length, total = rows.length;
     const pr = h.querySelector('#wkProg'); put(pr, 'max', Math.max(total, 1)); put(pr, 'value', done); put(pr, 'hidden', !total);
-    put(h.querySelector('#wkCount'), 'textContent', total ? `${done} of ${total} set${total === 1 ? '' : 's'} done` : 'No lifting sets today');
+    put(h.querySelector('#wkCount'), 'textContent', total ? `${done} of ${total} set${total === 1 ? '' : 's'}` : 'No lifting sets today');
     const sv = h.querySelector('#wkSave'); let cls = '', html = '';
     if (!preview && (done || day.started_at)) {
       const st = saveState(), n = st.waiting;
