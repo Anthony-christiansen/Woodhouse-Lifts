@@ -5,8 +5,8 @@
 export const NOTES = [
   { v: '1.35.0', title: 'Your workout at a glance', items: [
     '<b>A compact header</b> at the top of each workout shows the week (for example “Week 3 of 5”) and the kind of week or program.',
-    '<b>One progress bar:</b> “8 of 20 sets”, updated as you log. Skipped exercises and cardio don’t count.',
-    '<b>Saved or not, at a glance:</b> “Saved” once your sets reach the server, or “On this phone · 2 to sync” with no signal.',
+    '<b>One progress bar:</b> “8 of 20 lifting sets”, updated as you log. It counts lifting only: cardio and conditioning aren’t part of it, and skipped exercises don’t count.',
+    '<b>Saved or not, at a glance:</b> “Saved” once your sets reach the server, or “2 to sync” while they wait on your phone with no signal.',
   ] },
   { v: '1.34.0', title: 'Drills, footwork and jumps', items: [
     '<b>More to choose from:</b> toe taps, high knees, lateral shuffles, fast feet, agility ladder, line hops, skater jumps, tuck jumps, single-leg hops and more, in four groups: running sprints, machine & HIIT, footwork & agility, and jumps & landings. Tap “What is …?” for a one-line explanation.',

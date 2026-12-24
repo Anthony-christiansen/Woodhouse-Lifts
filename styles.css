@@ -309,8 +309,8 @@ ol.tight li, ul.tight li { margin: 3px 0; }
 .wk-week { font-weight: 600; flex: none; }
 .wk-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wk-count::before { content: '· '; }
-.wk-line .pill { flex: none; margin-left: auto; }
-.wk-bar { margin-top: 6px; min-height: 20px; }
+.wk-bar .pill { flex: none; }
+.wk-bar { margin-top: 6px; height: 24px; }   /* fixed: fits the chip, so a chip never changes the height */
 .wk-head progress { display: block; flex: 1 1 auto; min-width: 60px; height: 8px; border: 0; border-radius: 99px; overflow: hidden; appearance: none; -webkit-appearance: none; background: var(--surface-3); }
 .wk-head progress::-webkit-progress-bar { background: var(--surface-3); border-radius: 99px; }
 .wk-head progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
