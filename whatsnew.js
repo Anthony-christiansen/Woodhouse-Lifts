@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.36.0', title: 'Warm-up & guide', items: [
+    '<b>Less to scroll past:</b> the warm-up steps and your program’s explanation are now in one <b>Warm-up & guide</b> sheet, opened from a button at the top of the workout.',
+    '<b>Light week:</b> the workout keeps one sentence on what to do today; the full rules are in the guide.',
+    '<b>Warnings stay where you can see them:</b> soreness, recovery and sync notices are still on the page.',
+  ] },
   { v: '1.35.0', title: 'Your workout at a glance', items: [
     '<b>A compact header</b> at the top of each workout shows the week (for example “Week 3 of 5”) and the kind of week or program.',
     '<b>One progress bar:</b> “8 of 20 lifting sets”, updated as you log. It counts lifting only: cardio and conditioning aren’t part of it, and skipped exercises don’t count.',
