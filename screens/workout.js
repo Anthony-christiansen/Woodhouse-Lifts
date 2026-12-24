@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=119';
-import { ic } from '../icons.js?v=119';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=119';
-import { plainError } from '../errors.js?v=119';
-import { toast, openSheet, closeSheet } from '../ui.js?v=119';
-import { conditioningCard } from '../screens/hybrid.js?v=119';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=119';
-import { isHybrid } from '../hybrid.js?v=119';
-import * as CM from '../cardio-measures.js?v=119';
-import { profile, setBuilder } from '../state.js?v=119';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, setKey, storageAtRisk, syncBadge } from '../net.js?v=119';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=119';
+import * as L from '../logic.js?v=120';
+import { ic } from '../icons.js?v=120';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=120';
+import { plainError } from '../errors.js?v=120';
+import { toast, openSheet, closeSheet } from '../ui.js?v=120';
+import { conditioningCard } from '../screens/hybrid.js?v=120';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=120';
+import { isHybrid } from '../hybrid.js?v=120';
+import * as CM from '../cardio-measures.js?v=120';
+import { profile, setBuilder } from '../state.js?v=120';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, saveState, setKey, storageAtRisk, syncBadge } from '../net.js?v=120';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=120';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -115,7 +115,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     toast(`Week ${day.week} was replaced by the light week — showing it read-only. Anything already logged here is kept.`, false, 5000);
     return renderWorkout(dayId, 'view');
   }
-  setHeader(`Wk ${day.week} · ${dayName(day)}`, '#/meso/' + meso.id, 'workout');
+  setHeader(dayName(day), '#/meso/' + meso.id, 'workout');   // 1.35.0: the week and progress are in the compact header below
   // Audit 2026-12-20 MESO-01/02: one program at a time. A paused program's day — or a planned program's while another
   // one is running — opens read-only until you switch; the switch is switch_mesocycle, which pauses the running program
   // in the same transaction. This lives here, not in the pickers, so a direct #/workout/<id> link can't skip it.
@@ -401,8 +401,17 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
 
   // v1.21.12 (QA 1.21.11 P2): sets that reached this day after it stopped being the workout in progress (another phone
   // synced late, after a switch) — say so on the "Just looking" banner, so the way to carry on is clear.
+  // 1.35.0 (UI cleanup PR 1, spec §5): one compact header: week of the program, a mode chip, the save state and
+  // ONE progress bar of working LIFTING sets (owner, 2026-12-24: it must never read as the whole workout being done
+  // while cardio or conditioning is still to come, so it says "lifting sets"). Both lines never wrap, so the header's height can't change mid-workout (a save
+  // state appearing must never shift the set rows under your thumb). Presentation only: it reads the set rows already on screen (the same rows the
+  // Next-set bar uses), so it can never disagree with them, and skipped exercises don't count as done or as planned.
+  const modeChip = deload ? ['Light week', 'info'] : isHybrid(meso) ? ['Hybrid', ''] : goal === 'strength' ? ['Strength', ''] : goal === 'athletic' ? ['Athletic', ''] : null;
+  const headHtml = `<section class="wk-head" id="wkHead" aria-label="Workout progress">
+    <div class="wk-line"><span class="wk-week">Week ${day.week} of ${meso.weeks}</span><span class="wk-count small muted" id="wkCount"></span></div>
+    <div class="wk-bar">${modeChip ? `<span class="pill${modeChip[1] ? ' ' + modeChip[1] : ''}">${modeChip[0]}</span>` : ''}<progress id="wkProg" max="1" value="0" aria-labelledby="wkCount"></progress><span class="wk-save small" id="wkSave"></span></div></section>`;
   const loggedHere = preview && lookCtx?.live ? wes.reduce((n, w) => n + (w.sets || []).filter(x => x.completed_at).length, 0) : 0;
-  app.innerHTML = `
+  app.innerHTML = `${headHtml}
     ${exFbFailed ? `<div class="card warn small" id="exFbProblem" role="alert"><b>Couldn’t load this workout’s exercise ratings</b>${isNetErr(exFbFailed) ? ' (no signal)' : ''}. You may be asked again about an exercise you already rated — your latest answer replaces the earlier one. <button class="sm mt6" type="button">Try again</button></div>` : ''}${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
       ${loggedHere ? `<div class="mt6" id="lateHere"><b>${loggedHere} set${loggedHere > 1 ? 's are' : ' is'} already logged on this day</b> — probably from another phone that synced after the switch. ${lookCtx.loggedAny ? `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Finish or skip ${esc(dayName(lookCtx.live))} to carry on here.` : `${loggedHere > 1 ? 'They’re' : 'It’s'} kept. Start this day instead to carry on where ${loggedHere > 1 ? 'they' : 'it'} left off.`}</div>` : ''}
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${lookCtx.live.id}">Back to ${esc(dayName(lookCtx.live))}</button>${lookCtx.loggedAny ? `<button class="sm" data-go="#/meso/${meso.id}">All days</button>` : `<button class="sm" id="startInstead">Start ${esc(dayName(day))} instead</button>`}</div></div>`
@@ -1294,6 +1303,33 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   app.addEventListener('input', e => { if (e.target.matches?.('[data-f]')) refreshNext(); });
   app.querySelectorAll('.fold-line').forEach(b => b.addEventListener('click', () => { const c = b.closest('.card'); if (!c.classList.contains('folded')) c.dataset.userOpened = '1'; }));
   refreshNext();
+  // 1.35.0: the compact header follows every logged, undone, added, removed or skipped set, and every sync change
+  const head = app.querySelector('#wkHead');   // this render's own header: listeners from an earlier visit never touch a newer one
+  const refreshHead = () => { const h = head; if (!h?.isConnected) return;
+    // writes only what changed: the header sits inside the watched area, so a no-op write would wake the observer again
+    const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
+    const rows = [...app.querySelectorAll('.card[data-we]:not([data-muscle="Cardio"]):not(.skipped) .set')];
+    const done = rows.filter(r => r.classList.contains('done')).length, total = rows.length;
+    const pr = h.querySelector('#wkProg'); put(pr, 'max', Math.max(total, 1)); put(pr, 'value', done); put(pr, 'hidden', !total);
+    put(h.querySelector('#wkCount'), 'textContent', total ? `${done} of ${total} lifting set${total === 1 ? '' : 's'}` : 'No lifting sets today');
+    const sv = h.querySelector('#wkSave'); let cls = '', html = '';
+    if (!preview && (done || day.started_at)) {
+      const st = saveState(), n = st.waiting;
+      // short enough to sit beside the bar at 320 px; screen readers hear the full meaning, and the sync badge at the
+      // bottom keeps its full explanation (a queued set never reads as "Saved")
+      [cls, html] = st.state === 'memory' ? ['warn-text', `${ic('alert')} Not saved yet<span class="sr-only"> — this phone can’t keep an offline copy</span>`]
+        : st.state === 'saving' ? ['muted', `${ic('refresh')} Saving…`]
+        : st.state === 'device' ? ['muted', `${ic('refresh')} ${n} to sync<span class="sr-only"> — kept on this phone</span>`]
+        : st.state === 'refused' ? ['warn-text', `${ic('alert')} Not synced<span class="sr-only"> — some changes were refused; see Settings</span>`]
+        : ['muted', `${ic('check')} Saved`];
+    }
+    put(sv, 'className', `wk-save small${cls ? ' ' + cls : ''}`);
+    if (sv._html !== html) { sv._html = html; sv.innerHTML = html; } };
+  const headWatch = new MutationObserver(() => { if (!head?.isConnected) return headWatch.disconnect(); refreshHead(); });
+  headWatch.observe(app, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  const onSync = () => { if (!head?.isConnected) return window.removeEventListener('wl-sync', onSync); refreshHead(); };
+  window.addEventListener('wl-sync', onSync);
+  refreshHead();
   rateReady = true; refreshRateStatus();
   async function setSkip(we, on) {
     const at = on ? new Date().toISOString() : null;

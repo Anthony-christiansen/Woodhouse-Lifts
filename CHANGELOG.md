@@ -12,6 +12,23 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.35.0 — 2026-12-24 · Workout header: week, progress bar and save state at a glance (workout UI cleanup, PR 1)
+
+**For people using the app**
+- **A compact header at the top of every workout:** "Week 3 of 5", a small chip for the kind of week or program (Light week, Hybrid, Strength or Athletic), and whether your sets are saved.
+- **One progress bar for your lifting:** "8 of 20 lifting sets". It counts lifting sets only, so a full bar never means cardio or conditioning is done too. It moves as you log, undo, add or remove a set. Skipped exercises and cardio don't count as done or as planned.
+- **Save state you can trust:** "Saved" once the server has your sets; "2 to sync" while they're kept on your phone with no signal; "Not saved yet" if the phone can't keep an offline copy. It never says saved while a set is only waiting on your phone. Screen readers hear the full meaning, and the sync badge at the bottom still explains it in full.
+- The top bar shows just the day's name, so it fits on small phones.
+- **The header never changes height during a workout**, so a save message appearing can't move the set rows while you tap. Both of its lines stay on one line, even at 320 px.
+
+**Underneath**
+- Presentation only. Nothing about what is suggested, logged or saved changes: the same weights, reps, planned RIR and set writes. The header reads the set rows already on screen, the same ones the Next-set bar uses.
+- net.js announces sync changes with a `wl-sync` event, which the header listens to. Sync, the queue and saving are unchanged.
+- No database change.
+- Warm-up and Guide sheets, shorter coaching text, fewer routine toasts and the leg-day-only compact Hybrid card come in later, separate PRs.
+
+---
+
 ## 1.34.0 — 2026-12-22 · Conditioning, HIIT & plyometrics: drills logged by time, count or both (owner brief 2026-12-22)
 
 **For people using the app**

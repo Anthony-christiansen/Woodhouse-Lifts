@@ -1,13 +1,13 @@
 // Woodhouse Lifts — home (dashboard), explore, post-workout summary (v1.19.0, audit U5), feedback (v1.15.0), Home drill-downs (#/stats/<kind>/<arg>) (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=119';
-import * as A from '../activity.js?v=119';
-import { ic } from '../icons.js?v=119';
-import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=119';
-import { toast, openSheet, closeSheet } from '../ui.js?v=119';
-import { profile } from '../state.js?v=119';
-import { sb, saveState } from '../net.js?v=119';
-import { mesoWeekRir } from '../app.js?v=119';
-import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, weekEffortText, weekRirLabel, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=119';
+import * as L from '../logic.js?v=120';
+import * as A from '../activity.js?v=120';
+import { ic } from '../icons.js?v=120';
+import { mesoDates, esc, fmt, dayName, weekStart, isoDay } from '../format.js?v=120';
+import { toast, openSheet, closeSheet } from '../ui.js?v=120';
+import { profile } from '../state.js?v=120';
+import { sb, saveState } from '../net.js?v=120';
+import { mesoWeekRir } from '../app.js?v=120';
+import { $, $$, APP_VERSION, STATUS_ORDER, W, activeMeso, app, cardioItems, cardioSince, check, effortText, weekEffortText, weekRirLabel, fatigueFor, fatigueKey, fetchAll, go, lastScreen, lateCard, lateSets, liftInsights, mesoDays, openDays, pendingHere, setHeader, slipFor, startLightWeek, statusPill, whatsNew, wireLate, workoutCardioSince } from '../app.js?v=120';
 
 // ---------- home (dashboard) ----------
 export async function renderHome() {

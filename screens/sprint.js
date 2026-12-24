@@ -7,11 +7,11 @@
 // progress. Sprints show how far each rep fell from today's best (stop at 10 % slower). "Last time" shows only the same
 // kind. Each save is one activity session (offline-safe, replay-safe); several different drills can be saved for the
 // same workout, and Edit changes exactly the one you chose.
-import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=119';
-import { esc, today as localToday } from '../format.js?v=119';
-import { toast } from '../ui.js?v=119';
-import { ic } from '../icons.js?v=119';
-import * as A from '../activity.js?v=119';
+import { sb, durableWrite, isNetErr, oLoad } from '../net.js?v=120';
+import { esc, today as localToday } from '../format.js?v=120';
+import { toast } from '../ui.js?v=120';
+import { ic } from '../icons.js?v=120';
+import * as A from '../activity.js?v=120';
 
 const KEY = 'wl_sprint_kind';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };

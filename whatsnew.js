@@ -3,6 +3,11 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.35.0', title: 'Your workout at a glance', items: [
+    '<b>A compact header</b> at the top of each workout shows the week (for example “Week 3 of 5”) and the kind of week or program.',
+    '<b>One progress bar:</b> “8 of 20 lifting sets”, updated as you log. It counts lifting only: cardio and conditioning aren’t part of it, and skipped exercises don’t count.',
+    '<b>Saved or not, at a glance:</b> “Saved” once your sets reach the server, or “2 to sync” while they wait on your phone with no signal.',
+  ] },
   { v: '1.34.0', title: 'Drills, footwork and jumps', items: [
     '<b>More to choose from:</b> toe taps, high knees, lateral shuffles, fast feet, agility ladder, line hops, skater jumps, tuck jumps, single-leg hops and more, in four groups: running sprints, machine & HIIT, footwork & agility, and jumps & landings. Tap “What is …?” for a one-line explanation.',
     '<b>Log what you tracked:</b> seconds for timed drills, jumps or reps for sets, or both. Each drill shows only the boxes it needs. Snap-downs are reps, pogo jumps can be jumps or seconds, and single-leg hops are one leg per set.',
