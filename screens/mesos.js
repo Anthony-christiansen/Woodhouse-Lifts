@@ -1,16 +1,16 @@
 // Woodhouse Lifts — mesocycles, mesocycle builder, mesocycle detail (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=120';
-import { ic } from '../icons.js?v=120';
-import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=120';
-import { plainError } from '../errors.js?v=120';
-import { toast, openSheet, closeSheet } from '../ui.js?v=120';
-import { profile, builder, setBuilder } from '../state.js?v=120';
-import { sb } from '../net.js?v=120';
-import { syncQuietly } from '../account-prefs.js?v=120';
-import { $, $$, app, check, effortShort, go, mesoRanges, weekEffortShort, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=120';
-import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=120';
-import { forkSheet, mesoBits } from '../screens/hybrid.js?v=120';
-import { isHybrid } from '../hybrid.js?v=120';
+import * as L from '../logic.js?v=121';
+import { ic } from '../icons.js?v=121';
+import { esc, today, dayName, mesoDates, mesoOrder } from '../format.js?v=121';
+import { plainError } from '../errors.js?v=121';
+import { toast, openSheet, closeSheet } from '../ui.js?v=121';
+import { profile, builder, setBuilder } from '../state.js?v=121';
+import { sb } from '../net.js?v=121';
+import { syncQuietly } from '../account-prefs.js?v=121';
+import { $, $$, app, check, effortShort, go, mesoRanges, weekEffortShort, mesoWeekRir, lateCard, lateSets, lightWeekFrom, loadExercises, loadPrefs, mesoDays, openDays, setHeader, slipFor, startLightWeek, undoLightWeek, warnList, wireLate } from '../app.js?v=121';
+import { areaGrid, clearAreas, myAreas, setAllowed, toggleArea } from '../screens/library.js?v=121';
+import { forkSheet, mesoBits } from '../screens/hybrid.js?v=121';
+import { isHybrid } from '../hybrid.js?v=121';
 
 // ---------- mesocycles ----------
 export async function renderMesos() {

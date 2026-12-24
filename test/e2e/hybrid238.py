@@ -178,7 +178,11 @@ async def main():
         ok('hand-built hybrid: mode card, no "shared history" line, no fork button', 'Hybrid Athlete mode' in t and 'shared history' not in t and await pg.locator('#forkHyb').count()==0, t[:300])
         await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1800)
         ok('hand-built hybrid: conditioning card on the workout', await pg.locator('#hybridCond [data-cond]').count()==1)
-        ok('hand-built hybrid: the mode tip on the workout', 'Hybrid Athlete.' in await pg.locator('body').inner_text())
+        # 1.36.0: the mode tip moved off the page into the "Warm-up & guide" sheet (same words)
+        if await pg.locator('#warmOk').count(): await pg.click('#warmOk')
+        await pg.click('#guideBtn'); await pg.wait_for_timeout(200); gt=await pg.locator('#sheet').text_content()
+        ok('hand-built hybrid: the mode tip is in the workout guide', 'Hybrid Athlete' in gt and 'Legs 3 reps short' in gt, gt[:300])
+        await pg.click('#closeGuide')
         await ctx.close()
         # 12. feedback drivers: same recovery answer, hypertrophy vs Hybrid Athlete
         async def adj(goal):

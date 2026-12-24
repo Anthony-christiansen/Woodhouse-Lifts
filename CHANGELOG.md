@@ -12,6 +12,18 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.36.0 — 2026-12-24 · Warm-up & guide: explanations in one optional sheet (workout UI cleanup, PR 2)
+
+**For people using the app**
+- **Less to scroll past before your first set.** The warm-up reminder and the program explanations (Hybrid Athlete, Strength, Athleticism) are no longer paragraphs above the first exercise. One **Warm-up & guide** button opens them in a sheet, word for word as before.
+- **Your first workout still shows the full warm-up card** until you tap "Got it"; after that it becomes the Warm-up & guide button.
+- **Light week:** the page keeps one clear sentence for today (for example "80% of last week's weight, half the reps, 70% of the sets"); the full rules for the week's later days are in the guide.
+- **Important notices stay on the page:** soreness and recovery warnings, sync problems, preview and paused messages, and the Hybrid conditioning card.
+
+**Underneath**
+- Presentation only. The same weights, reps, planned RIR and set writes. No database change.
+- Fewer routine toasts and the leg-day-only compact Hybrid card come in later, separate PRs.
+
 ## 1.35.0 — 2026-12-24 · Workout header: week, progress bar and save state at a glance (workout UI cleanup, PR 1)
 
 **For people using the app**

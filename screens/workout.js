@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=120';
-import { ic } from '../icons.js?v=120';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=120';
-import { plainError } from '../errors.js?v=120';
-import { toast, openSheet, closeSheet } from '../ui.js?v=120';
-import { conditioningCard } from '../screens/hybrid.js?v=120';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=120';
-import { isHybrid } from '../hybrid.js?v=120';
-import * as CM from '../cardio-measures.js?v=120';
-import { profile, setBuilder } from '../state.js?v=120';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, saveState, setKey, storageAtRisk, syncBadge } from '../net.js?v=120';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=120';
+import * as L from '../logic.js?v=121';
+import { ic } from '../icons.js?v=121';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=121';
+import { plainError } from '../errors.js?v=121';
+import { toast, openSheet, closeSheet } from '../ui.js?v=121';
+import { conditioningCard } from '../screens/hybrid.js?v=121';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=121';
+import { isHybrid } from '../hybrid.js?v=121';
+import * as CM from '../cardio-measures.js?v=121';
+import { profile, setBuilder } from '../state.js?v=121';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, saveState, setKey, storageAtRisk, syncBadge } from '../net.js?v=121';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=121';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -410,6 +410,22 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const headHtml = `<section class="wk-head" id="wkHead" aria-label="Workout progress">
     <div class="wk-line"><span class="wk-week">Week ${day.week} of ${meso.weeks}</span><span class="wk-count small muted" id="wkCount"></span></div>
     <div class="wk-bar">${modeChip ? `<span class="pill${modeChip[1] ? ' ' + modeChip[1] : ''}">${modeChip[0]}</span>` : ''}<progress id="wkProg" max="1" value="0" aria-labelledby="wkCount"></progress><span class="wk-save small" id="wkSave"></span></div></section>`;
+  // 1.36.0 (UI cleanup PR 2, spec §3/§5): the warm-up reminder and the program explanations live in ONE optional
+  // "Warm-up & guide" sheet instead of paragraphs above the first exercise. Same words, moved, not rewritten. The first
+  // workout still shows the full warm-up card once (until "Got it"); safety, recovery and sync notices stay on the page.
+  const modeGuide = deload ? null : goal === 'athletic' ? ['Athleticism (experimental)', 'Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.']
+    : isHybrid(meso) ? ['Hybrid Athlete', 'Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Warm-up first; cardio, sprints and jumps are at the bottom, after your lifts.']
+    : goal === 'strength' ? ['Strength', 'Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.'] : null;
+  const guideLine = `<div class="warm-line guide-line"><button type="button" class="ghost sm" id="guideBtn" aria-haspopup="dialog">${ic('flame')} Warm-up & guide</button></div>`;
+  const guideSheet = () => openSheet(`<h3>Warm-up & guide</h3>
+    <h2>Warm up</h2>
+    <ol class="tight small"><li>5 min easy cardio + a few dynamic moves (leg swings, arm circles, bodyweight squats).</li>
+      <li>On the <b>first exercise for each muscle</b>, tap <b>${ic('info')}</b> for 2–3 light ramp-up sets worked out from today’s weight.</li>
+      <li>Warm-up sets are <b>not logged</b> and never count toward your sets or progress — only log working sets.</li></ol>
+    ${deload ? `<h2>Light (deload) week</h2><p class="small">First day for these muscles this week: 80% of last week’s weight, half the reps, 70% of the sets. Later days that repeat these muscles: half the weight, same reps.</p>` : ''}
+    ${modeGuide ? `<h2>${modeGuide[0]}</h2><p class="small">${modeGuide[1]}</p>` : ''}
+    <div class="spacer"></div><button class="primary block" id="closeGuide">Done</button>`,
+    panel => { panel.querySelector('#closeGuide').onclick = closeSheet; });
   const loggedHere = preview && lookCtx?.live ? wes.reduce((n, w) => n + (w.sets || []).filter(x => x.completed_at).length, 0) : 0;
   app.innerHTML = `${headHtml}
     ${exFbFailed ? `<div class="card warn small" id="exFbProblem" role="alert"><b>Couldn’t load this workout’s exercise ratings</b>${isNetErr(exFbFailed) ? ' (no signal)' : ''}. You may be asked again about an exercise you already rated — your latest answer replaces the earlier one. <button class="sm mt6" type="button">Try again</button></div>` : ''}${preview && lookCtx?.live ? `<div class="card info small preview-banner" id="lookBanner"><b>${ic('eye')} Just looking</b> — ${esc(dayName(lookCtx.live))} is in progress${lookCtx.loggedAny ? ', so new sets go there. Finish or skip it to log this day.' : ', but nothing is logged there yet.'}
@@ -421,19 +437,16 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     : preview ? `<div class="card info small preview-banner"><b>${ic('eye')} Preview</b> — not started, nothing can be logged here.
       <div class="grid2 mt8"><button class="primary sm" data-go="#/workout/${day.id}">Start this day</button><button class="sm" data-go="#/meso/${meso.id}">All days</button></div></div>` : ''}
     ${day.completed_at ? '<div class="card good small">Finished ✓ — you can still edit sets and ratings.</div>' : ''}
-    ${day.completed_at ? '' : (() => { let seen = false; try { seen = localStorage.getItem('wl_warmup_seen') === '1'; } catch {}
-      return seen ? `<div class="muted small warm-line">${ic('flame')} Warm up first — tap ${ic('info')} on each muscle’s first exercise for ramp-up sets. Warm-ups aren’t logged.</div>`
+    ${day.completed_at ? guideLine : (() => { let seen = false; try { seen = localStorage.getItem('wl_warmup_seen') === '1'; } catch {}
+      return seen ? guideLine
         : `<div class="card info small" id="warmNote"><b>${ic('flame')} Warm up before your first set</b>
           <ol class="tight"><li>5 min easy cardio + a few dynamic moves (leg swings, arm circles, bodyweight squats).</li>
           <li>On the <b>first exercise for each muscle</b>, tap <b>${ic('info')}</b> for 2–3 light ramp-up sets worked out from today’s weight.</li>
           <li>Warm-up sets are <b>not logged</b> and never count toward your sets or progress — only log working sets.</li></ol>
-          <button class="ghost sm" id="warmOk">Got it</button></div>`; })()}
-    ${deload ? `<div class="card info small"><b>Light (deload) week.</b> ${deloadDay === 'later' ? 'Repeat day: half of last week’s weight, same reps, 70% of the sets.' : 'First day for these muscles this week: 80% of last week’s weight, half the reps, 70% of the sets. Later days that repeat these muscles: half the weight, same reps.'}</div>` : ''}
-    ${!deload && goal === 'athletic' ? '<div class="card info small"><b>Athleticism (experimental).</b> Move every rep of the main lifts as fast as you can with good form, and end the set when the speed drops — even if reps are left.</div>' : ''}
+          <button class="ghost sm" id="warmOk">Got it</button></div>${deload || modeGuide ? guideLine : ''}`; })()}
+    ${deload ? `<div class="card info small" id="deloadNote"><b>Light (deload) week.</b> ${deloadDay === 'later' ? 'Repeat day: half of last week’s weight, same reps, 70% of the sets.' : 'First day for these muscles this week: 80% of last week’s weight, half the reps, 70% of the sets.'}</div>` : ''}
     ${day.copied_from && (day.completed_at || day.started_at) ? `<div class="muted small mb6">${ic('history')} Logged before this hybrid version was made — shared history with the original, counted once.</div>` : ''}
     ${isHybrid(meso) ? '<div id="hybridCond"></div>' : ''}
-    ${!deload && isHybrid(meso) ? '<div class="card info small"><b>Hybrid Athlete.</b> Legs 3 reps short, upper body about 2 — keep the weights heavy, that’s what holds muscle. Your ratings can trim sets but won’t add them. Warm-up first; cardio, sprints and jumps are at the bottom, after your lifts.</div>' : ''}
-    ${!deload && goal === 'strength' ? '<div class="card info small"><b>Strength.</b> Heavy main lifts first while you’re fresh; rest 3–5 min between them. Never grind to failure.</div>' : ''}
     ${todayWarn.length ? `<details class="heads-up"><summary>${ic('alert')} ${esc(todayWarn[0].msg)}${todayWarn.length > 1 ? `&nbsp;·&nbsp;<span class="muted">+${todayWarn.length - 1} more</span>` : ''}</summary>${warnList(todayWarn)}</details>` : ''}
     ${wes.map(we => {
       if (isCardio(we)) return cardioCard(we);
@@ -991,7 +1004,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   });
 
   if (isHybrid(meso)) conditioningCard($('#hybridCond'), { meso, day, wes, preview, after: $('#hybridCardio') }).catch(e => { console.error(e); const c = $('#hybridCond'); if (c) c.innerHTML = '<div class="card warn small">Couldn’t load the conditioning plan — the lifting below works as normal.</div>'; });
-  $('#warmOk') && ($('#warmOk').onclick = () => { try { localStorage.setItem('wl_warmup_seen', '1'); } catch {} $('#warmNote').outerHTML = `<div class="muted small warm-line">${ic('flame')} Warm up first — tap ${ic('info')} on each muscle’s first exercise for ramp-up sets. Warm-ups aren’t logged.</div>`; });
+  const wireGuide = () => { const b = $('#guideBtn'); if (b) b.onclick = guideSheet; };
+  $('#warmOk') && ($('#warmOk').onclick = () => { try { localStorage.setItem('wl_warmup_seen', '1'); } catch {} const n = $('#warmNote'); if ($('#guideBtn')) n.remove(); else n.outerHTML = guideLine; wireGuide(); $('#guideBtn')?.focus(); });
+  wireGuide();
   const trendSheet = we => { const x = insights[we.exercise_id]; if (!x) return;
     openSheet(`<h3>${esc(we.exercises.name)}</h3><div class="row my6">${statusPill(x.status)}<span class="muted small">by meso week · reps × load</span></div>
       <p>${esc(x.status.rec)}</p>${x.status.vs ? `<p class="small">${esc(x.status.vs.text)}</p>` : ''}
