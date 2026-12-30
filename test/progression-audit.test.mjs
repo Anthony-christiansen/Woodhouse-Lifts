@@ -144,21 +144,51 @@ section('PRG-05 (fixed): missing or unanswered feedback never earns the optional
   assert.equal(L.liftSpeed(ex1, { ...M, soreness: 0 }).addRep, true, 'recovered and answered: allowed');
 });
 
-section('PRG-03 / #99 (current): "Pretty good" can ask for less than "Pushed my limit" on load-progressed lifts', () => {
-  const e = s => L.e1rm({ ...s, rir: 1 }, pec);
+section('PRG-03 / #99 (fixed): "Pretty good" is never a less demanding set than "Pushed my limit" (estimated effort)', () => {
+  const e = (s, r) => L.e1rm({ ...s, rir: r }, pec);
   const g = sug(pec, { weight: 185, reps: 10 }, 2, 1, good), p = sug(pec, { weight: 185, reps: 10 }, 2, 1, pushed);
-  assert.deepEqual([ws(g), ws(p)], [[187.5, 10], [185, 11]], 'pec deck 185×10 @2 → @1');
-  assert.ok(e(g) < e(p), 'current: Pretty good is the easier set (by estimated effort)');
+  assert.deepEqual([ws(g), ws(p)], [[187.5, 11], [185, 11]], 'pec deck 185×10 @2 → @1 (was 187.5 × 10)');
+  assert.ok(e(g, 1) >= e(p, 1), 'Pretty good is at least as demanding');
+  assert.match(g.note, /the weight step was capped, so reps cover the rest of this week's effort step/);
   // #99: a two-step drop with the weight capped at one step
   const g2 = sug(pec, { weight: 100, reps: 10 }, 3, 1, good), p2 = sug(pec, { weight: 100, reps: 10 }, 3, 1, pushed);
-  assert.deepEqual([ws(g2), ws(p2)], [[102.5, 10], [100, 12]], 'pec deck 100×10 @3 → @1');
-  // across a grid of machine loads and drops, inversions exist today
-  let inv = 0;
-  for (const w of [40, 70, 100, 150, 185, 220]) for (const r of [8, 10, 12]) for (const [a, b] of [[3, 2], [2, 1], [1, 0], [3, 1]]) {
-    const x = sug(pec, { weight: w, reps: r }, a, b, good), y = sug(pec, { weight: w, reps: r }, a, b, pushed);
-    if (L.e1rm({ ...y, rir: b }, pec) > L.e1rm({ ...x, rir: b }, pec) * 1.005) inv++;
-  }
-  assert.ok(inv > 0, `current: ${inv} machine cases where Pretty good is easier than Pushed`);
+  assert.deepEqual([ws(g2), ws(p2)], [[102.5, 11], [100, 12]], 'pec deck 100×10 @3 → @1 (was 102.5 × 10)');
+  const g3 = sug(pec, { weight: 67.5, reps: 10 }, 3, 1, good);
+  assert.deepEqual(ws(g3), [70, 11], "#99's own example: 67.5 × 10 @ 3 → @ 1 (was 70 × 10)");
+  // unchanged where Pretty good was already the harder set, or where the gap is rounding noise
+  assert.deepEqual(ws(sug(pec, { weight: 100, reps: 10 }, 3, 2, good)), [102.5, 10], 'one-step drop, step taken in full');
+});
+
+section('PRG-03: the property holds across equipment, loads and drops — and every cap still applies', () => {
+  const kinds = {
+    machine: { name: 'Machine Row', load_type: 'weighted', equipment: 'Machine', kind: 'compound', muscle_group: 'Back', rep_min: 8, rep_max: 15, tags: [] },
+    cable: { name: 'Cable Fly', load_type: 'weighted', equipment: 'Cable', kind: 'isolation', muscle_group: 'Chest', rep_min: 10, rep_max: 20, tags: [] },
+    barbell: { name: 'Bench', load_type: 'weighted', equipment: 'Barbell', kind: 'compound', muscle_group: 'Chest', rep_min: 6, rep_max: 10, tags: [] },
+    dumbbell: { name: 'DB Press', load_type: 'weighted', equipment: 'Dumbbell', kind: 'compound', muscle_group: 'Chest', rep_min: 8, rep_max: 12, tags: [] },
+    bodyweight: { name: 'Dip', load_type: 'bodyweight', equipment: 'Bodyweight', kind: 'compound', muscle_group: 'Chest', rep_min: 6, rep_max: 15, tags: [] },
+    assisted: { name: 'Assisted Pull-up', load_type: 'assisted', equipment: 'Machine', kind: 'compound', muscle_group: 'Back', rep_min: 6, rep_max: 12, tags: [] },
+  };
+  let n = 0, changed = 0;
+  for (const [k, ex] of Object.entries(kinds)) for (const w of k === 'bodyweight' ? [0, 25, 45] : k === 'assisted' ? [30, 60, 90] : [20, 45, 70, 135, 185, 225])
+    for (const reps of [ex.rep_min, ex.rep_min + 2, ex.rep_max - 1, ex.rep_max]) for (const [a, b] of [[3, 2], [2, 1], [1, 0], [3, 1], [2, 0], [2, 2], [1, 1]])
+      for (const modeName of ['load', 'reps']) {
+        const prev = { weight: w, reps, rir: a };
+        const args = sp => ({ prev, ex, targetRir: b, prevTargetRir: a, unit: 'lb', speed: sp, bodyweight: 180, mesoStart: w,
+          mode: modeName === 'load' ? { mode: 'load', step: L.increment(ex, 'lb') } : L.progressionMode([{ weight: w, reps }], ex, 'lb') });
+        const G = L.suggestSet(args(good)), P = L.suggestSet(args(pushed)), raw = L.suggestSetGrid(args(good));
+        if (!G || !P) continue; n++;
+        const E = s => L.e1rm({ weight: s.weight, reps: s.reps, rir: b }, ex, 180), load = L.effectiveLoad(G.weight, ex.load_type, 180);
+        const tag = `${k} ${w}×${reps} @${a}→@${b} ${modeName}: good ${G.weight}×${G.reps} pushed ${P.weight}×${P.reps}`;
+        if (E(G) != null && E(P) != null && load > 0) assert.ok(E(G) >= E(P) - load / 30 * 0.25 - 1e-9, `never easier than Pushed — ${tag}`);
+        if (G.reps !== raw.reps || G.weight !== raw.weight) changed++;
+        // caps: ≤ +5 % a week on weighted lifts, ≤ +2 reps at a weight not lighter, reps inside the range when they were
+        if (ex.load_type === 'weighted' && w > 0) assert.ok(G.weight <= w * 1.05 + 1e-9, `+5 % cap — ${tag}`);
+        if (ex.load_type !== 'assisted' && G.weight >= w) assert.ok(G.reps <= reps + 2, `+2-rep cap — ${tag}`);
+        if (reps <= ex.rep_max) assert.ok(G.reps <= ex.rep_max, `rep range — ${tag}`);
+        // the decision is a rep top-up at Pretty good's weight or Pushed's set — never a lighter weight than Pushed's
+        assert.ok(ex.load_type === 'assisted' ? G.weight <= P.weight + 1e-9 : G.weight >= P.weight - 1e-9, `never lighter than Pushed — ${tag}`);
+      }
+  assert.ok(n > 1000 && changed > 0, `${n} cases, ${changed} topped up`);
 });
 
 section('PRG-04 (fixed): reps falling 12 → 10 → 9 → 8 while the weight rises — the weight holds, then comes down', () => {
