@@ -58,17 +58,26 @@ section('PRG-06 (current): two flat sessions of one muscle in the SAME week coun
   assert.equal(L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: 0, priority: 'grow', stalls: 2 }).delta, 1, 'current: +1 set after one week of evidence');
 });
 
-section('PRG-05 (current): a missing muscle rating or an unanswered recovery question still allows the extra rep', () => {
+section('PRG-05 (fixed): missing or unanswered feedback never earns the optional extra rep; protective answers still act', () => {
   const ex1 = { workload: 1, joint_pain: 0 };
-  assert.equal(L.liftSpeed(ex1, null).addRep, true, 'no muscle row');
-  assert.equal(L.liftSpeed(ex1, { workload: 1, joint_pain: 0, soreness: null, performance: 0 }).addRep, true, 'recovery unanswered');
-  assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 2, L.liftSpeed(ex1, null))), [70, 11], 'S03b: 70×10 @2 → 70×11');
-  // performance down with the recovery question unanswered: a normal effort step (a hold needs recovery ≥ 2)
+  // was: addRep true and 70×10 @2 → 70×11 in each of these
+  assert.equal(L.liftSpeed(ex1, null).addRep, false, 'no muscle row');
+  assert.equal(L.liftSpeed(ex1, { workload: 1, joint_pain: 0, soreness: null, performance: 0 }).addRep, false, 'recovery unanswered');
+  assert.equal(L.liftSpeed(ex1, { workload: 1, joint_pain: null, soreness: 1, performance: 0 }).addRep, false, 'muscle joint pain unanswered');
+  assert.equal(L.liftSpeed({ workload: 1, joint_pain: null }, M).addRep, false, 'exercise joint pain unanswered (unchanged)');
+  assert.equal(L.liftSpeed(null, null).addRep, false, 'nothing rated (unchanged)');
+  const s03b = sug(curl, { weight: 70, reps: 10 }, 2, 2, L.liftSpeed(ex1, null));
+  assert.deepEqual(ws(s03b), [70, 10], 'S03b: 70×10 @2 → 70×10 (was 70×11)');
+  assert.match(s03b.note, /recovery wasn’t recorded last time/);
+  // the prescribed RIR change still happens: target 2 → 1 still asks for the effort step
+  assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 1, L.liftSpeed(ex1, null))), [70, 11], 'RIR 2 → 1: the effort step is kept');
+  // performance down with the recovery question unanswered: the smaller step (was a normal step: 102.5×10)
   const s07j = L.liftSpeed(ex1, { workload: 1, joint_pain: 0, soreness: null, performance: -1 });
-  assert.equal(s07j.speed, 'normal');
-  assert.deepEqual(ws(sug(pec, { weight: 100, reps: 10 }, 2, 1, s07j)), [102.5, 10], 'S07j (load mode): the weight still goes up');
+  assert.equal(s07j.speed, 'slow');
+  assert.deepEqual(ws(sug(pec, { weight: 100, reps: 10 }, 2, 1, s07j)), [100, 11], 'S07j (load mode): reps before weight');
   // answered and favourable: unchanged, the extra rep is offered
   assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 2, good)), [70, 11]);
+  assert.equal(L.liftSpeed(ex1, { ...M, soreness: 0 }).addRep, true, 'recovered and answered: allowed');
 });
 
 section('PRG-03 / #99 (current): "Pretty good" can ask for less than "Pushed my limit" on load-progressed lifts', () => {
