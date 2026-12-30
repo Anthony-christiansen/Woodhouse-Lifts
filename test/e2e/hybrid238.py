@@ -182,8 +182,9 @@ async def main():
         await ctx.close()
         # 12. feedback drivers: same recovery answer, hypertrophy vs Hybrid Athlete
         async def adj(goal):
-            # a Chest stall two sessions running with good recovery and an easy workload → the engine asks for +1 set
-            fx=FB.replace("workload: 1, joint_pain: 0, pump: 2, performance: 0","workload: 0, joint_pain: 0, pump: 1, performance: 0").replace("return rpcOk || wrote ? [] : [__row];","return rpcOk || wrote ? [] : [{ ...__row, id: 'mf0', soreness: 0, adjusted: true, workout_days: { ...__row.workout_days, completed_at: '2026-11-03T18:00:00Z' } }, __row];")
+            # a Chest stall in two separate weeks with good recovery and an easy workload → the engine asks for +1 set
+            # (PRG-06: the earlier session is in the week before, not the same week)
+            fx=FB.replace("workload: 1, joint_pain: 0, pump: 2, performance: 0","workload: 0, joint_pain: 0, pump: 1, performance: 0").replace("return rpcOk || wrote ? [] : [__row];","return rpcOk || wrote ? [] : [{ ...__row, id: 'mf0', soreness: 0, adjusted: true, workout_days: { ...__row.workout_days, week: 0, completed_at: '2026-11-03T18:00:00Z' } }, __row];")
             fx+="window.__WE_PATCH = w => !w.workout_days ? w : ['w1', 'w2'].includes(w.id) ? { ...w, target_sets: 2 } : { ...w, target_sets: 1, workout_day_id: 'd21', workout_days: { ...w.workout_days, id: 'd21', week: 2 } };"
             ctx,pg=await ctxp(br, fx+(f"window.__MESO_PATCH = {{ goal: '{goal}' }};" if goal else ''), errs)
             await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1300)
