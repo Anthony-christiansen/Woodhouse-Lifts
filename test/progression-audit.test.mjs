@@ -22,7 +22,9 @@ const section = (name, fn) => { try { fn(); results.push(['PASS', name]); } catc
 
 // What the app computes at Finish for one lift (screens/workout.js, Finish → muscle_feedback.performance) and what the
 // recovery answer next session then decides for sets (applyAdjustment → stallRun → setAdjustment).
-const finishPerformance = (cur, prev) => L.comparableTrend([cur], [prev], cur.ex);
+// PRG-01: judged against today's prescription (the suggestion), as the Finish step now does.
+const finishPerformance = (cur, prev, plan, targetRir, prevTargetRir, hold = false) =>
+  L.sessionOutcome({ cur: [cur], prev: [prev], plan: [plan], ex: cur.ex, targetRir, prevTargetRir, hold });
 
 // A lifter who does EXACTLY the suggested set every week of a 5-week block (RIR 3/2/1/0, then the light week).
 function onPlanBlock(e, start, mode) {
@@ -32,30 +34,92 @@ function onPlanBlock(e, start, mode) {
   for (let w = 2; w <= 4; w++) {
     const s = L.suggestSet({ prev, ex: e, targetRir: sched[w - 1], prevTargetRir: sched[w - 2], unit: 'lb', speed: good, mode });
     const done = { weight: s.weight, reps: s.reps, rir: sched[w - 1] };
-    const F = finishPerformance({ ...done, ex: e }, prev);
+    const o = finishPerformance({ ...done, ex: e }, prev, s, sched[w - 1], sched[w - 2]), F = o.performance;
     sessions.push({ at: `2026-01-${String(w * 7 - 6).padStart(2, '0')}T10:00:00Z`, week: w, performance: F });
-    const stalls = L.stallRun(sessions);
+    const stalls = L.stallWeeks(sessions);
     const adj = L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F, priority: 'grow', stalls });
-    out.push({ week: w, did: ws(done), F, stalls, delta: adj.delta });
+    out.push({ week: w, did: ws(done), outcome: o.outcome, F, stalls, delta: adj.delta });
     prev = done;
   }
   return out;
 }
 
-section('PRG-01 (current): following the plan exactly on RIR-drop weeks is scored flat (0) and adds sets from week 3', () => {
+section('PRG-01 (fixed): following the plan exactly on RIR-drop weeks is "on plan" — never a stall, never extra sets', () => {
   const r = onPlanBlock(row, { weight: 70, reps: 9 }, { mode: 'reps' });
   assert.deepEqual(r.map(x => x.did), [[70, 10], [70, 11], [70, 12]], 'reps-mode lift: the suggestions the lifter followed');
-  assert.deepEqual(r.map(x => x.F), [0, 0, 0], 'every on-plan week is saved as performance 0 ("flat")');
-  assert.deepEqual(r.map(x => x.delta), [0, 1, 1], 'current: +1 set in weeks 3 and 4 ("performance stalled twice in a row")');
+  assert.deepEqual(r.map(x => x.outcome), ['on_plan', 'on_plan', 'on_plan'], 'was: performance 0 ("flat") every week');
+  assert.deepEqual(r.map(x => x.delta), [0, 0, 0], 'was: +1 set in weeks 3 and 4');
   const m = onPlanBlock(pec, { weight: 100, reps: 10 }, { mode: 'load', step: 2.5 });
   assert.deepEqual(m.map(x => x.did), [[102.5, 10], [105, 10], [107.5, 10]], 'load-mode lift: the suggestions the lifter followed');
-  assert.deepEqual(m.map(x => x.delta), [0, 1, 1], 'current: the same false stall on a load-progressed lift');
+  assert.deepEqual(m.map(x => x.outcome), ['on_plan', 'on_plan', 'on_plan']);
+  assert.deepEqual(m.map(x => x.delta), [0, 0, 0], 'was: +1 set in weeks 3 and 4');
 });
 
-section('PRG-06 (current): two flat sessions of one muscle in the SAME week count as two stalls', () => {
-  const sessions = [{ at: '2026-01-05T10:00:00Z', week: 2, performance: 0 }, { at: '2026-01-08T10:00:00Z', week: 2, performance: 0 }];
-  assert.equal(L.stallRun(sessions), 2);
-  assert.equal(L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: 0, priority: 'grow', stalls: 2 }).delta, 1, 'current: +1 set after one week of evidence');
+section('PRG-01: complying, outperforming, missing the progression and declining are told apart', () => {
+  const o = (did, plan, prev, t, pt, hold) => finishPerformance({ ...did, ex: curl }, prev, plan, t, pt, hold).outcome;
+  const p10 = { weight: 70, reps: 10, rir: 2 };
+  // same target 2 → 2, the extra rep offered (70 × 11)
+  assert.equal(o({ weight: 70, reps: 11, rir: 2 }, { weight: 70, reps: 11 }, p10, 2, 2), 'on_plan', 'did the extra rep');
+  assert.equal(o({ weight: 70, reps: 12, rir: 2 }, { weight: 70, reps: 11 }, p10, 2, 2), 'improving', 'beat it by a rep');
+  assert.equal(o({ weight: 70, reps: 10, rir: 2 }, { weight: 70, reps: 11 }, p10, 2, 2), 'short', 'missed the extra rep: a missed opportunity (stall evidence)');
+  assert.equal(o({ weight: 70, reps: 8, rir: 2 }, { weight: 70, reps: 11 }, p10, 2, 2), 'down', 'two reps fewer than last time: a decline');
+  // the extra rep NOT offered (match last time): matching it is no progress (stall evidence), beating it is
+  assert.equal(o({ weight: 70, reps: 10, rir: 2 }, { weight: 70, reps: 10 }, p10, 2, 2), 'flat', 'matched last time, no progress asked');
+  assert.equal(o({ weight: 70, reps: 11, rir: 2 }, { weight: 70, reps: 10 }, p10, 2, 2), 'improving');
+  // a protective hold (pain / "Too much" / beat up) met as prescribed is on plan, not a stall
+  assert.equal(o({ weight: 70, reps: 10, rir: 1 }, { weight: 70, reps: 10 }, p10, 1, 2, true), 'on_plan', 'held for pain and did it');
+  // RIR drop 2 → 1: the effort step done exactly / missed
+  assert.equal(o({ weight: 70, reps: 11, rir: 1 }, { weight: 70, reps: 11 }, p10, 1, 2), 'on_plan');
+  assert.equal(o({ weight: 70, reps: 10, rir: 1 }, { weight: 70, reps: 11 }, p10, 1, 2), 'down', 'same reps one rep closer to failure: the estimate fell');
+  // performance values saved: improving ends a stall run (1); on plan is neutral (2: passed over, neither counts nor
+  // ends one); flat and short count toward one (0); down is −1
+  assert.deepEqual(['improving', 'on_plan', 'flat', 'short', 'down'].map(k => L.OUTCOME_PERFORMANCE[k]), [1, 2, 0, 0, -1]);
+  const at = (d, w, f) => ({ at: `2026-01-${String(d).padStart(2, '0')}T10:00:00Z`, week: w, performance: f });
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(12, 3, 2), at(19, 4, 0)]), 2, 'a missed week, an on-plan week, a missed week: two weeks of evidence');
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(12, 3, 1), at(19, 4, 0)]), 1, 'an improving week in between ends the run');
+  assert.match(L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: 2, priority: 'grow', stalls: 3 }).why, /did what was planned/, 'an on-plan session never adds sets by itself');
+  // per muscle (Finish combines its lifts): all on plan → on plan; on plan + flat → flat; on plan + down → down (never
+  // "improving", which a plain sum would give); on plan + improving → improving
+  assert.deepEqual([[2, 2], [2, 0], [2, -1], [2, 1], [1, -1, 2]].map(L.combineTrends), [2, 0, -1, 1, null]);
+});
+
+section('PRG-01: a genuine plateau still earns volume after two separate weeks with good recovery', () => {
+  // a 6-week block, same target in weeks 2–3 (3/3/2/2/1/…): the extra rep keeps being missed
+  const sessions = [{ at: '2026-01-01T10:00:00Z', week: 1, performance: null }];
+  const o2 = finishPerformance({ weight: 70, reps: 10, rir: 3, ex: curl }, { weight: 70, reps: 10, rir: 3 }, { weight: 70, reps: 11 }, 3, 3);
+  sessions.push({ at: '2026-01-08T10:00:00Z', week: 2, performance: o2.performance });
+  assert.equal(o2.outcome, 'short');
+  assert.equal(L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: o2.performance, priority: 'grow', stalls: L.stallWeeks(sessions) }).delta, 0, 'one week: not yet');
+  const o3 = finishPerformance({ weight: 70, reps: 10, rir: 3, ex: curl }, { weight: 70, reps: 10, rir: 3 }, { weight: 70, reps: 10 }, 3, 3);
+  sessions.push({ at: '2026-01-15T10:00:00Z', week: 3, performance: o3.performance });
+  assert.equal(o3.outcome, 'flat');
+  const adj = L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: o3.performance, priority: 'grow', stalls: L.stallWeeks(sessions) });
+  assert.equal(adj.delta, 1, 'two separate weeks without progress, recovered: +1 set');
+  assert.match(adj.why, /two separate weeks/);
+  // the same evidence with poor recovery or joint pain still never adds
+  assert.equal(L.setAdjustment({ R: 2, L: 1, J: 0, P: 2, F: 0, priority: 'grow', stalls: 2 }).delta, 0);
+  assert.equal(L.setAdjustment({ R: 1, L: 1, J: 1, P: 2, F: 0, priority: 'grow', stalls: 2 }).delta, 0);
+  assert.equal(L.setAdjustment({ R: 1, L: 1, J: null, P: 2, F: 0, priority: 'grow', stalls: 2 }).delta, 0);
+});
+
+section('PRG-06 (fixed): a plateau needs two separate WEEKS; repeated sessions in one week are one week of evidence', () => {
+  const at = (d, w, f, deload = false) => ({ at: `2026-01-${String(d).padStart(2, '0')}T10:00:00Z`, week: w, performance: f, deload });
+  // twice a week: Monday and Thursday flat in week 2 → one week (was: two stalls → +1 set)
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(8, 2, 0)]), 1);
+  assert.equal(L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: 0, priority: 'grow', stalls: L.stallWeeks([at(5, 2, 0), at(8, 2, 0)]) }).delta, 0, 'was +1');
+  // three times a week, all flat in one week → still one week; flat again the next week → two
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(7, 2, 0), at(9, 2, 0)]), 1);
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(7, 2, 0), at(9, 2, 0), at(12, 3, 0)]), 2);
+  // an on-plan or improving session on any day ends the run
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(8, 2, 1), at(12, 3, 0)]), 1);
+  // a skipped week in between: weeks 2 and 4 are still two separate weeks
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(19, 4, 0)]), 2);
+  // light weeks are skipped; a missing comparison ends the run
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(12, 3, null, true), at(19, 4, 0)]), 2);
+  assert.equal(L.stallWeeks([at(5, 2, 0), at(12, 3, null), at(19, 4, 0)]), 1);
+  // Emphasize +2 needs three separate weeks (and the other conditions, unchanged)
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: L.stallWeeks([at(5, 2, 0), at(8, 2, 0), at(12, 3, 0)]) }).delta, 1);
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: L.stallWeeks([at(5, 2, 0), at(12, 3, 0), at(19, 4, 0)]) }).delta, 2);
 });
 
 section('PRG-05 (fixed): missing or unanswered feedback never earns the optional extra rep; protective answers still act', () => {

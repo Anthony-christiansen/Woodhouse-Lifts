@@ -104,6 +104,8 @@ function builder(table) {
       if (table === 'app_feedback' && window.__NO_FEEDBACK) return Promise.resolve({ data: null, error: { message: 'relation "public.app_feedback" does not exist' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOVER && payload.app_version !== undefined)   // test hook: database without sets.app_version yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "app_version" of relation "sets" does not exist' } }).then(res, rej);
+      if (payload && table === 'muscle_feedback' && window.__NOPERF2 && payload.performance === 2)   // test hook: database without the "on plan" value (PRG-01) yet
+        return Promise.resolve({ data: null, error: { code: '23514', message: 'new row for relation "muscle_feedback" violates check constraint "muscle_feedback_performance_check"' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOCOL && payload.based_on !== undefined)   // test hook: database without sets.based_on yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "based_on" of relation "sets" does not exist' } }).then(res, rej);
       if (payload) { (window.__writes = window.__writes || []).push([table, payload, eqs]);   // eqs: an update's row filter (empty for inserts/upserts)

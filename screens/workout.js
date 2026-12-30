@@ -54,9 +54,9 @@ export async function applyAdjustment(fb, R, meso) {
     const hist = check(await sb.from('muscle_feedback').select('id, performance, workout_days!inner(week, completed_at, mesocycle_id)')
       .eq('muscle_group', fb.muscle_group).eq('workout_days.mesocycle_id', meso.id).not('workout_days.completed_at', 'is', null));
     const sessions = hist.filter(h => h.workout_days.completed_at <= (src.completed_at || new Date().toISOString()) || h.id === fb.id)
-      .map(h => ({ at: h.id === fb.id ? (src.completed_at || new Date().toISOString()) : h.workout_days.completed_at, performance: h.id === fb.id ? fb.performance : h.performance, deload: L.rirForWeek(h.workout_days.week, meso.weeks).deload }));
-    if (!hist.some(h => h.id === fb.id)) sessions.push({ at: src.completed_at || new Date().toISOString(), performance: fb.performance, deload: false });
-    const stalls = L.stallRun(sessions);
+      .map(h => ({ at: h.id === fb.id ? (src.completed_at || new Date().toISOString()) : h.workout_days.completed_at, week: h.workout_days.week, performance: h.id === fb.id ? fb.performance : h.performance, deload: L.rirForWeek(h.workout_days.week, meso.weeks).deload }));
+    if (!hist.some(h => h.id === fb.id)) sessions.push({ at: src.completed_at || new Date().toISOString(), week: src.week, performance: fb.performance, deload: false });
+    const stalls = L.stallWeeks(sessions);   // PRG-06: separate weeks with no progress, not sessions
     const wkTotal = w => bothWeeks.filter(x => x.workout_days.week === w).reduce((a, x) => a + (x.target_sets || 0), 0);
     const justAdded = src.week > 1 && wkTotal(src.week) > wkTotal(src.week - 1);
     const adj = L.setAdjustment({ R, L: fb.workload, J: fb.joint_pain, P: fb.pump, F: fb.performance, priority, stalls, justAdded });
@@ -1442,7 +1442,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (!own.some(w => w.sets.some(x => x.completed_at))) continue;   // v1.21.17: every exercise for it skipped → not trained, nothing to save
       const trends = own.filter(w => !wes.find(x => x.id === w.id)?.skipped_at).map(w => {
         const p = prev[w.exercise_id];
-        const t = p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
+        // PRG-01 (owner decision 2026-12-30): judged against today's prescription (sessionOutcome) — doing exactly the
+        // plan on an RIR-drop week is "on plan", not a stall. Without a prescription it is last week's comparison, as before.
+        const done = w.sets.filter(s => s.completed_at).sort((a, b) => a.set_index - b.set_index);
+        const plan = p ? done.map(s => suggestionFor(w, s.set_index - 1)) : null;
+        const hold = p ? L.liftSpeed(exFbFor(w.exercise_id), mFbFor(w.exercises.muscle_group)).speed === 'hold' : false;
+        const t = p ? L.sessionOutcome({ cur: done.map(s => ({ ...s, rir: s.rir ?? w.target_rir })), prev: p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })),
+          plan, ex: w.exercises, bodyweight: bw, targetRir: w.target_rir, prevTargetRir: p.rir, hold }).performance : null;
         return p?.carried && t === -1 ? null : t;   // v1.21.18: week 1 below the last meso's end is the planned reset — no comparison, so it can't cut sets
       });
       // v1.21.16: the light week is lighter on purpose — never compared with last week (was saved as "below")
