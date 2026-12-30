@@ -928,21 +928,31 @@ export function stallRun(sessions) {
 }
 /**
  * PRG-06 (owner decision 2026-12-30): a plateau needs evidence from SEPARATE training weeks. The same run as stallRun
- * (most recent sessions of the muscle, any day, flat/short or down; an improvement or a missing comparison ends it, an
+ * (most recent sessions of the muscle, any day, flat/short; an improvement, a drop or a missing comparison ends it, an
  * on-plan session (2) is passed over; light weeks skipped), but it returns how many different meso weeks that run covers. Two flat
  * sessions in one week (Monday and Thursday) are one week of evidence, not two.
  * sessions: [{ at, performance, deload, week }]. A session without a week counts as its own week (older callers).
  */
-export function stallWeeks(sessions) {
+export function stallWeeks(sessions) { return stallEvidence(sessions).weeks; }
+/**
+ * Owner decision 2026-12-30 (follow-up to PRG-04/06): a DECLINE is not a plateau. A week whose performance fell (−1)
+ * is evidence of fatigue, technique change or an unrealistic target as much as of too little volume, so it never
+ * counts toward the plateau run that adds sets: it ends the run, like an improvement does. A plateau is weeks of
+ * flat / short (0) performance. After a drop, sets can be added again only once performance has held level for two
+ * separate weeks. Returns { weeks, endedBy: 'decline' | 'improved' | 'no_comparison' | null }.
+ */
+export function stallEvidence(sessions) {
   const s = [...sessions].filter(x => x.at && !x.deload).sort((a, b) => String(a.at).localeCompare(String(b.at)));
-  const weeks = new Set();
+  const weeks = new Set(); let endedBy = null;
   for (let i = s.length - 1; i >= 0; i--) {
     const f = s[i].performance;
     if (f === 2) continue;   // on plan: no evidence either way — the run passes through it (PRG-01)
-    if (f == null || f > 0) break;
+    if (f == null) { endedBy = 'no_comparison'; break; }
+    if (f > 0) { endedBy = 'improved'; break; }
+    if (f < 0) { endedBy = 'decline'; break; }   // a drop is not a plateau
     weeks.add(s[i].week != null ? `w${s[i].week}` : `s${i}`);
   }
-  return weeks.size;
+  return { weeks: weeks.size, endedBy };
 }
 
 // Doc §4 — load increments.
@@ -1655,7 +1665,7 @@ export function recommendedRange({ prevWeight, suggested, window = null, ex, uni
  * R recovery, L workload, J joint pain, P pump (0–3), F performance (−1/0/1). Missing → neutral, and never counted as
  * evidence for adding volume (v1.11.1): Grow holds without a performance comparison; +2 needs a rated pump.
  */
-export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 1, justAdded = false }) {
+export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 1, justAdded = false, afterDecline = false }) {
   const n = v => (v == null ? null : Number(v));
   R = n(R); L = n(L); J = n(J); P = n(P); F = n(F);
   // v1.31.0 (owner policy 2026-12-21): feedback never changes next week's prescribed RIR (the old holdRir is gone).
@@ -1681,12 +1691,16 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
     if (F == null) return { delta: 0, rule: 11, why: 'no earlier session to compare performance with yet — sets held until there is' };
     if (justAdded) return { delta: 0, rule: 12, why: 'sets were just added — holding a week to see what that does first' };
     // PRG-06: stalls = separate WEEKS with no progress (stallWeeks), not sessions.
+    // A drop ended the run (stallEvidence): a decline is not a plateau, so it never earns sets.
+    if ((stalls == null || stalls < 2) && afterDecline) return { delta: 0, rule: 17, why: 'performance dropped in a recent week — a drop isn’t a plateau, so sets are held until it stays level for two separate weeks' };
     if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'no progress in one week only — that isn’t a plateau yet; one set is added if it happens again next week' };
     if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but there was no progress in two separate weeks — one set added' };
     // Emphasize: +2 only after a longer stall (3+), full recovery, an easy workload, a pump actually rated low, and no joint discomfort.
     const two = stalls != null && stalls >= 3 && R === 0 && L === 0 && P != null && P <= 1 && J === 0;
     return { delta: two ? 2 : 1, rule: 6, why: two ? 'no progress in 3 separate weeks with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but there was no progress in two separate weeks — one set added' };
   }
+  // A drop with good recovery: never more sets (a decline is not a plateau) — say so rather than "normal range".
+  if (F === -1 && R != null && R <= 1) return { delta: 0, rule: 18, why: 'performance dropped — a drop isn’t a plateau, so sets are held' };
   return { delta: 0, rule: 7, why: 'recovery and workload were in the normal range — sets held' };
 }
 

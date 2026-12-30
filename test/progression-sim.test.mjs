@@ -106,7 +106,7 @@ section('advanced (slow gains, "Pushed my limit"): keeps progressing within the 
   }
 });
 
-section('declining lifter whose ratings look fine (PRG-04): after two credited declines the weight never rises', () => {
+section('declining lifter whose ratings look fine (PRG-04): after two credited declines the weight never rises, and sets never go up', () => {
   let guarded = 0;
   for (const { p, e, n, r } of all.filter(x => x.p === 'declining')) {
     const tr = [{ weight: r.log[0].prevW, reps: r.log[0].prevR, rir: r.sched[0], targetRir: r.sched[0] }];
@@ -114,7 +114,8 @@ section('declining lifter whose ratings look fine (PRG-04): after two credited d
       if (L.slide(tr, lifts[e]) >= 2) { guarded++; assert.ok(x.sug[0] <= x.prevW, `${p}/${e}/${n}wk week ${x.week}: ${x.sug[0]} after ${x.prevW}`); }
       tr.push({ weight: x.did[0], reps: x.did[1], rir: x.rir, targetRir: x.rir });
     });
-    // (sets: unchanged rule 6 — down two separate weeks with good recovery may add one; see the PRG-04 PR note)
+    // owner 2026-12-30: a decline is not a plateau — a lifter whose performance keeps falling never gets extra sets
+    assert.equal(r.log.reduce((a, x) => a + x.added, 0), 0, `${p}/${e}/${n}wk: sets added while declining — ${r.log.map(x => x.outcome)}`);
   }
   assert.ok(guarded > 0, 'the guard was exercised');
 });

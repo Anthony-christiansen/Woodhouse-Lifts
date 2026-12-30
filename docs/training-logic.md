@@ -723,6 +723,7 @@ The rules are checked in order, and the first one that matches wins:
 | 5 | L = 3 (too much) | No change | Already at your limit |
 | 6 | R ≤ 1 and L ≤ 1, and **no progress in 2+ separate weeks** in a row (PRG-06; was 2+ sessions) | +1 set; +2 only after **3+** separate weeks with R = 0, L = 0, P rated ≤ 1 and no joint pain | Recovered with room to spare but performance has stalled more than once, so add volume, the main growth lever (1.1) |
 | 6a | R ≤ 1 and L ≤ 1 but performance **improved**, was **on plan** (PRG-01), has **no comparison**, stalled in **only one week**, or sets were **added last week** (v1.16.0) | No change | One session is weak evidence; an increase gets a week to show (audit T3) |
+| 6b | R ≤ 1, performance **dropped** this session, or a **drop** ended the run of weeks without progress (decline vs plateau, 2026-12-30) | No change: "a drop isn't a plateau" (rules 17, 18) | A decline can mean fatigue, technique change or an unrealistic target as much as too little volume, so it never earns sets |
 | 7 | Everything else (e.g., healed just in time) | No change | You're near your productive limit, so hold and let the RIR drop do the work |
 
 **v1.16.0 — volume needs repeated evidence (audit T3).** A single flat session no longer adds sets: performance must be flat or down for **two comparable sessions in a row** (same day of the meso, light weeks excluded), with good recovery and workload. Sets are **held** while performance is improving, when there's no earlier session to compare, and for one week after an increase (so the change can show). Zero soreness or a low pump never adds sets on their own. These thresholds (2 and 3 sessions) are **product heuristics**, chosen to damp noise in a single session's numbers and in self-rated RIR; no trial has tested them. Simulated 6-week run (flat, flat, flat, up, flat, flat) → +1 only at weeks 2 and 6, no oscillation.
@@ -755,11 +756,18 @@ The rules are checked in order, and the first one that matches wins:
 
 **PRG-06 — a plateau needs separate weeks (owner decision 2026-12-30).** v1.18.0 counted *sessions*, so a muscle trained Monday and Thursday could "stall twice" in one week and get a set the next. The run is now counted in **meso weeks**: two sessions without progress in the same week are one week of evidence. +1 needs 2 separate weeks; Emphasize +2 needs 3. The run still spans every day the muscle is trained, an improvement on any day ends it, light weeks are skipped, a missing comparison ends it, and a skipped week in between doesn't break it (weeks 2 and 4 are two separate weeks).
 
+**A decline is not a plateau (owner decision 2026-12-30, follow-up to PRG-04/06).** The plateau run that adds sets counts only weeks of **no progress** (flat, or short of a prescribed progression). A week whose performance **fell** (−1) ends the run, as an improvement does; it never counts toward it. Good recovery with a drop holds sets, and the reason says so. Poor recovery with a drop still cuts a set (rule 3). After a drop, sets can be added again only once performance has held level for two separate weeks (a plateau at the new level).
+- Before: down, down, then one flat week counted as three weeks of "plateau" → +1 set. Now: one week → held ("performance dropped in a recent week — a drop isn't a plateau, so sets are held until it stays level for two separate weeks").
+- Down, flat, flat → +1 (plateau at the new level). Flat, down, flat → held. Down, on plan, flat → held.
+- A genuine plateau is unchanged: +1 after 2 separate weeks (Grow/Emphasize), +2 after 3 with full recovery (Emphasize).
+- The weight side of a decline is PRG-04 (§2a). The prescribed RIR is never changed.
+
 **Simulation (PRG-01/06 tests, `test/progression-sim.test.mjs`).** A closed loop through the real engine, 72 blocks: 6 lifters (beginner, intermediate, advanced, plateauing, high fatigue, Hybrid) × 4 lifts (dumbbell, machine, barbell, a high-rep machine) × 5-, 6- and 8-week blocks. The checks:
 - The +5 %/week, +20 %/meso and +2-rep caps and the RIR schedule always hold.
 - A lifter keeping up with or beating the plan never gets extra sets.
 - A plateaued lifter with good recovery gets +1 only after two separate weeks without progress, never two weeks running, and still gets it on 8-week blocks.
 - High fatigue never gets extra sets or a heavier weight.
+- A declining lifter whose ratings look fine never gets extra sets (decline vs plateau).
 - Hybrid never adds sets.
 
 These are synthetic lifters. The simulation shows the rules behave as written, not that they are optimal.
