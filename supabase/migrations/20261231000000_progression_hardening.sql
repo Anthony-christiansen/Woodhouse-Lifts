@@ -2,16 +2,18 @@
 -- Defence in depth for what the app already does; no change to any stored row. See docs/db-hardening-proposal.md.
 --   H1 apply_feedback_adjustment refuses target_rir: feedback never changes the prescribed RIR (the app never sends it).
 --   H2 apply_feedback_adjustment bounds a set change: ±2 per lift, +2 in all per adjustment (the app's caps).
---   (H3, a server-side 3-week minimum for new mesos, is deferred — see the proposal; the app enforces it.)
+--   H3 the light-week sets it writes are at most the last hard week's sets for that lift (at least 1 allowed); the
+--      light week's own rule (70 %, rounded, min 1) stays in the app, so a later change to that rule needs no migration.
+--   (A server-side 3-week minimum for new mesos is deferred — see the proposal; the app enforces it.)
 -- The function keeps its signature, grants and behaviour otherwise (body copied from 20261123050000 with only the
--- lines marked H1–H2 changed). Rollback: supabase/ops/rollback_20261231000000_progression_hardening.sql.
+-- lines marked H1–H3 changed). Rollback: supabase/ops/rollback_20261231000000_progression_hardening.sql.
 
 create or replace function public.apply_feedback_adjustment(p_feedback_id uuid, p_soreness int, p_changes jsonb, p_deload jsonb default '[]'::jsonb)
 returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   uid uuid := auth.uid(); done boolean; c jsonb; k text;
   f_muscle text; src_day uuid; meso uuid; src_week int; src_idx int; weeks int;
-  tgt_day uuid; tgt_done boolean; dl_day uuid; cur_sets int; new_sets int; grown int := 0;
+  tgt_day uuid; tgt_done boolean; dl_day uuid; cur_sets int; new_sets int; grown int := 0; hard_sets int;
 begin
   if uid is null then raise exception 'Not signed in' using errcode = '28000'; end if;
   select f.adjusted, f.muscle_group, f.workout_day_id into done, f_muscle, src_day
@@ -83,6 +85,13 @@ begin
        or not exists (select 1 from public.exercises e where e.id = (c->>'exercise_id')::uuid and e.muscle_group = f_muscle) then
       raise exception 'That exercise is not part of this adjustment' using errcode = '22023';
     end if;
+    -- H3: the light week never gets more sets than the last hard week's same lift (after this adjustment). The app
+    -- sends max(1, round(0.7 × those sets)) (logic.js deloadSets), which is always within max(1, those sets), so no
+    -- set count the app sends is refused; a larger one can only come from a modified client.
+    select max(w.target_sets) into hard_sets from public.workout_exercises w
+      where w.workout_day_id = tgt_day and w.exercise_id = (c->>'exercise_id')::uuid and w.user_id = uid;
+    if hard_sets is null then raise exception 'That exercise is not part of this adjustment' using errcode = '22023'; end if;
+    if (c->>'target_sets')::int > greatest(1, hard_sets) then raise exception 'Set change too large' using errcode = '22023'; end if;
     update public.workout_exercises set target_sets = (c->>'target_sets')::smallint
     where workout_day_id = dl_day and exercise_id = (c->>'exercise_id')::uuid and user_id = uid;
   end loop;

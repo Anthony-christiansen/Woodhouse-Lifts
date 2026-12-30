@@ -2,7 +2,9 @@
 // A throwaway PostgreSQL cluster, every migration applied, synthetic accounts only. apply_feedback_adjustment:
 //   H1  refuses target_rir in a change (feedback never changes the prescribed RIR) — nothing is changed
 //   H2  refuses a set change of more than ±2 on a lift, or more than +2 added in one adjustment — nothing is changed
-//   and still accepts everything the app sends: +1 or +2 on one lift, −1 on several, a flag, the light-week sets;
+//   H3  refuses light-week sets above the last hard week's sets for that lift (min 1) — the whole call rolls back
+//   and still accepts everything the app sends: +1 or +2 on one lift, −1 on several, a flag, the light-week sets for
+//   every hard-week count 0–15 (logic.js deloadSets);
 //   retry returns false and changes nothing; another account can't use it; two connections at once apply it once;
 //   the rollback file restores the old function (target_rir accepted again) and the migration re-applies cleanly.
 // Usage: node test/pg.hardening.mjs   (needs PostgreSQL server binaries; set PG_BIN). In CI REQUIRE_PG=1.
@@ -89,6 +91,85 @@ try {
   eq([r1, r2].sort(), [false, true], 'two connections at once: applied once, the other returns false');
   eq((await rows(5)).press.target_sets, 4, 'sets changed once (+1, not +2)');
 
+  // ---- H3: the light-week path. For every hard-week set count the app can have (0–15), the light-week sets the app
+  // sends (logic.js deloadSets) are accepted, with and without a set change in the same call; more is refused, the
+  // whole call rolls back (next week's change too), and a lift that isn't on the hard day is refused.
+  const L = await import(process.env.LOGIC ? 'file://' + process.env.LOGIC : '../logic.js');   // LOGIC=…: another branch's engine
+  const lightMeso = async () => { const m = (await c1.query('select public.create_mesocycle($1) id', [{ ...plan, client_key: crypto.randomUUID(), weeks: 5,
+      days: [1, 2, 3, 4, 5].map(w => ({ week: w, day_index: 1, label: 'D1', exercises: [PRESS, FLY].map(e => ({ exercise_id: e, target_sets: 3, target_rir: 2 })) })) }])).rows[0].id;
+    const d = async w => (await c1.query('select id from public.workout_days where mesocycle_id = $1 and week = $2', [m, w])).rows[0].id;
+    const d3 = await d(3), d4 = await d(4), d5 = await d(5);
+    await c1.query('update public.workout_days set completed_at = now() where id = $1', [d3]);
+    const fb = (await c1.query(`insert into public.muscle_feedback (workout_day_id, muscle_group, pump, workload, joint_pain, performance) values ($1, 'Chest', 2, 1, 0, 0) returning id`, [d3])).rows[0].id;
+    const we = async (day, e) => (await c1.query('select id, target_sets from public.workout_exercises where workout_day_id = $1 and exercise_id = $2', [day, e])).rows[0];
+    return { m, d4, d5, fb, we }; };
+  let lightOk = 0;
+  for (let x = 0; x <= 15; x++) {
+    const t = await lightMeso(); const hard = await t.we(t.d4, PRESS), fly = await t.we(t.d4, FLY);
+    await admin.query('update public.workout_exercises set target_sets = $1 where id = $2', [x, hard.id]);   // the hard week as the plan has it
+    // the app's call: no set change on Press this time (+1 on Fly), light week from what the hard week will be
+    const changes = [{ id: hard.id, flag: '' }, { id: fly.id, target_sets: 4, flag: '' }];
+    const deload = [{ workout_day_id: t.d5, exercise_id: PRESS, target_sets: L.deloadSets(x) }, { workout_day_id: t.d5, exercise_id: FLY, target_sets: L.deloadSets(4) }];
+    eq(await adjust(c1, t.fb, changes, deload), true, `hard week ${x} sets: the app's light week (${L.deloadSets(x)}) is accepted`);
+    eq([(await t.we(t.d5, PRESS)).target_sets, (await t.we(t.d5, FLY)).target_sets], [L.deloadSets(x), L.deloadSets(4)], `light week written (${x})`);
+    lightOk++;
+  }
+  { // +2 on the last hard week and its light week in one call (Emphasize), as the app sends it
+    const t = await lightMeso(); const hard = await t.we(t.d4, PRESS);
+    eq(await adjust(c1, t.fb, [{ id: hard.id, target_sets: 5, flag: '' }], [{ workout_day_id: t.d5, exercise_id: PRESS, target_sets: L.deloadSets(5) }]), true, '+2 with its light week');
+    eq((await t.we(t.d5, PRESS)).target_sets, L.deloadSets(5), 'light week follows the new hard week');
+  }
+  { // refusals: more light-week sets than the hard week; a lift not on the hard day; nothing at all is changed
+    const t = await lightMeso(); const hard = await t.we(t.d4, PRESS);
+    const before = await snapshot();
+    await refuses(adjust(c1, t.fb, [{ id: hard.id, target_sets: 4, flag: '' }], [{ workout_day_id: t.d5, exercise_id: PRESS, target_sets: 5 }]), /Set change too large/, 'H3: light week above the hard week refused');
+    await refuses(adjust(c1, t.fb, [{ id: hard.id, flag: '' }], [{ workout_day_id: t.d5, exercise_id: ROW, target_sets: 1 }]), /not part of this adjustment/, 'a lift that is not this muscle\'s refused');
+    eq(await snapshot(), before, 'each refusal rolled back the whole call: next week\'s +1 and the light week are both unchanged');
+    // (the old function accepted 15 here — shown after the rollback below)
+    t.refuseCase = { hard, d5: t.d5, fb: t.fb };
+    var H3 = t;
+  }
+  ok(lightOk === 16, 'every hard-week count 0–15 checked');
+  // the property behind it: the app's light-week rule never exceeds max(1, the hard week's sets)
+  for (let x = 0; x <= 15; x++) ok(L.deloadSets(x) <= Math.max(1, x), `deloadSets(${x}) within the bound`);
+
+  // ---- what the app sends is never refused: 200 random states, each payload built exactly as screens/workout.js
+  // builds it (setAdjustment → goalSetDelta → distributeDelta, light week from deloadSets), on mid-block weeks and on
+  // the last hard week (with its light week). Every call must be accepted and write exactly what was sent.
+  let seed = 7; const rnd = n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) % n; };   // mulberry32
+  const pick = a => a[rnd(a.length)];
+  const lifts3 = [PRESS, FLY];
+  let accepted = 0, grew2 = 0, grewSome = 0, cutSome = 0, lightSome = 0;
+  for (let i = 0; i < 200; i++) {
+    const weeks = pick([4, 5, 6]), srcWeek = pick([...Array(weeks - 2).keys()].map(k => k + 1));   // target = src + 1 ≤ weeks − 1
+    const nLifts = 1 + rnd(2), sets = lifts3.slice(0, nLifts).map(() => 1 + rnd(8));
+    const m = (await c1.query('select public.create_mesocycle($1) id', [{ ...plan, client_key: crypto.randomUUID(), weeks,
+      days: [...Array(weeks).keys()].map(k => ({ week: k + 1, day_index: 1, label: 'D1', exercises: lifts3.slice(0, nLifts).map((e, j) => ({ exercise_id: e, target_sets: sets[j], target_rir: 2 })) })) }])).rows[0].id;
+    const dayOf = async w => (await c1.query('select id from public.workout_days where mesocycle_id = $1 and week = $2', [m, w])).rows[0].id;
+    const src = await dayOf(srcWeek), tgt = await dayOf(srcWeek + 1);
+    await c1.query('update public.workout_days set completed_at = now() where id = $1', [src]);
+    const fb = (await c1.query(`insert into public.muscle_feedback (workout_day_id, muscle_group, pump, workload, joint_pain, performance) values ($1, 'Chest', 2, 1, 0, 0) returning id`, [src])).rows[0].id;
+    const sess = (await c1.query('select id, exercise_id, target_sets, position from public.workout_exercises where workout_day_id = $1 order by position', [tgt])).rows;
+    // half the cases are "ready for more" (good recovery, no joint pain, a repeated plateau) so additions, including
+    // Emphasize's +2, are well covered; the rest are any ratings at all
+    const st = i % 10 === 1 ? { R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: 3, justAdded: false } : i % 2 ? { R: rnd(2), L: rnd(2), J: 0, P: pick([0, 1, 2]), F: 0, priority: pick(['emphasize', 'grow']), stalls: 2 + rnd(3), justAdded: false }
+      : { R: rnd(4), L: rnd(4), J: pick([0, 0, 0, 1, 2, 3, null]), P: pick([0, 1, 2, 3, null]), F: pick([-1, 0, 0, 1, null]),
+          priority: pick(['emphasize', 'grow', 'maintain']), stalls: rnd(5), justAdded: rnd(4) === 0 };
+    const adj = L.setAdjustment(st), gd = L.goalSetDelta(pick(['hypertrophy', 'strength', 'hybrid']), adj.delta);
+    const tot = sess.reduce((a, w) => a + w.target_sets, 0);
+    const changes = L.distributeDelta(sess, gd.delta, { sessionTotal: tot, weeklyTotal: tot, prevWeeklyTotal: tot });
+    const pChanges = sess.map(w => { const c = changes.find(x => x.id === w.id), patch = { id: w.id, flag: adj.flag || '' }; if (c) patch.target_sets = c.target_sets; return patch; });
+    let pDeload = [];
+    if (srcWeek + 1 === weeks - 1 && weeks >= 3) { const dl = await dayOf(weeks); pDeload = sess.map(w => ({ workout_day_id: dl, exercise_id: w.exercise_id, target_sets: L.deloadSets(changes.find(c => c.id === w.id)?.target_sets ?? w.target_sets) })); }
+    const r = await adjust(c1, fb, pChanges, pDeload);
+    ok(r === true, `random case ${i}: the app's payload was accepted (${JSON.stringify({ st, gd: gd.delta, pChanges, pDeload })})`);
+    const after = (await c1.query('select id, target_sets, flag from public.workout_exercises where workout_day_id = $1', [tgt])).rows;
+    for (const c of pChanges) { const row = after.find(x => x.id === c.id); if (c.target_sets != null) ok(row.target_sets === c.target_sets, `case ${i}: sets written`); }
+    accepted++; if (changes.some(c => c.target_sets > sess.find(w => w.id === c.id).target_sets)) grewSome++; if (changes.some(c => c.target_sets < sess.find(w => w.id === c.id).target_sets)) cutSome++; if (pDeload.length) lightSome++; if (changes.some(c => c.target_sets - sess.find(w => w.id === c.id).target_sets === 2)) grew2++;
+  }
+  ok(accepted === 200 && grewSome > 30 && cutSome > 10 && lightSome > 10 && grew2 > 3, `coverage: ${accepted} accepted, ${grewSome} with sets added, ${cutSome} with a cut, ${lightSome} with a light week`);
+  console.log(`  app payloads: ${accepted}/200 accepted (${grewSome} adds, ${grew2} of +2, ${cutSome} cuts, ${lightSome} with a light week)`);
+
   // ---- rollback restores the old function; the migration re-applies cleanly
   await admin.query(readFileSync(RB, 'utf8'));
   const fb5 = await fbFor(5);   // week 5 → 6 would be the light week; use a fresh meso for the RIR check instead
@@ -101,10 +182,11 @@ try {
   await refuses(adjust(c1, fbR, [{ id: pR, target_sets: 3, target_rir: 1 }]), /Unexpected field target_rir/, 're-applied: H1 active again');
   await admin.query(readFileSync(RB, 'utf8'));
   eq(await adjust(c1, fbR, [{ id: pR, target_sets: 3, target_rir: 2 }]), true, 'after rollback the old function accepts target_rir (as before the migration)');
+  eq(await adjust(c1, H3.refuseCase.fb, [{ id: H3.refuseCase.hard.id, flag: '' }], [{ workout_day_id: H3.refuseCase.d5, exercise_id: PRESS, target_sets: 15 }]), true, 'after rollback the old function accepts any light week 0–15 (as before)');
   await admin.query(readFileSync(MIG, 'utf8'));
   ok(fb5, 'week-5 feedback row exists');
   for (const c of [c1, c2, cb, admin]) await c.end();
-  console.log(`PG HARDENING: ${checks} checks passed (H1 target_rir refused, H2 ±2 / +2 bound, app changes accepted, retry, isolation, concurrency, rollback + re-apply)`);
+  console.log(`PG HARDENING: ${checks} checks passed (H1 target_rir refused, H2 ±2 / +2 bound, H3 light week ≤ hard week, every app change accepted, retry, isolation, concurrency, rollback + re-apply)`);
 } catch (e) { fail = e; }
 finally {
   try { run('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']); } catch {}
