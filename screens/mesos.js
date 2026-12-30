@@ -50,7 +50,7 @@ export function freshBuilder() {
     minutes: Number(localStorage.getItem('wl_session_minutes')) || 75, effort: startEffort(), exp: L.experienceOf(lsGet0('wl_experience')), lastMeso: undefined };
 }
 export function builderFromTemplate(t) {
-  const b = { step: 2, start: 'scratch', nameTouched: true, weeksTouched: true, name: t.name.replace(/ \(from .*\)$/, ''), weeks: t.weeks, days: t.days_per_week, focus: t.focus, goal: L.goalOf(t.goal),
+  const b = { step: 2, start: 'scratch', nameTouched: true, weeksTouched: true, name: t.name.replace(/ \(from .*\)$/, ''), weeks: L.newMesoWeeks(t.weeks), days: t.days_per_week, focus: t.focus, goal: L.goalOf(t.goal),
     priorities: Object.keys(t.priorities || {}).length ? Object.fromEntries(Object.entries(t.priorities).map(([m, p]) => [m, L.normPriority(p, t.focus)])) : L.templatePriorities(t.focus),
     minutes: Number(localStorage.getItem('wl_session_minutes')) || 75, effort: startEffort(), exp: L.experienceOf(lsGet0('wl_experience')),
     plan: t.plan.map(d => ({ label: d.label, slots: d.slots.map(x => ({ ...x })) })) };
@@ -347,6 +347,7 @@ export async function renderBuilder() {
     S.clientKey = S.clientKey || crypto.randomUUID();
     const days = [];
     const libById = new Map(lib.map(e => [e.id, e]));
+    S.weeks = L.newMesoWeeks(S.weeks);   // PRG-08: a new meso has at least 3 weeks (the builder offers 3–8)
     for (let w = 1; w <= S.weeks; w++) {
       S.plan.forEach((d, i) => days.push({ week: w, day_index: i + 1, label: d.label,
         exercises: d.slots.map(s => { const ex = libById.get(s.exerciseId), kind = ex?.kind;

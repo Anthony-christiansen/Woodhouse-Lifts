@@ -496,6 +496,11 @@ export function placedSets(plan) {
 //   3 wk: 3, 0, 4 · 4 wk: 3, 2, 0, 4 · 5 wk: 3, 2, 1, 0, 4 · 6 wk: 3, 3, 2, 1, 0, 4 · 7 wk: 3, 3, 2, 2, 1, 0, 4 ·
 //   8 wk: 3, 3, 2, 2, 1, 1, 0, 4. (A short meso has to skip values.) A coaching choice, not a scientific requirement.
 // Goal and effort-mode floors (targetRir / effortRir) are applied on top and are unchanged.
+/** PRG-08 (owner decision 2026-12-30): a NEW standard meso has at least 3 weeks (2 hard weeks + the light week), so the
+ *  RIR can ramp and a light week follows. Existing mesos, imports and their schedules are not changed (rirSchedule still
+ *  handles 1–2 weeks); this only sets the length of a meso created from now on ("Run it again", templates, the builder). */
+export const MIN_MESO_WEEKS = 3;
+export const newMesoWeeks = n => Math.max(MIN_MESO_WEEKS, Math.round(Number(n)) || 5);
 export function rirSchedule(weeks) {
   const W = Math.max(1, Math.floor(Number(weeks) || 1)), n = W >= 3 ? W - 1 : W, out = [];
   if (n <= 1) out.push(2);
@@ -1291,7 +1296,8 @@ function suggestSetCapped(args) {
       r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps) + (targetRirOk(args.targetRir) ? drop : 0), r.reps));
       const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
       notes.push(r.reps >= max
-        ? `top of the ${min}–${max} range — ${next} ${u} is +${pct}%, too big to add automatically; step up by hand when ${max} feels easy${fit ? ` (about ${Math.max(1, fit.lo)} reps there)` : ''}`
+        // PRG-07 (owner decision 2026-12-30): the safe hold stays; the note explains it without suggesting a manual increase
+        ? `top of the ${min}–${max} range — the next weight (${next} ${u}) is +${pct}%, more than the 5% the app adds in a week, so the weight holds here for safety`
         : `the next weight (${next} ${u}) is +${pct}% — adding reps instead`);
       capped = false;
     }
