@@ -65,6 +65,8 @@ function builder(table) {
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
       if (table === 'workout_exercises' && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY || data.map(w => w.workout_days ? { ...w, workout_days: { ...w.workout_days, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Previous Meso' } } } : w);   // test hook: week 1's carry-over from the last meso
       if (table === 'exercises' && window.__LIB_EXTRA) data = data.concat(window.__LIB_EXTRA);   // test hook: a bigger library (long Replace/Add lists)
+      // test hook (PRG-04): a lift's earlier weeks of this meso — the trend trail and "the same day last week" both read them
+      if (table === 'workout_exercises' && window.__HIST && (/^exercise_id, target_rir, sets\(/.test(sel) || /^id, exercise_id, target_rir, workout_day_id, sets\(/.test(sel))) data = window.__HIST;
       if (table === 'workout_exercises' && window.__WE_PATCH) data = data.map(window.__WE_PATCH);   // test hook: change workout_exercises rows (e.g. skipped_at)
       if (table === 'workout_days' && window.__SUP_AFTER) data = data.map(d => d.week > window.__SUP_AFTER ? { ...d, superseded_at: '2026-11-24T00:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && notSup) data = window.__LATE_ROWS || [];   // test hook: sets on hidden days

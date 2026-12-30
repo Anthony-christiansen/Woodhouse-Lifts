@@ -24,6 +24,7 @@ const PROFILES = {
   plateauing: { gain: 0, soreness: () => 1, workload: 1, pain: 0 },
   highFatigue: { gain: -0.01, soreness: w => (w % 2 ? 3 : 2), workload: 3, pain: 1 },
   hybrid: { gain: 0.005, soreness: () => 1, workload: 1, pain: 0, goal: 'hybrid' },
+  declining: { gain: -0.025, soreness: () => 1, workload: 1, pain: 0 },   // PRG-04: losing strength, ratings say "fine"
 };
 const repsAt = (cap, w, rir) => Math.max(1, Math.floor(30 * (cap / w - 1) - rir + 1e-9));   // what the lifter can do
 
@@ -39,7 +40,7 @@ function simulate(exKey, profileKey, weeks = 6, start = { weight: 100, reps: 10 
     const t = sched[w - 1], pt = sched[w - 2];
     const speed = L.liftSpeed({ workload: P.workload, joint_pain: P.pain }, muscle);
     const s = L.suggestSet({ prev, ex, targetRir: t, prevTargetRir: pt, unit: 'lb', speed, mode: L.progressionMode(trail, ex, 'lb'),
-      declining: L.declining(trail, ex, { inc: L.increment(ex, 'lb') }), mesoStart: w1, shortStreak: L.shortStreak(trail, ex, { weight: prev.weight }) });
+      declining: L.declining(trail, ex, { inc: L.increment(ex, 'lb') }), slide: L.slide(trail, ex), mesoStart: w1, shortStreak: L.shortStreak(trail, ex, { weight: prev.weight }) });
     const did = { weight: s.weight, reps: Math.min(repsAt(cap, s.weight, t), s.reps + 3), rir: t };
     const o = L.sessionOutcome({ cur: [did], prev: [prev], plan: [s], ex, targetRir: t, prevTargetRir: pt, hold: speed.speed === 'hold' });
     sessions.push({ at: `w${String(w).padStart(2, '0')}`, week: w, performance: o.performance });
@@ -103,6 +104,19 @@ section('advanced (slow gains, "Pushed my limit"): keeps progressing within the 
     const first = r.log.findIndex(y => y.added > 0);
     if (first >= 0) assert.ok(r.log.slice(0, first + 1).filter(y => ['flat', 'short', 'down'].includes(y.outcome)).length >= 2, `${p}/${e}/${n}wk`);
   }
+});
+
+section('declining lifter whose ratings look fine (PRG-04): after two credited declines the weight never rises', () => {
+  let guarded = 0;
+  for (const { p, e, n, r } of all.filter(x => x.p === 'declining')) {
+    const tr = [{ weight: r.log[0].prevW, reps: r.log[0].prevR, rir: r.sched[0], targetRir: r.sched[0] }];
+    r.log.forEach((x, i) => {
+      if (L.slide(tr, lifts[e]) >= 2) { guarded++; assert.ok(x.sug[0] <= x.prevW, `${p}/${e}/${n}wk week ${x.week}: ${x.sug[0]} after ${x.prevW}`); }
+      tr.push({ weight: x.did[0], reps: x.did[1], rir: x.rir, targetRir: x.rir });
+    });
+    // (sets: unchanged rule 6 — down two separate weeks with good recovery may add one; see the PRG-04 PR note)
+  }
+  assert.ok(guarded > 0, 'the guard was exercised');
 });
 
 if (process.env.SIM_LOG) for (const { p, e, n, r } of all.filter(x => x.n === 6)) console.log(`${p}/${e}: ` + r.log.map(x => `w${x.week}@${x.rir} ${x.sug.join('×')}→${x.did.join('×')} ${x.outcome}${x.added ? ` +${x.added}set` : ''}`).join(' | '));
