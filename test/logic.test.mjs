@@ -378,7 +378,8 @@ console.log('GUARDRAIL TESTS PASSED');
   assert.deepEqual([r.weight, r.reps], [70, 12], 'row keeps adding reps');
   const pd = { name: 'Pec Dec Flye', load_type: 'weighted', equipment: 'Machine', rep_min: 8, rep_max: 15 };
   const p = L.suggestSet({ prev: { weight: 185, reps: 8, rir: 1 }, ex: pd, targetRir: 0, unit: 'lb', mode: L.progressionMode([{ weight: 180, reps: 8 }, { weight: 185, reps: 8 }], pd, 'lb') });
-  assert.deepEqual([p.weight, p.reps], [187.5, 8], 'pec dec: 185×8 → 187.5×8 (2.5% of 185 rounds down to 2.5 lb)');
+  // PRG-03 (2026-12-30): 187.5 × 8 @ 0 would be easier than "Pushed"'s 185 × 9 @ 0 — the capped step's remainder is a rep
+  assert.deepEqual([p.weight, p.reps], [187.5, 9], 'pec dec: 185×8 → 187.5×9 (2.5% of 185 rounds down to 2.5 lb; the rest of the effort step as a rep)');
   // several changes: majority decides; reps at the top of the range force weight; tiny loads use reps
   assert.equal(L.progressionMode([{ weight: 100, reps: 8 }, { weight: 105, reps: 8 }, { weight: 105, reps: 9 }, { weight: 110, reps: 9 }], pd, 'lb').mode, 'load');
   assert.equal(L.progressionMode([{ weight: 100, reps: 13 }, { weight: 100, reps: 15 }], pd, 'lb').mode, 'load', 'at rep max → add weight');
@@ -442,7 +443,7 @@ console.log('GUARDRAIL TESTS PASSED');
   const curl = { name: 'DB curl', load_type: 'weighted', equipment: 'Dumbbell', rep_min: 8, rep_max: 15 };
   const cu = L.suggestSet({ prev: { weight: 40, reps: 15, rir: 2 }, ex: curl, targetRir: 1, unit: 'lb', mode: { mode: 'load', step: 5 } });
   assert.equal(cu.weight, 40, 'curl 40 → 45 is +12.5%: no automatic jump');
-  assert.ok(/too big to add automatically/.test(cu.note || '') && cu.reps === 15, 'and it says why, holding at the top: ' + cu.note);
+  assert.ok(/more than the 5% the app adds in a week, so the weight holds here for safety/.test(cu.note || '') && cu.reps === 15, 'and it says why, holding at the top: ' + cu.note);
   assert.equal(L.safeMax(15, curl, 'lb'), 15, 'lateral raise 15 → 20 (+33%): no automatic jump');
   assert.ok(L.loadJumpTooBig(40, curl, 'lb') && !L.loadJumpTooBig(300, heavy, 'lb'));
   assert.equal(L.safeMax(300, { ...heavy, equipment: 'Machine' }, 'lb'), 307.5);
@@ -587,7 +588,9 @@ console.log('GUARDRAIL TESTS PASSED');
   const row = { name: 'DB row', load_type: 'weighted', equipment: 'Dumbbell', kind: 'compound', rep_min: 6, rep_max: 12, tags: [] };
   const r1 = L.suggestSet({ prev: { weight: 45, reps: 12, rir: 2 }, ex: row, targetRir: 1, unit: 'lb', mode: { mode: 'load', step: 5 }, speed: { speed: 'normal' } });
   assert.deepEqual([r1.weight, r1.reps], [45, 12], 'v1.23.1: 45 → 50 is +11%: hold at the top of the range, no reps past it');
-  assert.ok(/step up by hand/.test(r1.note) && /about \d+ reps there/.test(r1.note), r1.note);
+  // PRG-07 (2026-12-30): the safe hold explains itself and no longer suggests a manual increase
+  assert.ok(/the next weight \(50 lb\) is \+11%, more than the 5% the app adds in a week, so the weight holds here for safety/.test(r1.note), r1.note);
+  assert.ok(!/by hand|step up|go heavier/i.test(r1.note), 'PRG-07: no manual-increase suggestion — ' + r1.note);
   const cr = { name: 'Rope crunch', load_type: 'weighted', equipment: 'Cable', kind: 'isolation', rep_min: 6, rep_max: 20, tags: [] };
   const r2 = L.suggestSet({ prev: { weight: 57.5, reps: 7, rir: 1 }, ex: cr, targetRir: 0, unit: 'lb', mode: { mode: 'load', step: 2.5 }, speed: { speed: 'normal' } });
   assert.deepEqual([r2.weight, r2.reps], [60, 7]);

@@ -54,10 +54,22 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESOS) data = window.__MESOS;   // test hook
       if (table === 'profiles' && window.__PROFILE) data = data.map(x => ({ ...x, ...window.__PROFILE }));   // test hook
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
+      // test hook (decline vs plateau, 2026-12-30): the muscle's earlier sessions this meso, as the recovery gate reads them
+      if (table === 'workout_exercises' && window.__BOTH_WEEKS && /^id, workout_day_id, exercise_id, target_sets, target_rir, position, exercises!inner\(muscle_group\)/.test(sel)) data = window.__BOTH_WEEKS;
+      if (table === 'muscle_feedback' && window.__FB_HIST && /^id, performance, workout_days!inner\(week, completed_at/.test(sel)) data = window.__FB_HIST;
+      // PRG-02 test hooks: the meso-wide reads for the most recent ratings (any day). __FRESH_WE = finished lift rows of
+      // this meso with their day ({ id, exercise_id, workout_days: { id, week, completed_at } }); __FRESH_MF = muscle ratings
+      // with their day. Without them these reads return the usual fixtures (whose days carry no finish time → ignored).
+      if (table === 'workout_exercises' && window.__FRESH_WE && /^id, exercise_id, workout_days!inner\(id, week, completed_at/.test(sel)) data = window.__FRESH_WE;
+      if (table === 'muscle_feedback' && window.__FRESH_MF && /^\*, workout_days!inner\(id, week, completed_at/.test(sel)) data = window.__FRESH_MF;
+      if (window.__FRESH_ERR && ((table === 'workout_exercises' && /^id, exercise_id, workout_days!inner\(id, week, completed_at/.test(sel)) || (table === 'muscle_feedback' && /^\*, workout_days!inner\(id, week, completed_at/.test(sel))))
+        return Promise.resolve({ data: null, error: { message: 'boom' } }).then(res, rej);   // PRG-02 test hook: those reads fail
       if (table === 'workout_days' && window.__DONE_THROUGH) data = data.map(d => d.week <= window.__DONE_THROUGH ? { ...d, started_at: '2026-11-10', completed_at: '2026-11-10T18:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
       if (table === 'workout_exercises' && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY || data.map(w => w.workout_days ? { ...w, workout_days: { ...w.workout_days, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Previous Meso' } } } : w);   // test hook: week 1's carry-over from the last meso
       if (table === 'exercises' && window.__LIB_EXTRA) data = data.concat(window.__LIB_EXTRA);   // test hook: a bigger library (long Replace/Add lists)
+      // test hook (PRG-04): a lift's earlier weeks of this meso — the trend trail and "the same day last week" both read them
+      if (table === 'workout_exercises' && window.__HIST && (/^exercise_id, target_rir, sets\(/.test(sel) || /^id, exercise_id, target_rir, workout_day_id, sets\(/.test(sel))) data = window.__HIST;
       if (table === 'workout_exercises' && window.__WE_PATCH) data = data.map(window.__WE_PATCH);   // test hook: change workout_exercises rows (e.g. skipped_at)
       if (table === 'workout_days' && window.__SUP_AFTER) data = data.map(d => d.week > window.__SUP_AFTER ? { ...d, superseded_at: '2026-11-24T00:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && notSup) data = window.__LATE_ROWS || [];   // test hook: sets on hidden days
@@ -97,6 +109,8 @@ function builder(table) {
       if (table === 'app_feedback' && window.__NO_FEEDBACK) return Promise.resolve({ data: null, error: { message: 'relation "public.app_feedback" does not exist' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOVER && payload.app_version !== undefined)   // test hook: database without sets.app_version yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "app_version" of relation "sets" does not exist' } }).then(res, rej);
+      if (payload && table === 'muscle_feedback' && window.__NOPERF2 && payload.performance === 2)   // test hook: database without the "on plan" value (PRG-01) yet
+        return Promise.resolve({ data: null, error: { code: '23514', message: 'new row for relation "muscle_feedback" violates check constraint "muscle_feedback_performance_check"' } }).then(res, rej);
       if (payload && table === 'sets' && window.__NOCOL && payload.based_on !== undefined)   // test hook: database without sets.based_on yet
         return Promise.resolve({ data: null, error: { code: '42703', message: 'column "based_on" of relation "sets" does not exist' } }).then(res, rej);
       if (payload) { (window.__writes = window.__writes || []).push([table, payload, eqs]);   // eqs: an update's row filter (empty for inserts/upserts)

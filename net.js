@@ -1,10 +1,10 @@
 // Woodhouse Lifts — Supabase client and the offline-safe sync queue (moved out of app.js in 1.20.2, unchanged).
 // Owns the signed-in session the queue keys on; app.js sets it with setSession() and reads it (live binding).
-import { startEnv } from './env.js?v=120';
+import { startEnv } from './env.js?v=121';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import * as L from './logic.js?v=120';
-import { toast } from './ui.js?v=120';
-import { plainError, techDetail, isNetErr as netErr } from './errors.js?v=120';
+import * as L from './logic.js?v=121';
+import { toast } from './ui.js?v=121';
+import { plainError, techDetail, isNetErr as netErr } from './errors.js?v=121';
 
 // Public by design: access is enforced by row-level security in the database. Which project: env.js (1.23.4).
 const ENV = startEnv();   // 1.23.4: the real site → production; localhost → an explicit test project only; else refuse
@@ -255,6 +255,10 @@ export function flushOps() {
         continue;
       }
       if (!error) { oStore(k, oLoad(k).filter(x => x.id !== op.id)); continue; }
+      // PRG-01: a database without the "on plan" value (2) yet refuses it — save it as 1 instead (improving: ends a
+      // stall run, never adds sets) rather than losing the session's performance. Applying the migration removes this path.
+      if (error.code === '23514' && op.table === 'muscle_feedback' && op.values?.performance === 2 && /performance/.test(error.message || '')) {
+        oStore(k, oLoad(k).map(x => x.id === op.id ? { ...x, values: { ...x.values, performance: 1 } } : x)); continue; }
       if (!isPermanentErr(error)) return 'queued';               // no signal: keep everything, in order
       oStore(k, oLoad(k).filter(x => x.id !== op.id)); opFailed.add(op.id); qAddFailed({ op }, plainError(error), techDetail(error));
       toast(`A change saved on your phone was refused by the server and kept aside in Settings → Sync problems. ${plainError(error)}`, true);

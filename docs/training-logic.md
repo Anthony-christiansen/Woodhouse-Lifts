@@ -39,6 +39,8 @@ Last updated: November 20, 2026. This doc explains how the Woodhouse Lifts app b
 | 7 | 3 · 3 · 2 · 2 · 1 · 0 · light |
 | 8 | 3 · 3 · 2 · 2 · 1 · 1 · 0 · light |
 
+**At least 3 weeks for a new meso (PRG-08, owner decision 2026-12-30).** The builder has always offered 3–8 weeks. "Run it again" copied the old meso's length, so re-running an older 1–2-week meso (an import; a 2-week meso is 3 → 0 RIR with no light week) made a new short one. New mesos now get at least 3 weeks on every path (`newMesoWeeks`). Existing mesos keep their length and schedule. Imported and specialized programs are not changed: no current meso is under 3 weeks. A server-side minimum for new mesos belongs to the separate database-hardening proposal.
+
 (Before v1.31.0 the steps were spaced by rounding, which gave 4 weeks 3 · 1 · 0 and 8 weeks two 0-RIR weeks.) Effort styles (§2.5) and the Strength, Athleticism and Hybrid goals (§1.10–1.11) put floors on top of this schedule and are unchanged. Feedback never changes the prescribed RIR (§5.1). You don't log RIR: each set is saved at that week's prescription with the reps you actually did. This is a coaching choice, not a scientific requirement; RIR is an assumed target, not a measurement.
 
 ### 1.3 Load and rep range
@@ -398,7 +400,7 @@ Light weeks are unchanged in every style. Why: closer to failure can help growth
 | Growth floors (≥6 large / ≥4 small / ≥3 minor direct sets a week), 22-set weekly cap, 1-set maintain floor | **Heuristic** (starting guardrails) | ~10 sets/muscle/week is a practical starting point with diminishing returns, but there's no universal minimum or maximum (Pelland 2026). Direct sets undercount work from compound lifts. |
 | 2× a week | **Practical default** | Not required at equal weekly sets (§2.4). |
 | RIR ramp and final light week | **RP-style choice** | See effort styles above. A deload every meso isn't proven growth-optimal (2024 deload RCT). |
-| +1/+2 sets after 2/3 stalled sessions; +2 weekly cap | **Heuristic** | Chosen to damp noise; not tested. |
+| +1/+2 sets after 2/3 separate weeks without progress (PRG-06; was sessions); +2 weekly cap | **Heuristic** | Chosen to damp noise; not tested. |
 | +5% weekly / +20% per meso load ceilings; 2-rep cap | **Protective rule** | §4.5; v1.23.1: no flat 5 lb limit, ≤ 5% automatic (§4.7). |
 | ±1% "on track / stalled" band on estimated strength | **Heuristic, noisy** | Estimated 1RM from reps + RIR is a training-performance proxy, not muscle growth; high-rep, bodyweight and assisted sets compare less reliably (audit T6). |
 
@@ -584,6 +586,12 @@ Examples (sled 315 × 27 at 2 RIR → 1 RIR this week, step 5 lb): exercise Easy
 
 1. **Protective signals first** (unchanged): joint pain 2+ on the exercise, "Too much", still beat up (soreness 3), or performance down with soreness 2+ → **hold** last time's weight and reps (§4.3, §5.1).
 2. **Light week, or week 1 of a new block** → their own rules (§1.8, §4.0). No extra rep.
+   2a. **A repeated decline (PRG-04, owner decision 2026-12-30)** → a conservative guard, ahead of every rating. When this lift's estimated strength fell by more than 1 % two weeks running, the weight **holds**. When it fell three weeks running, the weight goes **one load step lighter** (more assistance on an assisted lift). Reps come from the effort model at that weight and today's target, inside the rep range. The estimate is load × (1 + (reps + prescribed RIR) / 30), from the first working set, same slot, completed, light weeks excluded, and entries more than 5 reps apart end the count.
+   - Because the prescribed effort is credited, a rep decrease alone is not a decline. Fewer reps at a heavier weight, or at a target closer to failure, that match the model are flat.
+   - The prescribed RIR is unchanged, nothing logged is changed, and the note says why: *"Same weight — your estimated strength has dropped 2 weeks running, so the weight waits; the planned effort is unchanged"*.
+   - "Easy" can't add load to a lift that keeps sliding. A protective hold (1.) keeps its own rule. Bodyweight lifts are judged on their reps (4., "fall or stay flat").
+   - Example (machine 8–15, RIR 3/2/1/0): 100 × 12 → 102.5 × 10 → 105 × 9 gives estimates 150 → 143.5 → 140. Week 4 was 107.5 lb; it is now **105 × 10**, and 102.5 lb if week 4 slides again.
+   - This guard covers load only. Sets follow §5 unchanged: a muscle down two separate weeks with good recovery can still get +1 set (rule 6).
 3. **Target RIR closer to failure than last time** (e.g. 2 → 1): the effort step — one rep per RIR, or the lift's weight step (§4.0).
    - "Pretty good": as before.
    - "Pushed my limit": **reps at the same weight** (never weight first). If those reps would pass the top of the rep range, the **smallest** weight step instead, under the same caps.
@@ -610,18 +618,23 @@ Examples (sled 315 × 27 at 2 RIR → 1 RIR this week, step 5 lb): exercise Easy
 | Leg press 300 × 10 @ 2 | @ 2 | Pretty good / Pushed | 300 × 10 | **300 × 11** | "one more than last time at the same effort" |
 | Bench 185 × 10 @ 2 (top) | @ 2 | Pretty good / Pushed | 185 × 10 | **187.5 × 9** | "Top of the 6–10 range — a small weight step instead of another rep; 9 reps at the heavier weight" |
 | Bench 185 × 10 @ 2 (top) | @ 1 | Pushed my limit | 185 × 10 (note wrongly said "+1 rep") | **187.5 × 10** | "+2.5 lb, same reps — smallest step: you pushed your limit …" |
-| Curl 70 × 15 @ 2 (top) | @ 2 or @ 1 | Pretty good / Pushed | 70 × 15 (Pushed's note wrongly said "+1 rep") | 70 × 15 | "top of the 8–15 range — 75 lb is +7 %, too big to add automatically …" |
+| Curl 70 × 15 @ 2 (top) | @ 2 or @ 1 | Pretty good / Pushed | 70 × 15 (Pushed's note wrongly said "+1 rep") | 70 × 15 | "top of the 8–15 range — the next weight (75 lb) is +7 %, more than the 5% the app adds in a week, so the weight holds here for safety" |
 | Curl did 12 when 11 was suggested, @ 1 | @ 1 | Pretty good / Pushed | 70 × 12 | **70 × 13** | built on the 12 you actually did |
 | Curl 70 × 10 @ 2 | @ 2 | Pushed + performance down | 70 × 10 | 70 × 10 | "Same weight and reps — performance dropped last time; match last time before adding more" |
 | Curl 70 × 10 @ 2, reps flat or down | @ 2 | Pushed | 70 × 10 | 70 × 10 | "… your reps didn't go up / dropped last time …" |
 | Curl 70 × 10 @ 2 | any | Too much / joint pain 2+ / still beat up | 70 × 10 | 70 × 10 | "Holding — …" |
-| Leg press 45 × 14 @ 3 | @ 2 | Pretty good | 45 × 14 ("adding reps instead", but no rep) | **45 × 15** | "top of the 8–15 range — 47.5 lb is +6 %, too big to add automatically …": the effort step becomes the rep instead |
+| Leg press 45 × 14 @ 3 | @ 2 | Pretty good | 45 × 14 ("adding reps instead", but no rep) | **45 × 15** | "top of the 8–15 range — the next weight (47.5 lb) is +6 %, more than the 5% the app adds in a week, so the weight holds here for safety": the effort step becomes the rep instead |
 
 **What does not change:** saved targets, logged sets and reps, the RIR schedule, the weekly and block caps, the 2.5 lb grid, the light week, set counts, and "Easy". The suggestion is only a starting value: you log what you actually did, and next week builds on that.
 
 **Tests:** `test/progression.test.mjs` (the owner's six scenarios plus "Pretty good ≥ Pushed" over every weight, rep and target combination; 6 of its 7 sections fail on 1.31.0), `test/e2e/pushed267.py` (the workout screen, per set; 5 of its 30 checks fail on 1.31.0), and the closed-loop simulation in `test/logic.test.mjs` (a plateaued lifter is not asked for a rep they keep missing).
 
-**Known limitation (unchanged, for a later review):** when the weekly cap trims a "Pretty good" weight raise on a two-RIR drop (67.5 → 70 lb machine, 10 reps @ 3 → @ 1), the suggestion keeps the same reps at the capped weight, a little less demanding than the drop asked for. "Pushed" in that case suggests 67.5 × 12.
+**Fixed in PRG-03 + #99 (owner decision 2026-12-30, Option B): "Pretty good" is never an easier set than "Pushed my limit".** The two are compared by **estimated effort** at today's target (load × (1 + (reps + RIR) / 30)), not by raw weight or reps. "Pretty good" takes the effort step as weight, and "Pushed my limit" takes it as reps at the same weight. When the cap or the 2.5 lb grid trims the weight step, the weight alone can fall short of the step. For example, 185 × 10 @ 2 → 187.5 × 10 @ 1 is easier than 185 × 11 @ 1, and the old known limitation, 67.5 × 10 @ 3 → 70 × 10 @ 1, is easier than 67.5 × 12.
+- **Rule:** the reps at Pretty good's weight rise until the effort matches: **187.5 × 11**, **70 × 11**, 100 × 10 @ 3 → **102.5 × 11** @ 1. This stays inside the rep range and the +2-rep cap. If that can't match, Pushed's set is used (same weight, more reps).
+- A shortfall under a quarter of a rep is rounding noise and changes nothing (a 27-rep sled at 320 lb vs 315 × 28).
+- Every cap still applies: about 2.5 % a step, ≤ 5 %/week, ≤ +20 % a block, and the 2.5 lb grid. The note says what happened: *"+2.5 lb, 11 reps — the weight step was capped, so reps cover the rest of this week's effort step"*.
+- **Unchanged:** holds, the light week, week 1, the decline guard (§2a), "Easy", "Too much", the RIR schedule and logged history.
+- Tested on machine, cable, barbell, dumbbell, bodyweight and assisted lifts, across loads, rep counts and RIR steps (test/progression-audit, test/progression §7).
 
 ### 4.5 Injury guardrails on increases and speed
 
@@ -697,7 +710,7 @@ Inputs:
 - **L** = workload (0–3)
 - **J** = joint pain (0–3)
 - **P** = pump (0–3)
-- **F** = performance (Up +1 / Same 0 / Down −1)
+- **F** = performance (Improving +1 / On plan 2 / No progress 0 / Down −1; "on plan" since PRG-01, below)
 
 The rules are checked in order, and the first one that matches wins:
 
@@ -708,8 +721,9 @@ The rules are checked in order, and the first one that matches wins:
 | 3 | F = Down and R ≥ 2 | −1 set | Performance is dropping while recovery is only barely keeping up, which points to accumulated fatigue (1.7) |
 | 4 | J = 2 | No change | Joint stress present, so hold |
 | 5 | L = 3 (too much) | No change | Already at your limit |
-| 6 | R ≤ 1 and L ≤ 1, and performance **flat or down 2+ sessions in a row** (v1.16.0) | +1 set; +2 only after **3+** flat sessions with R = 0, L = 0, P rated ≤ 1 and no joint pain | Recovered with room to spare but performance has stalled more than once, so add volume, the main growth lever (1.1) |
-| 6a | R ≤ 1 and L ≤ 1 but performance **improved**, has **no comparison**, stalled **only once**, or sets were **added last week** (v1.16.0) | No change | One session is weak evidence; an increase gets a week to show (audit T3) |
+| 6 | R ≤ 1 and L ≤ 1, and **no progress in 2+ separate weeks** in a row (PRG-06; was 2+ sessions) | +1 set; +2 only after **3+** separate weeks with R = 0, L = 0, P rated ≤ 1 and no joint pain | Recovered with room to spare but performance has stalled more than once, so add volume, the main growth lever (1.1) |
+| 6a | R ≤ 1 and L ≤ 1 but performance **improved**, was **on plan** (PRG-01), has **no comparison**, stalled in **only one week**, or sets were **added last week** (v1.16.0) | No change | One session is weak evidence; an increase gets a week to show (audit T3) |
+| 6b | R ≤ 1, performance **dropped** this session, or a **drop** ended the run of weeks without progress (decline vs plateau, 2026-12-30) | No change: "a drop isn't a plateau" (rules 17, 18) | A decline can mean fatigue, technique change or an unrealistic target as much as too little volume, so it never earns sets |
 | 7 | Everything else (e.g., healed just in time) | No change | You're near your productive limit, so hold and let the RIR drop do the work |
 
 **v1.16.0 — volume needs repeated evidence (audit T3).** A single flat session no longer adds sets: performance must be flat or down for **two comparable sessions in a row** (same day of the meso, light weeks excluded), with good recovery and workload. Sets are **held** while performance is improving, when there's no earlier session to compare, and for one week after an increase (so the change can show). Zero soreness or a low pump never adds sets on their own. These thresholds (2 and 3 sessions) are **product heuristics**, chosen to damp noise in a single session's numbers and in self-rated RIR; no trial has tested them. Simulated 6-week run (flat, flat, flat, up, flat, flat) → +1 only at weeks 2 and 6, no oscillation.
@@ -724,6 +738,39 @@ The rules are checked in order, and the first one that matches wins:
   - **Checks:** the app never asks for more than 10% over the lifter's true capacity, even during the unannounced dip. Automatic raises stay within one step (5 lb / 2.5 kg). Misses never run more than 2 weeks. A beginner's performance rises over the two mesos.
   - **Set rules:** 4,000 random, often inconsistent, rating combinations confirm sets go up only for a repeated stall with good recovery (+2 only for Emphasize after 3+ stalls with full recovery), and go down only for joint pain or poor recovery.
   - These checks show the rules behave as written. They don't show the rules are optimal for any individual.
+
+**PRG-01 — on plan is not a plateau (owner decision 2026-12-30).** Before, each session was scored only against last week, with the planned reps in reserve credited. On a week where the target RIR drops (2 → 1), doing exactly what the app suggested (70 × 10 @ 2 → 70 × 11 @ 1) scores the same estimated strength as last week, so it was saved as "flat". Two such weeks added a set to a lifter who had done everything asked. Now Finish judges each lift against **today's prescription** (the suggestion shown for each set) as well as last week:
+
+| Outcome | When | Saved as | Effect on sets |
+|---|---|---|---|
+| **Improving** | about a rep or more better than prescribed (mean ≥ +2 % estimated strength over the planned sets, at the target RIR) | 1 | ends a stall run; held |
+| **On plan** | within 1 % of the prescription, and the prescription asked for progress (more reps or weight, or the effort step of a lower target RIR) or was a protective hold | 2 | **neutral**: neither counts toward nor ends a stall run; held |
+| **No progress** | matched last time when no progress was asked (e.g. the extra rep wasn't offered) | 0 | counts toward a stall |
+| **Short** | fell short of a prescribed progression without dropping below last time: a missed opportunity | 0 | counts toward a stall |
+| **Down** | fell short and the comparable estimate dropped > 1 % against last time | −1 | as before (rule 3 with poor recovery) |
+
+- **Why "on plan" is neutral, not "improving":** in a block where the RIR drops every week, an on-plan week only shows the lifter can work closer to failure. That isn't evidence of more capacity (no set is added for it) and isn't a plateau either. A missed or flat week, then an on-plan week, then another missed week is still two separate weeks without progress. A genuine plateau still earns volume: weeks with the same target RIR (6+ week blocks, or a missed extra rep) show it directly.
+- **Several lifts for one muscle:** every lift on plan → on plan; on plan plus no progress → no progress (that lift didn't progress); on plan plus down → down; one lift up and another down → no rating (as before).
+- **Unchanged:** the ±1 % band, the 5-rep like-with-like rule, the light week (no rating), week 1 of a new meso (no comparison), the protective and recovery rules, and the Progress list and lift pills (they read the sets themselves, not this score).
+- **Database:** the performance column allowed −1..1. The migration `20261230000000_performance_on_plan.sql` allows 2. **Until it's applied, the app saves "on plan" as 1** (improving: ends a stall run, never adds a set). That's more conservative, so nothing breaks and nothing goes to Sync problems. Older app versions read 2 like 1. Existing rows are not changed. A 0 saved before this change on an RIR-drop week can still count once toward a stall during the switch-over. **Rollback:** roll back the app only and leave the check in place (older versions read a stored 2 safely). Restoring the old check works only while no 2 is stored (PostgreSQL refuses it otherwise); rewriting stored values would change history and needs the owner's approval. **Release order:** apply the migration before the app that writes 2. That way an app rolled back with "on plan" saves still queued on a phone never meets a database that refuses them.
+
+**PRG-06 — a plateau needs separate weeks (owner decision 2026-12-30).** v1.18.0 counted *sessions*, so a muscle trained Monday and Thursday could "stall twice" in one week and get a set the next. The run is now counted in **meso weeks**: two sessions without progress in the same week are one week of evidence. +1 needs 2 separate weeks; Emphasize +2 needs 3. The run still spans every day the muscle is trained, an improvement on any day ends it, light weeks are skipped, a missing comparison ends it, and a skipped week in between doesn't break it (weeks 2 and 4 are two separate weeks).
+
+**A decline is not a plateau (owner decision 2026-12-30, follow-up to PRG-04/06).** The plateau run that adds sets counts only weeks of **no progress** (flat, or short of a prescribed progression). A week whose performance **fell** (−1) ends the run, as an improvement does; it never counts toward it. Good recovery with a drop holds sets, and the reason says so. Poor recovery with a drop still cuts a set (rule 3). After a drop, sets can be added again only once performance has held level for two separate weeks (a plateau at the new level).
+- Before: down, down, then one flat week counted as three weeks of "plateau" → +1 set. Now: one week → held ("performance dropped in a recent week — a drop isn't a plateau, so sets are held until it stays level for two separate weeks").
+- Down, flat, flat → +1 (plateau at the new level). Flat, down, flat → held. Down, on plan, flat → held.
+- A genuine plateau is unchanged: +1 after 2 separate weeks (Grow/Emphasize), +2 after 3 with full recovery (Emphasize).
+- The weight side of a decline is PRG-04 (§2a). The prescribed RIR is never changed.
+
+**Simulation (PRG-01/06 tests, `test/progression-sim.test.mjs`).** A closed loop through the real engine, 72 blocks: 6 lifters (beginner, intermediate, advanced, plateauing, high fatigue, Hybrid) × 4 lifts (dumbbell, machine, barbell, a high-rep machine) × 5-, 6- and 8-week blocks. The checks:
+- The +5 %/week, +20 %/meso and +2-rep caps and the RIR schedule always hold.
+- A lifter keeping up with or beating the plan never gets extra sets.
+- A plateaued lifter with good recovery gets +1 only after two separate weeks without progress, never two weeks running, and still gets it on 8-week blocks.
+- High fatigue never gets extra sets or a heavier weight.
+- A declining lifter whose ratings look fine never gets extra sets (decline vs plateau).
+- Hybrid never adds sets.
+
+These are synthetic lifters. The simulation shows the rules behave as written, not that they are optimal.
 
 **v1.18.0 — fatigue vs a sore spot (audit T2).** The early-light-week check (§2.7) now sorts signals:
 - **joint pain** belongs to that exercise (the workout already flags it with a swap option) and never counts as fatigue;
@@ -760,6 +807,14 @@ Until v1.30.1, rules 1, 2, 3 and 5 (joint pain 3, still sore, performance down w
 **Skip an exercise for today (v1.21.17).** Each exercise has **Skip** (and **Undo**). A skipped exercise asks no rating and isn't compared for performance; if every exercise for a muscle was skipped and nothing was done, that muscle isn't rated, so a skip never counts as a stall or adds/cuts sets. Sets already done before skipping are kept. Next week's numbers for that lift come from the last time it was done; later weeks keep the exercise.
 
 **Inside a week, do the days in any order.** Want legs today instead of back? Home → "Do a different day this week", or tap the day on the meso page. Each day still progresses from the **same day last week** (legs from last week's legs), so the order you do them in doesn't change the numbers. **If that day was skipped last week** (or an exercise wasn't finished there), it progresses from the **last time that day was done** instead, and the line under the sets says so, e.g. "wk 1 (last done): 70×11, 70×10" (v1.21.10, owner request). Skipped days never count. The usual limits still apply: one weight step a week at most, however many weeks back the source is. Recovery questions ("how sore are you?") are about the session you **finished most recently** for that muscle.
+
+**Which ratings decide today's hold, smaller step or extra rep (PRG-02, owner decision 2026-12-30).** The weight and reps still start from the same day last week. The *recovery signals* do not: for each exercise and each muscle, the app uses the **most recent answered rating from any finished session of this meso**, ordered by when the session was finished. That includes another day earlier this week and the recovery answer you just gave at today's check-in (it is saved on the session you finished most recently for that muscle). Example: bench on Monday and Thursday. Monday's bench had joint pain 2 → Thursday's bench holds at last Thursday's numbers ("Holding — joint pain…"), even though last Thursday was pain-free. Before this change, Thursday only read last Thursday's ratings, while the heads-up banner on the same screen already showed Monday's pain.
+- A **newer answered rating replaces an older one**, so an old pain report doesn't hold the lift forever: Monday pain 2, then a pain-free Thursday → next Monday progresses again.
+- An **unanswered** (missing) rating never replaces an answered one: missing is not recovery.
+- The exercise's rating and the muscle's rating can come from different sessions; when they disagree, the more protective one decides (as before, §4.5).
+- If the newer ratings can't be read (no signal), the same-day ratings decide, and the workout still opens.
+
+**Missing feedback never earns the extra rep (PRG-05, owner decision 2026-12-30).** The same-target extra rep (§4.8) needs the muscle's rating to exist with the recovery question answered and joint pain answered 0. A missing muscle rating, or "how recovered?" left unanswered, gives last time's set with the note "Same weight and reps — recovery wasn't recorded last time…". The prescribed RIR change still happens (2 → 1 still asks for the effort step). Performance down with recovery unanswered → the smaller step (reps before weight), not the normal one.
 
 **Weeks go in order.** A day in a later week can't be started while an earlier week still has open days — you can log those or skip them. You can still **look** at any later day: "Just look at…" opens a read-only preview (nothing can be logged and the day isn't started).
 
@@ -989,7 +1044,7 @@ Sources 25–31 back the in-app **Learn** pages (goal guides for strength, athle
 **1. Weight steps scale with the load (LOG-01, owner's choice).**
 - One step ≈ **2.5 % of the weight**, rounded down to your gym's increment (at least one increment), never bigger than your usual jump on that lift.
 - Automatic raises: **one step a week, two on a "faster" week, never more than +5 %**. There is no flat 5 lb limit any more.
-- If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and tells you what the heavier weight would take ("step up by hand when 15 feels easy — about 11 reps there"). Reps are never pushed past the range.
+- If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and says why ("top of the 8–15 range — the next weight (35 lb) is +17%, more than the 5% the app adds in a week, so the weight holds here for safety"). Reps are never pushed past the range. **PRG-07 (owner decision 2026-12-30):** the hold is kept, and its note no longer suggests stepping up by hand (before: "step up by hand when 15 feels easy — about 11 reps there"). Any change to the hold itself (e.g. allowing one bigger step at the top of the range) is a separate proposal.
 - Basis: the owner's history — reps held 94–97 % of the time on jumps ≤ 4 %, 27–39 % above it.
 
 | Last week | Next (normal week) | Why |

@@ -1,16 +1,16 @@
 // Woodhouse Lifts — recovery follow-ups (doc §3, §5), workout logger, cardio (moved out of app.js in 1.20.3, code unchanged).
-import * as L from '../logic.js?v=120';
-import { ic } from '../icons.js?v=120';
-import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=120';
-import { plainError } from '../errors.js?v=120';
-import { toast, openSheet, closeSheet } from '../ui.js?v=120';
-import { conditioningCard } from '../screens/hybrid.js?v=120';
-import { sprintLogger, uuid } from '../screens/sprint.js?v=120';
-import { isHybrid } from '../hybrid.js?v=120';
-import * as CM from '../cardio-measures.js?v=120';
-import { profile, setBuilder } from '../state.js?v=120';
-import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, saveState, setKey, storageAtRisk, syncBadge } from '../net.js?v=120';
-import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=120';
+import * as L from '../logic.js?v=121';
+import { ic } from '../icons.js?v=121';
+import { esc, fmtNum, fmt, today, dayName, weekStart, isoDay } from '../format.js?v=121';
+import { plainError } from '../errors.js?v=121';
+import { toast, openSheet, closeSheet } from '../ui.js?v=121';
+import { conditioningCard } from '../screens/hybrid.js?v=121';
+import { sprintLogger, uuid } from '../screens/sprint.js?v=121';
+import { isHybrid } from '../hybrid.js?v=121';
+import * as CM from '../cardio-measures.js?v=121';
+import { profile, setBuilder } from '../state.js?v=121';
+import { sb, deleteSet, durableWrite, flushQueue, isNetErr, lastSent, lsGet, lsSet, oLoad, overlayDays, pendingOps, qLoad, qStore, queueOnly, saveSet, saveState, setKey, storageAtRisk, syncBadge } from '../net.js?v=121';
+import { $, $$, OPTIONAL, RATINGS, W, activeMeso, app, bwD, cardioItems, cardioSince, check, effortShort, effortText, fetchAll, go, haptic, liftInsights, loadExercises, loadPrefs, mesoDays, needKeys, openDays, rateKeys, segHtml, setHeader, sheet, slipFor, statusPill, toLb, unit, warnList, workoutCardioSince } from '../app.js?v=121';
 
 // ---------- recovery follow-ups (doc §3, §5) ----------
 // v1.21.6: recovery questions whose save failed this session are asked again next session, not on every screen —
@@ -54,12 +54,12 @@ export async function applyAdjustment(fb, R, meso) {
     const hist = check(await sb.from('muscle_feedback').select('id, performance, workout_days!inner(week, completed_at, mesocycle_id)')
       .eq('muscle_group', fb.muscle_group).eq('workout_days.mesocycle_id', meso.id).not('workout_days.completed_at', 'is', null));
     const sessions = hist.filter(h => h.workout_days.completed_at <= (src.completed_at || new Date().toISOString()) || h.id === fb.id)
-      .map(h => ({ at: h.id === fb.id ? (src.completed_at || new Date().toISOString()) : h.workout_days.completed_at, performance: h.id === fb.id ? fb.performance : h.performance, deload: L.rirForWeek(h.workout_days.week, meso.weeks).deload }));
-    if (!hist.some(h => h.id === fb.id)) sessions.push({ at: src.completed_at || new Date().toISOString(), performance: fb.performance, deload: false });
-    const stalls = L.stallRun(sessions);
+      .map(h => ({ at: h.id === fb.id ? (src.completed_at || new Date().toISOString()) : h.workout_days.completed_at, week: h.workout_days.week, performance: h.id === fb.id ? fb.performance : h.performance, deload: L.rirForWeek(h.workout_days.week, meso.weeks).deload }));
+    if (!hist.some(h => h.id === fb.id)) sessions.push({ at: src.completed_at || new Date().toISOString(), week: src.week, performance: fb.performance, deload: false });
+    const ev = L.stallEvidence(sessions), stalls = ev.weeks;   // PRG-06: separate weeks with no progress; a drop ends the run
     const wkTotal = w => bothWeeks.filter(x => x.workout_days.week === w).reduce((a, x) => a + (x.target_sets || 0), 0);
     const justAdded = src.week > 1 && wkTotal(src.week) > wkTotal(src.week - 1);
-    const adj = L.setAdjustment({ R, L: fb.workload, J: fb.joint_pain, P: fb.pump, F: fb.performance, priority, stalls, justAdded });
+    const adj = L.setAdjustment({ R, L: fb.workload, J: fb.joint_pain, P: fb.pump, F: fb.performance, priority, stalls, justAdded, afterDecline: ev.endedBy === 'decline' });
     const weekWes = bothWeeks.filter(w => w.workout_days.week === target.week);
     const prevWeeklyTotal = bothWeeks.filter(w => w.workout_days.week === src.week).reduce((a, w) => a + (w.target_sets || 0), 0);
     const sess = weekWes.filter(w => w.workout_day_id === target.id).sort((a, b) => a.position - b.position);
@@ -269,6 +269,28 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     }
     for (const id of Object.keys(staleCarry)) if (prev[id]) delete staleCarry[id];
   }
+  // PRG-02 (owner decision 2026-12-30): today's hold / slow / extra-rep decision uses the most recent ANSWERED rating
+  // for each exercise and each muscle from any finished session of this meso — another day this week, or the recovery
+  // answer just given at today's check-in — not only the same day last week. The weight and rep baseline above is
+  // unchanged (same day last week). A failed read falls back to the same-day ratings, never blocks the workout.
+  const freshEx = {}, freshM = {};
+  {
+    const ids = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercise_id))];
+    const okDay = d => d && d.completed_at && d.id !== day.id && d.week <= day.week;
+    const exRows = ids.length ? await sb.from('workout_exercises').select('id, exercise_id, workout_days!inner(id, week, completed_at, mesocycle_id)')
+      .eq('workout_days.mesocycle_id', meso.id).in('exercise_id', ids).not('workout_days.completed_at', 'is', null).then(r => r.error ? [] : r.data || [], () => []) : [];
+    const exDone = exRows.filter(x => okDay(x.workout_days));
+    const exFbRows = exDone.length ? await sb.from('exercise_feedback').select('workout_exercise_id, workload, joint_pain').in('workout_exercise_id', exDone.map(x => x.id))
+      .then(r => r.error ? [] : r.data || [], () => []) : [];
+    Object.entries(L.latestRatings(exFbRows.map(f => { const x = exDone.find(w => w.id === f.workout_exercise_id);
+      return x && { ...f, key: x.exercise_id, at: x.workout_days.completed_at }; }), r => r && (r.workload != null || r.joint_pain != null)))
+      .forEach(([k, v]) => { freshEx[k] = v; });
+    const mRows = muscles.length ? await sb.from('muscle_feedback').select('*, workout_days!inner(id, week, completed_at, mesocycle_id)')
+      .eq('workout_days.mesocycle_id', meso.id).in('muscle_group', muscles).not('workout_days.completed_at', 'is', null).then(r => r.error ? [] : r.data || [], () => []) : [];
+    Object.entries(L.latestRatings(mRows.filter(f => okDay(f.workout_days)).map(f => ({ ...f, key: f.muscle_group, at: f.workout_days.completed_at }))))
+      .forEach(([k, v]) => { freshM[k] = v; });
+  }
+  const exFbFor = id => freshEx[id] || prevExFb[id], mFbFor = m => freshM[m] || prevFb[m];
   // Per-lift status from earlier sessions (today excluded) → flag + recommendation on the lift (doc §6.1).
   const liftIdsToday = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercise_id))];
   const insights = await liftInsights(liftIdsToday, { excludeSessions: wes.map(w => w.id), meso: meso.id,
@@ -355,9 +377,11 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload, deloadExposure: deloadExposure(we),
       unit: unit(), mode: modeFor(we),
       shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
-      speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
+      speed: L.liftSpeed(exFbFor(we.exercise_id), mFbFor(we.exercises.muscle_group)),
       declining: L.declining((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { inc: L.increment(we.exercises, unit()) }),
-      poorRecovery: prevFb[we.exercises.muscle_group]?.soreness === 3,   // owner review: recovery outranks the minimum reps
+      // PRG-04: estimated strength (effort credited) falling week after week → hold, then one step lighter
+      slide: L.slide((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { bodyweight: bwD() }), bodyweight: bwD(),
+      poorRecovery: mFbFor(we.exercises.muscle_group)?.soreness === 3,   // owner review: recovery outranks the minimum reps
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };
   const lastOfMuscle = {}; wes.forEach(w => lastOfMuscle[isCardio(w) ? 'Cardio' : w.exercises.muscle_group] = w.id);
@@ -1420,7 +1444,13 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (!own.some(w => w.sets.some(x => x.completed_at))) continue;   // v1.21.17: every exercise for it skipped → not trained, nothing to save
       const trends = own.filter(w => !wes.find(x => x.id === w.id)?.skipped_at).map(w => {
         const p = prev[w.exercise_id];
-        const t = p ? L.comparableTrend(w.sets.filter(s => s.completed_at).map(s => ({ ...s, rir: s.rir ?? w.target_rir })), p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })), w.exercises, bw) : null;
+        // PRG-01 (owner decision 2026-12-30): judged against today's prescription (sessionOutcome) — doing exactly the
+        // plan on an RIR-drop week is "on plan", not a stall. Without a prescription it is last week's comparison, as before.
+        const done = w.sets.filter(s => s.completed_at).sort((a, b) => a.set_index - b.set_index);
+        const plan = p ? done.map(s => suggestionFor(w, s.set_index - 1)) : null;
+        const hold = p ? L.liftSpeed(exFbFor(w.exercise_id), mFbFor(w.exercises.muscle_group)).speed === 'hold' : false;
+        const t = p ? L.sessionOutcome({ cur: done.map(s => ({ ...s, rir: s.rir ?? w.target_rir })), prev: p.sets.map(s => ({ ...s, rir: s.rir ?? p.rir })),
+          plan, ex: w.exercises, bodyweight: bw, targetRir: w.target_rir, prevTargetRir: p.rir, hold }).performance : null;
         return p?.carried && t === -1 ? null : t;   // v1.21.18: week 1 below the last meso's end is the planned reset — no comparison, so it can't cut sets
       });
       // v1.21.16: the light week is lighter on purpose — never compared with last week (was saved as "below")

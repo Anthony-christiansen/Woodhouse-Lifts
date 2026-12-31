@@ -64,7 +64,7 @@ section('3. top of the rep range: the smallest safe weight step, inside the exis
   for (const k of ['pushed', 'good']) for (const to of [2, 1]) {
     const c = sug(curl, { weight: 70, reps: 15 }, 2, to, k);
     assert.deepEqual(ws(c), [70, 15], `curl 70×15 (top) @2 → @${to} [${k}]`);
-    assert.match(c.note, /too big to add automatically/);
+    assert.match(c.note, /more than the 5% the app adds in a week, so the weight holds here for safety/);   // PRG-07 wording
     assert.doesNotMatch(c.note, /\+1 rep/);
   }
   // never past the weekly or block caps
@@ -144,9 +144,18 @@ section('7. "Pretty good" is never less progressive than "Pushed my limit": neve
       if (Math.abs(p.weight - g.weight) < 1e-9) assert.ok(p.reps <= g.reps, `same weight: pushed never more reps ${ex.name} ${w0}×${r} @${from} → @${to}: good ${ws(g)} vs pushed ${ws(p)}`);
       // and "Pushed" never holds both weight and reps when the target came closer to failure and there was room
       if (to < from && r + (from - to) <= ex.rep_max && r >= ex.rep_min) assert.ok(p.weight > w0 || p.reps > r, `pushed progresses ${ex.name} ${w0}×${r} @${from} → @${to}: ${ws(p)}`);
+      // #99 / PRG-03 (2026-12-30): …and never an EASIER set, by estimated effort at today's target (load × (1 + (reps +
+      // RIR) / 30)) — a heavier weight with too few reps used to pass the two checks above (67.5 × 10 @ 3 → 70 × 10 @ 1
+      // vs "Pushed" 67.5 × 12). A shortfall under a quarter of a rep is rounding noise.
+      const E = s => L.e1rm({ weight: s.weight, reps: s.reps, rir: to }, ex);
+      assert.ok(E(g) >= E(p) - g.weight / 30 * 0.25 - 1e-9, `#99 pretty good never easier than pushed ${ex.name} ${w0}×${r} @${from} → @${to}: good ${ws(g)} vs pushed ${ws(p)}`);
       n++;
     }
   assert.ok(n > 1000);
+  // #99's own example, on a machine (load-progressed): 67.5 × 10 @ 3 → @ 1
+  const m = { ...press, equipment: 'Machine' };
+  const g99 = sug(m, { weight: 67.5, reps: 10 }, 3, 1, 'good', { mesoStart: 67.5, mode: { mode: 'load', step: 2.5 } });
+  assert.deepEqual(ws(g99), [70, 11], '#99: 67.5 × 10 @ 3 → 70 × 11 @ 1 (was 70 × 10, easier than Pushed’s 67.5 × 12)');
 });
 
 for (const r of results) console.log(...r);

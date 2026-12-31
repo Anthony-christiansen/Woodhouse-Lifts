@@ -496,6 +496,11 @@ export function placedSets(plan) {
 //   3 wk: 3, 0, 4 · 4 wk: 3, 2, 0, 4 · 5 wk: 3, 2, 1, 0, 4 · 6 wk: 3, 3, 2, 1, 0, 4 · 7 wk: 3, 3, 2, 2, 1, 0, 4 ·
 //   8 wk: 3, 3, 2, 2, 1, 1, 0, 4. (A short meso has to skip values.) A coaching choice, not a scientific requirement.
 // Goal and effort-mode floors (targetRir / effortRir) are applied on top and are unchanged.
+/** PRG-08 (owner decision 2026-12-30): a NEW standard meso has at least 3 weeks (2 hard weeks + the light week), so the
+ *  RIR can ramp and a light week follows. Existing mesos, imports and their schedules are not changed (rirSchedule still
+ *  handles 1–2 weeks); this only sets the length of a meso created from now on ("Run it again", templates, the builder). */
+export const MIN_MESO_WEEKS = 3;
+export const newMesoWeeks = n => Math.max(MIN_MESO_WEEKS, Math.round(Number(n)) || 5);
 export function rirSchedule(weeks) {
   const W = Math.max(1, Math.floor(Number(weeks) || 1)), n = W >= 3 ? W - 1 : W, out = [];
   if (n <= 1) out.push(2);
@@ -844,8 +849,10 @@ export function combineTrends(trends) {
   if (!t.length) return null;
   // v1.18.0 (audit T1/T3): one lift up and another down is contradictory evidence, not a plateau — no rating.
   if (t.includes(1) && t.includes(-1)) return null;
-  const s = t.reduce((a, b) => a + b, 0);
-  return s > 0 ? 1 : s < 0 ? -1 : 0;
+  // PRG-01: an on-plan lift (2) adds no evidence either way — it counts as 0 in the sum; only when every lift was on
+  // plan is the muscle on plan. (One lift on plan and another flat is flat: that lift made no progress.)
+  const s = t.reduce((a, b) => a + (b === 2 ? 0 : b), 0);
+  return s > 0 ? 1 : s < 0 ? -1 : t.every(x => x === 2) ? 2 : 0;
 }
 
 /**
@@ -865,6 +872,48 @@ export function comparableTrend(curSets, prevSets, ex, bodyweight) {
 }
 
 /**
+ * PRG-01 (owner decision 2026-12-30): what one lift's session showed, judged against what was PRESCRIBED today — not
+ * only against last week with RIR credit (that scored doing exactly the plan on an RIR-drop week as "flat", a false
+ * stall that added sets). Outcomes:
+ *   'improving' — beat the prescription by about a rep or more (mean ≥ +2 % estimated strength over the planned sets);
+ *   'on_plan'   — did what was prescribed (within 1 %), and the prescription asked for progress (more reps or weight,
+ *                 or the effort step of a lower target RIR) or was a protective hold. Not evidence of extra capacity,
+ *                 not a plateau either;
+ *   'flat'      — matched last time when no progress was asked (e.g. the extra rep wasn't offered): no progress;
+ *   'short'     — fell short of a prescribed progression without dropping below last time: a missed opportunity;
+ *   'down'      — fell short AND the comparable strength estimate dropped (> 1 %) against last time.
+ * Saved per muscle as performance: improving → 1 (a stall run ends), on_plan → 2 (neutral: it neither counts toward
+ * nor ends a stall run — the plan only asked for effort, so it says nothing about a plateau), flat and short → 0
+ * (count toward a stall), down → −1. No comparison (new lift, rep gap > 5, mixed signals) → null. (A database without
+ * the 2 yet stores it as 1 — net.js — which ends the run instead: more conservative, never more sets.)
+ * cur / prev: completed sets [{ weight, reps, rir }] with RIR filled in; plan: today's suggestion per set index
+ * [{ weight, reps } | null]; hold: today's suggestion was a protective hold.
+ */
+export const OUTCOME_PERFORMANCE = { improving: 1, on_plan: 2, flat: 0, short: 0, down: -1 };
+export function sessionOutcome({ cur, prev, plan, ex, bodyweight, targetRir, prevTargetRir, hold = false }) {
+  const trend = comparableTrend(cur, prev, ex, bodyweight);
+  if (trend == null) return { outcome: null, performance: null };
+  const rir = targetRir != null ? Number(targetRir) : null;
+  const pairs = (cur || []).map((c, i) => [c, plan?.[i]]).filter(([c, p]) => c && c.reps != null && p && p.reps != null && p.weight !== undefined);
+  if (!pairs.length || rir == null) {   // nothing prescribed to compare with: last week's comparison, as before
+    const o = trend > 0 ? 'improving' : trend < 0 ? 'down' : 'flat';
+    return { outcome: o, performance: OUTCOME_PERFORMANCE[o] };
+  }
+  const e = s => e1rm({ weight: s.weight, reps: s.reps, rir }, ex, bodyweight);
+  const ratios = pairs.map(([c, p]) => { const a = e(c), b = e(p); return a != null && b ? a / b : null; }).filter(x => x != null);
+  if (!ratios.length) return { outcome: null, performance: null };
+  const ratio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+  const raw = s => e1rm({ weight: s.weight, reps: s.reps, rir: 0 }, ex, bodyweight);
+  const bestRaw = ss => Math.max(...ss.filter(x => x && x.reps != null).map(raw).filter(x => x != null));
+  const asked = (prevTargetRir != null && rir < Number(prevTargetRir)) || bestRaw(pairs.map(x => x[1])) > bestRaw(prev || []) * 1.001;
+  let o;
+  if (ratio >= 1.02) o = 'improving';
+  else if (ratio >= 0.99) o = asked || hold ? 'on_plan' : 'flat';
+  else o = trend === -1 ? 'down' : 'short';
+  return { outcome: o, performance: OUTCOME_PERFORMANCE[o], ratio: Math.round(ratio * 1000) / 1000 };
+}
+
+/**
  * v1.18.0 (audit T1): the unit of progression is the MUSCLE, across all its sessions in the order you did them —
  * not "the same day of the week". Counts the run of most recent comparable sessions where performance was flat or
  * down. A session with no comparison (new or swapped exercise, mixed signals, incomparable reps) ends the run, and
@@ -876,6 +925,34 @@ export function stallRun(sessions) {
   let n = 0;
   for (let i = s.length - 1; i >= 0; i--) { const f = s[i].performance; if (f == null || f > 0) break; n++; }
   return n;
+}
+/**
+ * PRG-06 (owner decision 2026-12-30): a plateau needs evidence from SEPARATE training weeks. The same run as stallRun
+ * (most recent sessions of the muscle, any day, flat/short; an improvement, a drop or a missing comparison ends it, an
+ * on-plan session (2) is passed over; light weeks skipped), but it returns how many different meso weeks that run covers. Two flat
+ * sessions in one week (Monday and Thursday) are one week of evidence, not two.
+ * sessions: [{ at, performance, deload, week }]. A session without a week counts as its own week (older callers).
+ */
+export function stallWeeks(sessions) { return stallEvidence(sessions).weeks; }
+/**
+ * Owner decision 2026-12-30 (follow-up to PRG-04/06): a DECLINE is not a plateau. A week whose performance fell (−1)
+ * is evidence of fatigue, technique change or an unrealistic target as much as of too little volume, so it never
+ * counts toward the plateau run that adds sets: it ends the run, like an improvement does. A plateau is weeks of
+ * flat / short (0) performance. After a drop, sets can be added again only once performance has held level for two
+ * separate weeks. Returns { weeks, endedBy: 'decline' | 'improved' | 'no_comparison' | null }.
+ */
+export function stallEvidence(sessions) {
+  const s = [...sessions].filter(x => x.at && !x.deload).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const weeks = new Set(); let endedBy = null;
+  for (let i = s.length - 1; i >= 0; i--) {
+    const f = s[i].performance;
+    if (f === 2) continue;   // on plan: no evidence either way — the run passes through it (PRG-01)
+    if (f == null) { endedBy = 'no_comparison'; break; }
+    if (f > 0) { endedBy = 'improved'; break; }
+    if (f < 0) { endedBy = 'decline'; break; }   // a drop is not a plateau
+    weeks.add(s[i].week != null ? `w${s[i].week}` : `s${i}`);
+  }
+  return { weeks: weeks.size, endedBy };
 }
 
 // Doc §4 — load increments.
@@ -965,6 +1042,9 @@ export function progressionSpeed(fb) {
   // reps instead, while the prescribed RIR follows the schedule.
   if (fb.soreness === 3) return { speed: 'hold', why: 'you were still beat up from last time' };
   if (fb.performance === -1 && fb.soreness != null && fb.soreness >= 2) return { speed: 'hold', why: 'performance dropped and recovery was poor' };
+  // PRG-05 (owner decision 2026-12-30): a measured drop with the recovery question unanswered is not cleared for a
+  // normal step either — the smaller one ("reps before weight"); the prescribed RIR is unchanged.
+  if (fb.performance === -1 && fb.soreness == null) return { speed: 'slow', why: 'performance dropped and recovery wasn’t recorded' };
   if (fb.workload === 2) return { speed: 'slow', why: 'you pushed your limit last time' };
   // Faster (a bigger-than-normal weight jump) only when the workload was too easy AND the muscle never got sore
   // and no joint pain at all — otherwise one normal step (v1.9.1, the owner's rule).
@@ -1000,10 +1080,15 @@ export function liftSpeed(exFb, muscleFb) {
   const s = liftSpeedCore(exFb, muscleFb);
   if (s.speed !== 'normal' && s.speed !== 'slow') return s;
   const src = exFb && exFb.workload != null ? exFb : muscleFb;
-  const addRep = !!src && [0, 1, 2].includes(src.workload) && src.joint_pain === 0 && (muscleFb?.joint_pain ?? 0) === 0
-    && muscleFb?.performance !== -1 && muscleFb?.soreness !== 3;
+  // PRG-05 (owner decision 2026-12-30): missing feedback is never evidence FOR the optional extra rep. It needs the
+  // muscle's rating to exist with the recovery question answered and an answered "no joint pain" (before, a missing
+  // muscle row or an unanswered recovery counted as fine). Protective answers still hold or slow the lift as before.
+  const recorded = !!muscleFb && muscleFb.soreness != null && muscleFb.joint_pain != null;
+  const addRep = !!src && [0, 1, 2].includes(src.workload) && src.joint_pain === 0 && recorded && muscleFb.joint_pain === 0
+    && muscleFb.performance !== -1 && muscleFb.soreness !== 3;
   const noAddWhy = addRep ? null : muscleFb?.performance === -1 ? 'performance dropped last time'
-    : (src?.joint_pain ?? 0) >= 1 || (muscleFb?.joint_pain ?? 0) >= 1 ? 'some joint discomfort last time' : null;
+    : (src?.joint_pain ?? 0) >= 1 || (muscleFb?.joint_pain ?? 0) >= 1 ? 'some joint discomfort last time'
+    : src && !recorded ? 'recovery wasn’t recorded last time' : null;
   return { ...s, addRep, noAddWhy };
 }
 function liftSpeedCore(exFb, muscleFb) {
@@ -1088,6 +1173,45 @@ export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weekly
  * reps go to the top of the range and the note says what weight would match by hand.
  */
 export function suggestSet(args) {
+  return notEasierThanPushed(args, suggestSetGrid(args));
+}
+/**
+ * PRG-03 + #99 (owner decision 2026-12-30, Option B): "Pretty good" is never a less demanding set than "Pushed my
+ * limit" would be with the same inputs — compared by estimated effort at today's target RIR (load × (1 + (reps + RIR) /
+ * 30)), not by raw weight or reps. Pretty good takes the effort step as weight (load-progressed lifts) and Pushed as
+ * reps at the same weight; when the weight step is capped or rounded down (2.5 %/step, 5 %/week, the 2.5 lb grid), the
+ * weight alone can fall short of the step (185 × 10 @ 2 → 187.5 × 10 @ 1 is easier than 185 × 11 @ 1). Then the reps
+ * at Pretty good's weight rise until the effort matches (187.5 × 11), within the rep range and the +2-rep cap; if they
+ * can't, Pushed's set is used. A shortfall under a quarter of a rep is rounding noise and changes nothing. Every cap still applies; holds, the light week, week 1, the decline guard and other
+ * ratings are untouched; the prescribed RIR is unchanged.
+ */
+function notEasierThanPushed(args, r) {
+  const sp = args.speed?.speed || 'normal';
+  if (!r || sp !== 'normal' || r.guard || args.deload || args.firstWeek || args.jointHold || !args.prev || args.prev.reps == null
+    || r.weight == null || r.reps == null || args.targetRir == null || !(Number(args.targetRir) >= 0)) return r;
+  const p = suggestSetGrid({ ...args, speed: { ...(args.speed || {}), speed: 'slow', why: '' } });
+  if (!p || p.weight == null || p.reps == null) return r;
+  const ex = args.ex, rir = Number(args.targetRir), e = s => e1rm({ weight: Number(s.weight), reps: Number(s.reps), rir }, ex, args.bodyweight);
+  const eg = e(r), ep = e(p);
+  if (!(eg > 0) || !(ep > 0) || eg >= ep - 1e-9) return r;
+  const max = ex?.rep_max ?? 30, w0 = args.prev.weight != null ? Number(args.prev.weight) : null, pr = Number(args.prev.reps);
+  const load = effectiveLoad(Number(r.weight), ex?.load_type, args.bodyweight);
+  // the reps at Pretty good's weight that match Pushed's effort; a shortfall under a quarter of a rep is rounding noise
+  // (whole reps and weight steps), not an easier set — e.g. a 27-rep sled at 320 vs 315 × 28 is 0.1 rep apart
+  const raw = load > 0 ? 30 * (ep / load - 1) - rir : null;
+  if (raw != null && raw <= Number(r.reps) + 0.25) return r;
+  const need = raw != null ? Math.ceil(raw - 1e-9) : null;
+  const cap = Math.min(max, w0 != null && Number(r.weight) >= w0 ? pr + GUARD.maxRepJump : max);
+  const u = args.unit || 'lb';
+  if (need != null && need > Number(r.reps) && need <= cap) {
+    const add = w0 != null ? Math.round((Number(r.weight) - w0) * 100) / 100 : 0;
+    return { ...r, reps: need, note: add > 0 && ex?.load_type !== 'assisted' ? `+${add} ${u}, ${need} reps — the weight step was capped, so reps cover the rest of this week's effort step`
+      : `Same weight, ${need} reps — this week's effort step` };
+  }
+  return { ...p, note: `Same weight, ${p.reps} reps — this week's effort step as reps (the weight step available here is too small)` };
+}
+/** The suggestion on the 2.5 lb grid, before the PRG-03 effort match (tests compare the layers). */
+export function suggestSetGrid(args) {
   const r = suggestSetEngine(args);
   // v1.30.0: the engine's final weight on the 2.5 lb grid (pounds only; weighted and bodyweight-plus-load lifts;
   // assisted lifts keep their machine's assistance steps). See lbRecommended.
@@ -1182,7 +1306,8 @@ function suggestSetCapped(args) {
       r.reps = Math.min(max, Math.max(Number(prev.reps ?? r.reps) + (targetRirOk(args.targetRir) ? drop : 0), r.reps));
       const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
       notes.push(r.reps >= max
-        ? `top of the ${min}–${max} range — ${next} ${u} is +${pct}%, too big to add automatically; step up by hand when ${max} feels easy${fit ? ` (about ${Math.max(1, fit.lo)} reps there)` : ''}`
+        // PRG-07 (owner decision 2026-12-30): the safe hold stays; the note explains it without suggesting a manual increase
+        ? `top of the ${min}–${max} range — the next weight (${next} ${u}) is +${pct}%, more than the 5% the app adds in a week, so the weight holds here for safety`
         : `the next weight (${next} ${u}) is +${pct}% — adding reps instead`);
       capped = false;
     }
@@ -1221,9 +1346,26 @@ function finish(r, notes) {
   if (notes.length) r.note = `${r.note ? r.note + ' · ' : ''}${notes.join(' · ')}`;
   return r;
 }
-function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false, declining = false }) {
+function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false, declining = false, slide = 0, bodyweight = null }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
+  // PRG-04 (owner decision 2026-12-30): estimated strength (effort credited) fell 2 weeks running → the weight holds;
+  // 3 weeks running → one load step lighter (more assistance). Reps come from the same effort model at that weight,
+  // inside the rep range; today's prescribed RIR is unchanged and nothing logged is touched. Ratings can't override it
+  // ("Easy" doesn't add load to a lift that keeps sliding); a protective hold, joint pain and the light week keep their rules.
+  if (slide >= 2 && !deload && !firstWeek && !jointHold && prev && prev.reps != null && prev.weight != null && ['weighted', 'assisted'].includes(ex?.load_type)) {
+    const w0 = Number(prev.weight), min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, u = unit || 'lb', assisted = ex.load_type === 'assisted';
+    const p = prev.rir == null && prevTargetRir != null ? { ...prev, rir: prevTargetRir } : prev;
+    let w = w0;
+    if (slide >= 3) w = assisted ? w0 + increment(ex, unit) : Math.max(barFloor(ex, unit, w0), w0 - loadStep(w0, ex, unit));
+    if (!assisted && w < w0 && onLbGrid(unit)) w = Math.max(barFloor(ex, unit, w0), lbDown(w));
+    if (!(w > 0) && !assisted) w = w0;
+    const fit = repsAtLoad({ prev: p, ex, weight: w, targetRir, prevTargetRir, bodyweight });
+    const reps = Math.min(max, Math.max(min, fit ? fit.lo : Number(prev.reps)));
+    const why = `your estimated strength has dropped ${slide} weeks running`;
+    return { weight: w, reps, guard: 'slide', note: w === w0 ? `Same weight — ${why}, so the weight waits; the planned effort is unchanged`
+      : `${assisted ? 'More assistance' : 'A little lighter'} — ${why}; aim for ${reps} reps, the planned effort is unchanged` };
+  }
   // v1.30.1 (owner rule 2026-12-21, replaces review R75-04): RIR is the prescribed effort, never a number the lifter
   // sets. A set saved before 1.23.1 has no RIR stored, but it was done at that week's prescription — so it is read as
   // that target, exactly like a newer set (which stores the target when logged). History itself is never changed.
@@ -1332,6 +1474,50 @@ export function declining(trail, ex, ctx = {}) {
   const ta = Number(a.targetRir ?? a.rir), tb = Number(b.targetRir ?? b.rir);
   if (!(Number(b.weight) <= Number(a.weight) + inc / 2 && tb <= ta)) return null;
   return Number(b.reps) < Number(a.reps) ? 'down' : Number(b.reps) === Number(a.reps) ? 'flat' : null;
+}
+/**
+ * PRG-04 (owner decision 2026-12-30): a conservative guard for a repeated decline. Counts how many times in a row,
+ * ending with the latest week, this lift's estimated strength — WITH the prescribed reps in reserve credited
+ * (load × (1 + (reps + RIR) / 30)) — fell by more than 1 % from one comparable week to the next. A comparable entry is a
+ * completed first working set in the same slot, not a light week, with an RIR (or that week's target); two entries
+ * whose reps are more than 5 apart are not compared (the estimate drifts across rep ranges), which ends the count.
+ * Because the effort is credited, a planned change does not count: fewer reps at a heavier weight or at a lower target
+ * RIR that match the effort model are flat, not a decline. Weighted and assisted lifts (assisted needs ctx.bodyweight).
+ * trail: as for declining (oldest → newest). Returns 0, 1, 2, …
+ */
+export function slide(trail, ex, ctx = {}) {
+  if (!['weighted', 'assisted'].includes(ex?.load_type)) return 0;
+  const ok = x => x && x.reps != null && x.weight != null && x.completed !== false && !x.deload && x.same !== false && (x.rir ?? x.targetRir) != null;
+  const t = (trail || []).filter(ok);
+  const est = x => e1rm({ weight: Number(x.weight), reps: Number(x.reps), rir: Number(x.rir ?? x.targetRir) }, ex, ctx.bodyweight);
+  let n = 0;
+  for (let i = t.length - 1; i > 0; i--) {
+    const a = t[i - 1], b = t[i];
+    if (Math.abs(Number(a.reps) - Number(b.reps)) > 5) break;
+    const ea = est(a), eb = est(b);
+    if (!(ea > 0) || !(eb > 0) || !(eb < ea * 0.99)) break;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * PRG-02 (owner decision 2026-12-30): the ratings that decide today's hold / slow / extra rep are the most recent
+ * ANSWERED ones for that exercise and that muscle, from any finished session of this meso (any day of the week,
+ * including the recovery answer just given at today's check-in), by the time the session was finished — not only the
+ * same day last week. A newer answered rating replaces an older one, so an old pain report does not persist once a
+ * newer rating shows recovery; an unanswered (missing) rating never replaces an answered one. The weight and rep
+ * BASELINE still comes from the same day last week (previousSessions); only the recovery signals are freshened.
+ * rows: [{ key, at (ISO finished time), ...rating }]; answered(row) says whether the row holds an answer.
+ * Returns { key: row } with the newest answered row per key.
+ */
+export function latestRatings(rows, answered = r => r && (r.workload != null || r.joint_pain != null || r.soreness != null)) {
+  const out = {};
+  for (const r of rows || []) {
+    if (!r?.key || !r.at || !answered(r)) continue;
+    if (!out[r.key] || String(r.at) > String(out[r.key].at)) out[r.key] = r;
+  }
+  return out;
 }
 /** Review R75-02b: last week's set for today's set n (1-based) — the same set_index; if that slot wasn't logged, the
  *  nearest logged set below it; with none below, the top (first) logged set. Never an unlogged slot. */
@@ -1479,7 +1665,7 @@ export function recommendedRange({ prevWeight, suggested, window = null, ex, uni
  * R recovery, L workload, J joint pain, P pump (0–3), F performance (−1/0/1). Missing → neutral, and never counted as
  * evidence for adding volume (v1.11.1): Grow holds without a performance comparison; +2 needs a rated pump.
  */
-export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 1, justAdded = false }) {
+export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 1, justAdded = false, afterDecline = false }) {
   const n = v => (v == null ? null : Number(v));
   R = n(R); L = n(L); J = n(J); P = n(P); F = n(F);
   // v1.31.0 (owner policy 2026-12-21): feedback never changes next week's prescribed RIR (the old holdRir is gone).
@@ -1499,15 +1685,22 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
     // v1.16.0 (audit T3): one session is weak evidence. Sets are added only after a repeated, comparable stall with
     // good recovery — never because soreness was zero or the pump was low on their own, never while performance is
     // still improving, and not the week right after sets were added (let that change show first).
+    // PRG-01: doing what was prescribed (on plan, 2) is not a plateau — this session adds nothing by itself.
+    if (F === 2) return { delta: 0, rule: 16, why: 'you did what was planned and recovery was good — sets held' };
     if (F === 1) return { delta: 0, rule: 9, why: 'performance improved and recovery was good, so no extra volume is needed yet' };
     if (F == null) return { delta: 0, rule: 11, why: 'no earlier session to compare performance with yet — sets held until there is' };
     if (justAdded) return { delta: 0, rule: 12, why: 'sets were just added — holding a week to see what that does first' };
-    if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'performance was flat once — that isn’t a plateau yet; one set is added if it happens again' };
-    if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but performance stalled twice in a row — one set added' };
+    // PRG-06: stalls = separate WEEKS with no progress (stallWeeks), not sessions.
+    // A drop ended the run (stallEvidence): a decline is not a plateau, so it never earns sets.
+    if ((stalls == null || stalls < 2) && afterDecline) return { delta: 0, rule: 17, why: 'performance dropped in a recent week — a drop isn’t a plateau, so sets are held until it stays level for two separate weeks' };
+    if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'no progress in one week only — that isn’t a plateau yet; one set is added if it happens again next week' };
+    if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but there was no progress in two separate weeks — one set added' };
     // Emphasize: +2 only after a longer stall (3+), full recovery, an easy workload, a pump actually rated low, and no joint discomfort.
     const two = stalls != null && stalls >= 3 && R === 0 && L === 0 && P != null && P <= 1 && J === 0;
-    return { delta: two ? 2 : 1, rule: 6, why: two ? 'performance stalled 3 sessions running with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but performance stalled again — one set added' };
+    return { delta: two ? 2 : 1, rule: 6, why: two ? 'no progress in 3 separate weeks with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but there was no progress in two separate weeks — one set added' };
   }
+  // A drop with good recovery: never more sets (a decline is not a plateau) — say so rather than "normal range".
+  if (F === -1 && R != null && R <= 1) return { delta: 0, rule: 18, why: 'performance dropped — a drop isn’t a plateau, so sets are held' };
   return { delta: 0, rule: 7, why: 'recovery and workload were in the normal range — sets held' };
 }
 

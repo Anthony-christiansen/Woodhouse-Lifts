@@ -3,6 +3,12 @@
 // Every release that changes something you can see gets an entry here (test/whatsnew.check.mjs makes sure the
 // current APP_VERSION has one). Newest first.
 export const NOTES = [
+  { v: '1.35.1', title: 'Smarter progression', items: [
+    '<b>Doing the plan is on plan:</b> hitting today’s suggestion no longer counts as being stuck, so it doesn’t add sets. Sets go up when you’re genuinely stuck for two separate weeks.',
+    '<b>A drop isn’t being stuck:</b> when performance falls, sets are held, and repeated drops ease the weight. The note on the lift says why.',
+    '<b>Your latest feedback counts:</b> a recent joint-pain report or “Too much” holds the lift on any day this block, and unanswered questions never earn an extra rep.',
+    '<b>“Pretty good” is never easier than “Pushed my limit”</b> for the same set.',
+  ] },
   { v: '1.35.0', title: 'Your workout at a glance', items: [
     '<b>A compact header</b> at the top of each workout shows the week (for example “Week 3 of 5”) and the kind of week or program.',
     '<b>One progress bar:</b> “8 of 20 lifting sets”, updated as you log. It counts lifting only: cardio and conditioning aren’t part of it, and skipped exercises don’t count.',
