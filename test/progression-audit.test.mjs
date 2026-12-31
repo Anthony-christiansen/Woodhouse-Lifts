@@ -161,17 +161,68 @@ section('PRG-03 / #99 (current): "Pretty good" can ask for less than "Pushed my 
   assert.ok(inv > 0, `current: ${inv} machine cases where Pretty good is easier than Pushed`);
 });
 
-section('PRG-04 (current): the weight keeps rising on RIR-drop weeks while the reps fall 12 → 10 → 9 → 8', () => {
-  const sched = [3, 2, 1, 0], actual = [12, 10, 9, 8];
-  let prev = { weight: 100, reps: 12, rir: 3 }; const trail = [{ week: 1, weight: 100, reps: 12, rir: 3, targetRir: 3, completed: true }], got = [];
-  for (let i = 1; i < 4; i++) {
-    const s = L.suggestSet({ prev, ex: pec, targetRir: sched[i], prevTargetRir: sched[i - 1], unit: 'lb', speed: good,
-      mode: L.progressionMode(trail, pec, 'lb'), declining: L.declining(trail, pec, { inc: 2.5 }), mesoStart: 100 });
-    got.push(s.weight);
-    prev = { weight: s.weight, reps: actual[i], rir: sched[i] };
-    trail.push({ week: i + 1, weight: s.weight, reps: actual[i], rir: sched[i], targetRir: sched[i], completed: true });
-  }
-  assert.deepEqual(got, [102.5, 105, 107.5], 'current: +2.5 lb every week although the strength estimate fell each week');
+section('PRG-04 (fixed): reps falling 12 → 10 → 9 → 8 while the weight rises — the weight holds, then comes down', () => {
+  const run = (speed, actual = [12, 10, 9, 8, 8], sched = [3, 2, 1, 0, 0], e = pec) => {
+    let prev = { weight: 100, reps: actual[0], rir: sched[0] }; const trail = [{ week: 1, weight: 100, reps: actual[0], rir: sched[0], targetRir: sched[0], completed: true }], got = [];
+    for (let i = 1; i < sched.length; i++) {
+      const s = L.suggestSet({ prev, ex: e, targetRir: sched[i], prevTargetRir: sched[i - 1], unit: 'lb', speed, mode: L.progressionMode(trail, e, 'lb'),
+        declining: L.declining(trail, e, { inc: 2.5 }), slide: L.slide(trail, e), mesoStart: 100 });
+      got.push({ w: s.weight, r: s.reps, note: s.note || '', rir: sched[i] });
+      prev = { weight: s.weight, reps: actual[i], rir: sched[i] };
+      trail.push({ week: i + 1, weight: s.weight, reps: actual[i], rir: sched[i], targetRir: sched[i], completed: true });
+    }
+    return got;
+  };
+  // credited estimate: 100×12@3 = 150 → 102.5×10@2 = 143.5 → 105×9@1 = 140 → 105×8@0 = 126 …
+  const g = run(good);
+  assert.deepEqual(g.map(x => x.w), [102.5, 105, 105, 102.5], 'was 102.5, 105, 107.5, …: +2.5 lb every week');
+  assert.match(g[2].note, /dropped 2 weeks running, so the weight waits; the planned effort is unchanged/);
+  assert.match(g[3].note, /A little lighter — your estimated strength has dropped 3 weeks running/);
+  assert.deepEqual(g.map(x => x.rir), [2, 1, 0, 0], 'the prescribed RIR is the schedule, never changed by the guard');
+  // other ratings: "Pushed my limit" (reps before weight) holds too; "Easy" can't add load to a lift that keeps sliding
+  const p = run({ speed: 'slow', why: 'you pushed your limit last time' });
+  assert.ok(p.slice(2).every(x => x.w <= 100), JSON.stringify(p));
+  // (105 × 9 @ 2 = 143.5, 110 × 7 @ 1 = 139.3: two credited declines after the "Easy" jumps)
+  const ez = run({ speed: 'fast', why: 'it felt easy' }, [12, 9, 7, 6, 6]);
+  assert.deepEqual(ez.map(x => x.w).slice(0, 2), [105, 110], 'the "Easy" jumps before any decline');
+  assert.ok(ez.slice(2).every((x, i) => x.w <= ez[i + 1].w), 'after two declines the weight never rises: ' + JSON.stringify(ez.map(x => x.w)));
+  assert.match(ez[2].note, /dropped 2 weeks running/);
+  // a protective hold (joint pain) keeps its own rule: same weight and reps as last time
+  assert.ok(run({ speed: 'hold', why: 'joint pain last time' }).every(x => /^Holding/.test(x.note)));
+});
+
+section('PRG-04: a rep decrease alone is not a decline', () => {
+  const t = rows => rows.map(([w, r, rir], i) => ({ week: i + 1, weight: w, reps: r, rir, targetRir: rir, completed: true }));
+  // heavier weight, fewer reps, as the effort model expects (credited estimate flat): not a decline
+  assert.equal(L.slide(t([[100, 10, 2], [102.5, 10, 1], [105, 9, 1]]), pec), 0);
+  // the planned RIR drop explains one rep fewer at a heavier weight
+  assert.equal(L.slide(t([[100, 12, 3], [105, 11, 2]]), pec), 0);
+  // one bad week is not a trend; a recovered week ends the count
+  assert.equal(L.slide(t([[100, 12, 2], [100, 10, 2]]), pec), 1);
+  assert.equal(L.slide(t([[100, 12, 2], [100, 10, 2], [100, 9, 2], [100, 11, 2]]), pec), 0);
+  // the light week isn't compared; a 6-rep jump (different rep range) ends the count
+  assert.equal(L.slide([...t([[100, 12, 2], [100, 10, 2]]), { week: 3, weight: 60, reps: 6, rir: 4, targetRir: 4, completed: true, deload: true }], pec), 1);
+  assert.equal(L.slide(t([[100, 15, 2], [130, 8, 2], [130, 7, 2]]), pec), 1);
+  // bodyweight lifts are judged on reps (declining), not here
+  assert.equal(L.slide(t([[0, 12, 2], [0, 10, 2], [0, 8, 2]]), { ...pec, load_type: 'bodyweight' }), 0);
+});
+
+section('PRG-04: the guard across equipment — never touches logged reps or the RIR; assisted gets more assistance', () => {
+  const t = rows => rows.map(([w, r, rir], i) => ({ week: i + 1, weight: w, reps: r, rir, targetRir: rir, completed: true }));
+  const bench = { name: 'Bench', load_type: 'weighted', equipment: 'Barbell', kind: 'compound', muscle_group: 'Chest', rep_min: 6, rep_max: 10, tags: [] };
+  const trail = t([[185, 10, 3], [190, 8, 2], [195, 6, 1], [195, 5, 1]]);
+  assert.equal(L.slide(trail, bench), 3);
+  const before = JSON.stringify(trail);
+  const s = L.suggestSet({ prev: { weight: 195, reps: 5, rir: 1 }, ex: bench, targetRir: 1, prevTargetRir: 1, unit: 'lb', speed: good, slide: 3,
+    mode: L.progressionMode(trail, bench, 'lb'), declining: L.declining(trail, bench, { inc: 5 }), mesoStart: 185 });
+  assert.ok(s.weight < 195 && s.weight >= 45 && s.reps >= 6 && s.reps <= 10, JSON.stringify(s));
+  assert.equal(JSON.stringify(trail), before, 'the logged history is read, never changed');
+  const assist = { name: 'Assisted Pull-up', load_type: 'assisted', equipment: 'Machine', kind: 'compound', muscle_group: 'Back', rep_min: 6, rep_max: 12, tags: [] };
+  const a = L.suggestSet({ prev: { weight: 50, reps: 6, rir: 1 }, ex: assist, targetRir: 1, prevTargetRir: 1, unit: 'lb', speed: good, slide: 3, bodyweight: 180 });
+  assert.ok(a.weight > 50 && /More assistance/.test(a.note), JSON.stringify(a));
+  // the light week keeps its own plan
+  const d = L.suggestSet({ prev: { weight: 195, reps: 5, rir: 1 }, ex: bench, targetRir: 4, prevTargetRir: 1, unit: 'lb', speed: good, slide: 3, deload: true });
+  assert.ok(!/estimated strength/.test(d.note || ''), JSON.stringify(d));
 });
 
 section('Unchanged behaviour the fixes must keep', () => {

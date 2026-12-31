@@ -379,6 +379,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
       speed: L.liftSpeed(exFbFor(we.exercise_id), mFbFor(we.exercises.muscle_group)),
       declining: L.declining((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { inc: L.increment(we.exercises, unit()) }),
+      // PRG-04: estimated strength (effort credited) falling week after week → hold, then one step lighter
+      slide: L.slide((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { bodyweight: bwD() }), bodyweight: bwD(),
       poorRecovery: mFbFor(we.exercises.muscle_group)?.soreness === 3,   // owner review: recovery outranks the minimum reps
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };

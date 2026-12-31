@@ -1291,9 +1291,26 @@ function finish(r, notes) {
   if (notes.length) r.note = `${r.note ? r.note + ' · ' : ''}${notes.join(' · ')}`;
   return r;
 }
-function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false, declining = false }) {
+function suggestSetCore({ prev, ex, targetRir, prevTargetRir, deload, deloadExposure = 'first', jointHold, unit, mode = null, speed = null, shortStreak = null, firstWeek = false, declining = false, slide = 0, bodyweight = null }) {
   const sp = speed?.speed || 'normal';
   if (sp === 'hold' && prev && prev.reps != null && !deload) jointHold = true;
+  // PRG-04 (owner decision 2026-12-30): estimated strength (effort credited) fell 2 weeks running → the weight holds;
+  // 3 weeks running → one load step lighter (more assistance). Reps come from the same effort model at that weight,
+  // inside the rep range; today's prescribed RIR is unchanged and nothing logged is touched. Ratings can't override it
+  // ("Easy" doesn't add load to a lift that keeps sliding); a protective hold, joint pain and the light week keep their rules.
+  if (slide >= 2 && !deload && !firstWeek && !jointHold && prev && prev.reps != null && prev.weight != null && ['weighted', 'assisted'].includes(ex?.load_type)) {
+    const w0 = Number(prev.weight), min = ex?.rep_min ?? 5, max = ex?.rep_max ?? 30, u = unit || 'lb', assisted = ex.load_type === 'assisted';
+    const p = prev.rir == null && prevTargetRir != null ? { ...prev, rir: prevTargetRir } : prev;
+    let w = w0;
+    if (slide >= 3) w = assisted ? w0 + increment(ex, unit) : Math.max(barFloor(ex, unit, w0), w0 - loadStep(w0, ex, unit));
+    if (!assisted && w < w0 && onLbGrid(unit)) w = Math.max(barFloor(ex, unit, w0), lbDown(w));
+    if (!(w > 0) && !assisted) w = w0;
+    const fit = repsAtLoad({ prev: p, ex, weight: w, targetRir, prevTargetRir, bodyweight });
+    const reps = Math.min(max, Math.max(min, fit ? fit.lo : Number(prev.reps)));
+    const why = `your estimated strength has dropped ${slide} weeks running`;
+    return { weight: w, reps, guard: 'slide', note: w === w0 ? `Same weight — ${why}, so the weight waits; the planned effort is unchanged`
+      : `${assisted ? 'More assistance' : 'A little lighter'} — ${why}; aim for ${reps} reps, the planned effort is unchanged` };
+  }
   // v1.30.1 (owner rule 2026-12-21, replaces review R75-04): RIR is the prescribed effort, never a number the lifter
   // sets. A set saved before 1.23.1 has no RIR stored, but it was done at that week's prescription — so it is read as
   // that target, exactly like a newer set (which stores the target when logged). History itself is never changed.
@@ -1403,6 +1420,32 @@ export function declining(trail, ex, ctx = {}) {
   if (!(Number(b.weight) <= Number(a.weight) + inc / 2 && tb <= ta)) return null;
   return Number(b.reps) < Number(a.reps) ? 'down' : Number(b.reps) === Number(a.reps) ? 'flat' : null;
 }
+/**
+ * PRG-04 (owner decision 2026-12-30): a conservative guard for a repeated decline. Counts how many times in a row,
+ * ending with the latest week, this lift's estimated strength — WITH the prescribed reps in reserve credited
+ * (load × (1 + (reps + RIR) / 30)) — fell by more than 1 % from one comparable week to the next. A comparable entry is a
+ * completed first working set in the same slot, not a light week, with an RIR (or that week's target); two entries
+ * whose reps are more than 5 apart are not compared (the estimate drifts across rep ranges), which ends the count.
+ * Because the effort is credited, a planned change does not count: fewer reps at a heavier weight or at a lower target
+ * RIR that match the effort model are flat, not a decline. Weighted and assisted lifts (assisted needs ctx.bodyweight).
+ * trail: as for declining (oldest → newest). Returns 0, 1, 2, …
+ */
+export function slide(trail, ex, ctx = {}) {
+  if (!['weighted', 'assisted'].includes(ex?.load_type)) return 0;
+  const ok = x => x && x.reps != null && x.weight != null && x.completed !== false && !x.deload && x.same !== false && (x.rir ?? x.targetRir) != null;
+  const t = (trail || []).filter(ok);
+  const est = x => e1rm({ weight: Number(x.weight), reps: Number(x.reps), rir: Number(x.rir ?? x.targetRir) }, ex, ctx.bodyweight);
+  let n = 0;
+  for (let i = t.length - 1; i > 0; i--) {
+    const a = t[i - 1], b = t[i];
+    if (Math.abs(Number(a.reps) - Number(b.reps)) > 5) break;
+    const ea = est(a), eb = est(b);
+    if (!(ea > 0) || !(eb > 0) || !(eb < ea * 0.99)) break;
+    n++;
+  }
+  return n;
+}
+
 /**
  * PRG-02 (owner decision 2026-12-30): the ratings that decide today's hold / slow / extra rep are the most recent
  * ANSWERED ones for that exercise and that muscle, from any finished session of this meso (any day of the week,
