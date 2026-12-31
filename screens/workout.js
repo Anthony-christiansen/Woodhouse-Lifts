@@ -56,10 +56,10 @@ export async function applyAdjustment(fb, R, meso) {
     const sessions = hist.filter(h => h.workout_days.completed_at <= (src.completed_at || new Date().toISOString()) || h.id === fb.id)
       .map(h => ({ at: h.id === fb.id ? (src.completed_at || new Date().toISOString()) : h.workout_days.completed_at, week: h.workout_days.week, performance: h.id === fb.id ? fb.performance : h.performance, deload: L.rirForWeek(h.workout_days.week, meso.weeks).deload }));
     if (!hist.some(h => h.id === fb.id)) sessions.push({ at: src.completed_at || new Date().toISOString(), week: src.week, performance: fb.performance, deload: false });
-    const stalls = L.stallWeeks(sessions);   // PRG-06: separate weeks with no progress, not sessions
+    const ev = L.stallEvidence(sessions), stalls = ev.weeks;   // PRG-06: separate weeks with no progress; a drop ends the run
     const wkTotal = w => bothWeeks.filter(x => x.workout_days.week === w).reduce((a, x) => a + (x.target_sets || 0), 0);
     const justAdded = src.week > 1 && wkTotal(src.week) > wkTotal(src.week - 1);
-    const adj = L.setAdjustment({ R, L: fb.workload, J: fb.joint_pain, P: fb.pump, F: fb.performance, priority, stalls, justAdded });
+    const adj = L.setAdjustment({ R, L: fb.workload, J: fb.joint_pain, P: fb.pump, F: fb.performance, priority, stalls, justAdded, afterDecline: ev.endedBy === 'decline' });
     const weekWes = bothWeeks.filter(w => w.workout_days.week === target.week);
     const prevWeeklyTotal = bothWeeks.filter(w => w.workout_days.week === src.week).reduce((a, w) => a + (w.target_sets || 0), 0);
     const sess = weekWes.filter(w => w.workout_day_id === target.id).sort((a, b) => a.position - b.position);

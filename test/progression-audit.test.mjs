@@ -122,6 +122,34 @@ section('PRG-06 (fixed): a plateau needs two separate WEEKS; repeated sessions i
   assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: L.stallWeeks([at(5, 2, 0), at(12, 3, 0), at(19, 4, 0)]) }).delta, 2);
 });
 
+section('Decline vs plateau (owner 2026-12-30): weeks of falling performance never add sets, even with good recovery', () => {
+  const at = (d, w, f) => ({ at: `2026-02-${String(d).padStart(2, '0')}T10:00:00Z`, week: w, performance: f });
+  const adj = (sessions, extra = {}) => { const ev = L.stallEvidence(sessions);
+    return L.setAdjustment({ R: 1, L: 1, J: 0, P: 2, F: sessions.at(-1).performance, priority: 'grow', stalls: ev.weeks, afterDecline: ev.endedBy === 'decline', ...extra }); };
+  // the leak this closes: down, down, then one flat week with good recovery used to count as 3 weeks of "plateau"
+  const leak = [at(2, 2, -1), at(9, 3, -1), at(16, 4, 0)];
+  assert.equal(L.stallWeeks(leak), 1, 'the drops are not plateau weeks (was 3)');
+  const a1 = adj(leak); assert.equal(a1.delta, 0, 'was +1 set'); assert.equal(a1.rule, 17); assert.match(a1.why, /a drop isn’t a plateau/);
+  // two separate weeks of decline with good recovery: never more sets, and the reason says why
+  const a2 = adj([at(2, 2, -1), at(9, 3, -1)]); assert.equal(a2.delta, 0); assert.equal(a2.rule, 18); assert.match(a2.why, /drop/);
+  // a drop in between ends the run; on-plan weeks pass through but don't hide the drop
+  assert.equal(adj([at(2, 2, 0), at(9, 3, -1), at(16, 4, 0)]).delta, 0, 'flat, down, flat');
+  assert.equal(adj([at(2, 2, -1), at(9, 3, 2), at(16, 4, 0)]).delta, 0, 'down, on plan, flat');
+  // the same muscle twice a week: a Thursday drop ends the run even after a flat Monday
+  assert.equal(adj([at(2, 2, 0), at(5, 2, -1), at(9, 3, 0)]).delta, 0, 'Monday flat, Thursday down, next Monday flat');
+  // once performance has held level for two separate weeks after the drop, it is a plateau at the new level: +1
+  const a3 = adj([at(2, 2, -1), at(9, 3, 0), at(16, 4, 0)]); assert.equal(a3.delta, 1, 'down, flat, flat'); assert.equal(a3.rule, 10);
+  // a genuine plateau keeps its volume increases: +1 after 2 weeks (Grow), +2 after 3 with full recovery (Emphasize)
+  assert.equal(adj([at(2, 2, 0), at(9, 3, 0)]).delta, 1);
+  const ev3 = L.stallEvidence([at(2, 2, 0), at(9, 3, 0), at(16, 4, 0)]);
+  assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: ev3.weeks, afterDecline: ev3.endedBy === 'decline' }).delta, 2);
+  // poor recovery with a drop still cuts a set (unchanged rule 3); a drop never changes the prescribed RIR (no field for it)
+  assert.equal(L.setAdjustment({ R: 2, L: 1, J: 0, P: 2, F: -1, priority: 'grow', stalls: 0 }).delta, -1);
+  assert.deepEqual(L.stallEvidence([at(2, 2, 1), at(9, 3, 0)]), { weeks: 1, endedBy: 'improved' });
+  assert.deepEqual(L.stallEvidence([at(2, 2, null), at(9, 3, 0)]), { weeks: 1, endedBy: 'no_comparison' });
+  assert.deepEqual(L.stallEvidence([at(9, 3, 0)]), { weeks: 1, endedBy: null });
+});
+
 section('PRG-07 (fixed wording): the safe hold at the top of the range stays, and never suggests a manual increase', () => {
   const db = { name: 'DB Curl', load_type: 'weighted', equipment: 'Dumbbell', kind: 'isolation', muscle_group: 'Biceps', rep_min: 8, rep_max: 15, tags: [] };
   for (const [from, to] of [[2, 2], [2, 1], [3, 1]]) {

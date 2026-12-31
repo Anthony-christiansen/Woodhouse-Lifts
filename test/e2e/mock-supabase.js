@@ -54,6 +54,9 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESOS) data = window.__MESOS;   // test hook
       if (table === 'profiles' && window.__PROFILE) data = data.map(x => ({ ...x, ...window.__PROFILE }));   // test hook
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
+      // test hook (decline vs plateau, 2026-12-30): the muscle's earlier sessions this meso, as the recovery gate reads them
+      if (table === 'workout_exercises' && window.__BOTH_WEEKS && /^id, workout_day_id, exercise_id, target_sets, target_rir, position, exercises!inner\(muscle_group\)/.test(sel)) data = window.__BOTH_WEEKS;
+      if (table === 'muscle_feedback' && window.__FB_HIST && /^id, performance, workout_days!inner\(week, completed_at/.test(sel)) data = window.__FB_HIST;
       // PRG-02 test hooks: the meso-wide reads for the most recent ratings (any day). __FRESH_WE = finished lift rows of
       // this meso with their day ({ id, exercise_id, workout_days: { id, week, completed_at } }); __FRESH_MF = muscle ratings
       // with their day. Without them these reads return the usual fixtures (whose days carry no finish time → ignored).
