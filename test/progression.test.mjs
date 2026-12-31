@@ -64,7 +64,7 @@ section('3. top of the rep range: the smallest safe weight step, inside the exis
   for (const k of ['pushed', 'good']) for (const to of [2, 1]) {
     const c = sug(curl, { weight: 70, reps: 15 }, 2, to, k);
     assert.deepEqual(ws(c), [70, 15], `curl 70×15 (top) @2 → @${to} [${k}]`);
-    assert.match(c.note, /too big to add automatically/);
+    assert.match(c.note, /more than the 5% the app adds in a week, so the weight holds here for safety/);   // PRG-07 wording
     assert.doesNotMatch(c.note, /\+1 rep/);
   }
   // never past the weekly or block caps

@@ -39,6 +39,8 @@ Last updated: November 20, 2026. This doc explains how the Woodhouse Lifts app b
 | 7 | 3 · 3 · 2 · 2 · 1 · 0 · light |
 | 8 | 3 · 3 · 2 · 2 · 1 · 1 · 0 · light |
 
+**At least 3 weeks for a new meso (PRG-08, owner decision 2026-12-30).** The builder has always offered 3–8 weeks. "Run it again" copied the old meso's length, so re-running an older 1–2-week meso (an import; a 2-week meso is 3 → 0 RIR with no light week) made a new short one. New mesos now get at least 3 weeks on every path (`newMesoWeeks`). Existing mesos keep their length and schedule. Imported and specialized programs are not changed: no current meso is under 3 weeks. A server-side minimum for new mesos belongs to the separate database-hardening proposal.
+
 (Before v1.31.0 the steps were spaced by rounding, which gave 4 weeks 3 · 1 · 0 and 8 weeks two 0-RIR weeks.) Effort styles (§2.5) and the Strength, Athleticism and Hybrid goals (§1.10–1.11) put floors on top of this schedule and are unchanged. Feedback never changes the prescribed RIR (§5.1). You don't log RIR: each set is saved at that week's prescription with the reps you actually did. This is a coaching choice, not a scientific requirement; RIR is an assumed target, not a measurement.
 
 ### 1.3 Load and rep range
@@ -616,12 +618,12 @@ Examples (sled 315 × 27 at 2 RIR → 1 RIR this week, step 5 lb): exercise Easy
 | Leg press 300 × 10 @ 2 | @ 2 | Pretty good / Pushed | 300 × 10 | **300 × 11** | "one more than last time at the same effort" |
 | Bench 185 × 10 @ 2 (top) | @ 2 | Pretty good / Pushed | 185 × 10 | **187.5 × 9** | "Top of the 6–10 range — a small weight step instead of another rep; 9 reps at the heavier weight" |
 | Bench 185 × 10 @ 2 (top) | @ 1 | Pushed my limit | 185 × 10 (note wrongly said "+1 rep") | **187.5 × 10** | "+2.5 lb, same reps — smallest step: you pushed your limit …" |
-| Curl 70 × 15 @ 2 (top) | @ 2 or @ 1 | Pretty good / Pushed | 70 × 15 (Pushed's note wrongly said "+1 rep") | 70 × 15 | "top of the 8–15 range — 75 lb is +7 %, too big to add automatically …" |
+| Curl 70 × 15 @ 2 (top) | @ 2 or @ 1 | Pretty good / Pushed | 70 × 15 (Pushed's note wrongly said "+1 rep") | 70 × 15 | "top of the 8–15 range — the next weight (75 lb) is +7 %, more than the 5% the app adds in a week, so the weight holds here for safety" |
 | Curl did 12 when 11 was suggested, @ 1 | @ 1 | Pretty good / Pushed | 70 × 12 | **70 × 13** | built on the 12 you actually did |
 | Curl 70 × 10 @ 2 | @ 2 | Pushed + performance down | 70 × 10 | 70 × 10 | "Same weight and reps — performance dropped last time; match last time before adding more" |
 | Curl 70 × 10 @ 2, reps flat or down | @ 2 | Pushed | 70 × 10 | 70 × 10 | "… your reps didn't go up / dropped last time …" |
 | Curl 70 × 10 @ 2 | any | Too much / joint pain 2+ / still beat up | 70 × 10 | 70 × 10 | "Holding — …" |
-| Leg press 45 × 14 @ 3 | @ 2 | Pretty good | 45 × 14 ("adding reps instead", but no rep) | **45 × 15** | "top of the 8–15 range — 47.5 lb is +6 %, too big to add automatically …": the effort step becomes the rep instead |
+| Leg press 45 × 14 @ 3 | @ 2 | Pretty good | 45 × 14 ("adding reps instead", but no rep) | **45 × 15** | "top of the 8–15 range — the next weight (47.5 lb) is +6 %, more than the 5% the app adds in a week, so the weight holds here for safety": the effort step becomes the rep instead |
 
 **What does not change:** saved targets, logged sets and reps, the RIR schedule, the weekly and block caps, the 2.5 lb grid, the light week, set counts, and "Easy". The suggestion is only a starting value: you log what you actually did, and next week builds on that.
 
@@ -1034,7 +1036,7 @@ Sources 25–31 back the in-app **Learn** pages (goal guides for strength, athle
 **1. Weight steps scale with the load (LOG-01, owner's choice).**
 - One step ≈ **2.5 % of the weight**, rounded down to your gym's increment (at least one increment), never bigger than your usual jump on that lift.
 - Automatic raises: **one step a week, two on a "faster" week, never more than +5 %**. There is no flat 5 lb limit any more.
-- If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and tells you what the heavier weight would take ("step up by hand when 15 feels easy — about 11 reps there"). Reps are never pushed past the range.
+- If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and says why ("top of the 8–15 range — the next weight (35 lb) is +17%, more than the 5% the app adds in a week, so the weight holds here for safety"). Reps are never pushed past the range. **PRG-07 (owner decision 2026-12-30):** the hold is kept, and its note no longer suggests stepping up by hand (before: "step up by hand when 15 feels easy — about 11 reps there"). Any change to the hold itself (e.g. allowing one bigger step at the top of the range) is a separate proposal.
 - Basis: the owner's history — reps held 94–97 % of the time on jumps ≤ 4 %, 27–39 % above it.
 
 | Last week | Next (normal week) | Why |

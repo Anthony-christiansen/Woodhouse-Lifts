@@ -122,6 +122,23 @@ section('PRG-06 (fixed): a plateau needs two separate WEEKS; repeated sessions i
   assert.equal(L.setAdjustment({ R: 0, L: 0, J: 0, P: 1, F: 0, priority: 'emphasize', stalls: L.stallWeeks([at(5, 2, 0), at(12, 3, 0), at(19, 4, 0)]) }).delta, 2);
 });
 
+section('PRG-07 (fixed wording): the safe hold at the top of the range stays, and never suggests a manual increase', () => {
+  const db = { name: 'DB Curl', load_type: 'weighted', equipment: 'Dumbbell', kind: 'isolation', muscle_group: 'Biceps', rep_min: 8, rep_max: 15, tags: [] };
+  for (const [from, to] of [[2, 2], [2, 1], [3, 1]]) {
+    const s = sug(db, { weight: 30, reps: 15 }, from, to, good);
+    assert.deepEqual(ws(s), [30, 15], 'held at the top of the range (35 lb is +17 %)');
+    assert.match(s.note, /the next weight \(35 lb\) is \+17%, more than the 5% the app adds in a week, so the weight holds here for safety/);
+    assert.ok(!/by hand|step up|go heavier/i.test(s.note), s.note);
+  }
+});
+
+section('PRG-08: a new meso has at least 3 weeks; existing short mesos keep their schedule', () => {
+  assert.equal(L.MIN_MESO_WEEKS, 3);
+  assert.deepEqual([1, 2, 3, 5, 8, 12].map(L.newMesoWeeks), [3, 3, 3, 5, 8, 12]);
+  assert.deepEqual(L.rirSchedule(2), L.rirSchedule(2), 'unchanged for existing 2-week mesos');
+  assert.ok(L.rirSchedule(3).length === 3 && L.rirForWeek(3, 3).deload, 'a 3-week meso ends with the light week');
+});
+
 section('PRG-05 (fixed): missing or unanswered feedback never earns the optional extra rep; protective answers still act', () => {
   const ex1 = { workload: 1, joint_pain: 0 };
   // was: addRep true and 70×10 @2 → 70×11 in each of these
