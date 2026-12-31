@@ -1158,6 +1158,45 @@ export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weekly
  * reps go to the top of the range and the note says what weight would match by hand.
  */
 export function suggestSet(args) {
+  return notEasierThanPushed(args, suggestSetGrid(args));
+}
+/**
+ * PRG-03 + #99 (owner decision 2026-12-30, Option B): "Pretty good" is never a less demanding set than "Pushed my
+ * limit" would be with the same inputs — compared by estimated effort at today's target RIR (load × (1 + (reps + RIR) /
+ * 30)), not by raw weight or reps. Pretty good takes the effort step as weight (load-progressed lifts) and Pushed as
+ * reps at the same weight; when the weight step is capped or rounded down (2.5 %/step, 5 %/week, the 2.5 lb grid), the
+ * weight alone can fall short of the step (185 × 10 @ 2 → 187.5 × 10 @ 1 is easier than 185 × 11 @ 1). Then the reps
+ * at Pretty good's weight rise until the effort matches (187.5 × 11), within the rep range and the +2-rep cap; if they
+ * can't, Pushed's set is used. A shortfall under a quarter of a rep is rounding noise and changes nothing. Every cap still applies; holds, the light week, week 1, the decline guard and other
+ * ratings are untouched; the prescribed RIR is unchanged.
+ */
+function notEasierThanPushed(args, r) {
+  const sp = args.speed?.speed || 'normal';
+  if (!r || sp !== 'normal' || r.guard || args.deload || args.firstWeek || args.jointHold || !args.prev || args.prev.reps == null
+    || r.weight == null || r.reps == null || args.targetRir == null || !(Number(args.targetRir) >= 0)) return r;
+  const p = suggestSetGrid({ ...args, speed: { ...(args.speed || {}), speed: 'slow', why: '' } });
+  if (!p || p.weight == null || p.reps == null) return r;
+  const ex = args.ex, rir = Number(args.targetRir), e = s => e1rm({ weight: Number(s.weight), reps: Number(s.reps), rir }, ex, args.bodyweight);
+  const eg = e(r), ep = e(p);
+  if (!(eg > 0) || !(ep > 0) || eg >= ep - 1e-9) return r;
+  const max = ex?.rep_max ?? 30, w0 = args.prev.weight != null ? Number(args.prev.weight) : null, pr = Number(args.prev.reps);
+  const load = effectiveLoad(Number(r.weight), ex?.load_type, args.bodyweight);
+  // the reps at Pretty good's weight that match Pushed's effort; a shortfall under a quarter of a rep is rounding noise
+  // (whole reps and weight steps), not an easier set — e.g. a 27-rep sled at 320 vs 315 × 28 is 0.1 rep apart
+  const raw = load > 0 ? 30 * (ep / load - 1) - rir : null;
+  if (raw != null && raw <= Number(r.reps) + 0.25) return r;
+  const need = raw != null ? Math.ceil(raw - 1e-9) : null;
+  const cap = Math.min(max, w0 != null && Number(r.weight) >= w0 ? pr + GUARD.maxRepJump : max);
+  const u = args.unit || 'lb';
+  if (need != null && need > Number(r.reps) && need <= cap) {
+    const add = w0 != null ? Math.round((Number(r.weight) - w0) * 100) / 100 : 0;
+    return { ...r, reps: need, note: add > 0 && ex?.load_type !== 'assisted' ? `+${add} ${u}, ${need} reps — the weight step was capped, so reps cover the rest of this week's effort step`
+      : `Same weight, ${need} reps — this week's effort step` };
+  }
+  return { ...p, note: `Same weight, ${p.reps} reps — this week's effort step as reps (the weight step available here is too small)` };
+}
+/** The suggestion on the 2.5 lb grid, before the PRG-03 effort match (tests compare the layers). */
+export function suggestSetGrid(args) {
   const r = suggestSetEngine(args);
   // v1.30.0: the engine's final weight on the 2.5 lb grid (pounds only; weighted and bodyweight-plus-load lifts;
   // assisted lifts keep their machine's assistance steps). See lbRecommended.

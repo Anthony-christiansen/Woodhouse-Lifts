@@ -63,7 +63,11 @@ for (const inc of [null, { lb: { other: 1, Dumbbell: 1 } }, { lb: { other: 5, Du
     const args = { prev, ex, unit: 'lb', targetRir: Math.floor(rnd() * 4), prevTargetRir: Math.floor(rnd() * 4), speed: L.liftSpeed(fb, fb),
       mode: L.progressionMode(trail, ex, 'lb'), mesoStart: rnd() < 0.5 ? Math.max(5, w0 - 10) : null, firstWeek: rnd() < 0.1, poorRecovery: rnd() < 0.1 };
     const before = JSON.stringify(args);
-    const e = L.suggestSetEngine(args), s = L.suggestSet(args);
+    // PRG-03: the grid layer is compared with the engine; the final suggestion keeps the grid's weight (or, when reps
+    // can't cover a capped step, last time's weight with Pushed's reps) and is never easier than it, by estimated effort
+    const e = L.suggestSetEngine(args), s = L.suggestSetGrid(args), f = L.suggestSet(args);
+    assert.ok(f.weight === s.weight || f.weight === Number(args.prev.weight), `PRG-03 keeps the grid's weight ${JSON.stringify({ s, f })}`);
+    if (args.targetRir != null) assert.ok(L.e1rm({ ...f, rir: args.targetRir }, args.ex) >= L.e1rm({ ...s, rir: args.targetRir }, args.ex) - 1e-9, `PRG-03 never easier than the grid layer ${JSON.stringify({ s, f })}`);
     assert.equal(JSON.stringify(args), before, 'the logged set is never changed');
     if (!e) { assert.equal(s, e); continue; }
     n++;
@@ -144,7 +148,7 @@ for (let i = 0; i < 20000; i++) {
   const ex = { load_type: 'weighted', equipment: pick(EQUIP), rep_min: 6, rep_max: 12, kind: 'compound' };
   const args = { prev: { weight: Math.round((20 + rnd() * 120) * 4) / 4, reps: 4 + Math.floor(rnd() * 12), rir: Math.floor(rnd() * 4) }, ex, unit: 'kg',
     targetRir: Math.floor(rnd() * 4), prevTargetRir: 3, speed: L.liftSpeed(null, null), mode: L.progressionMode([], ex, 'kg') };
-  assert.deepEqual(L.suggestSet(args), L.suggestSetEngine(args), 'kg: unchanged');
+  assert.deepEqual(L.suggestSetGrid(args), L.suggestSetEngine(args), 'kg: unchanged by the lb grid (PRG-03, a separate step, is checked in progression-audit)');
 }
 assert.equal(L.suggestSet({ prev: { weight: 60, reps: 10, rir: 3 }, ex: machine, unit: 'kg', targetRir: 2, prevTargetRir: 3, mode: { mode: 'load', step: 1.25 } }).weight, 61.25, 'kg keeps 1.25 kg steps');
 

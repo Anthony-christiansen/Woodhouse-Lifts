@@ -627,7 +627,12 @@ Examples (sled 315 × 27 at 2 RIR → 1 RIR this week, step 5 lb): exercise Easy
 
 **Tests:** `test/progression.test.mjs` (the owner's six scenarios plus "Pretty good ≥ Pushed" over every weight, rep and target combination; 6 of its 7 sections fail on 1.31.0), `test/e2e/pushed267.py` (the workout screen, per set; 5 of its 30 checks fail on 1.31.0), and the closed-loop simulation in `test/logic.test.mjs` (a plateaued lifter is not asked for a rep they keep missing).
 
-**Known limitation (unchanged, for a later review):** when the weekly cap trims a "Pretty good" weight raise on a two-RIR drop (67.5 → 70 lb machine, 10 reps @ 3 → @ 1), the suggestion keeps the same reps at the capped weight, a little less demanding than the drop asked for. "Pushed" in that case suggests 67.5 × 12.
+**Fixed in PRG-03 + #99 (owner decision 2026-12-30, Option B): "Pretty good" is never an easier set than "Pushed my limit".** The two are compared by **estimated effort** at today's target (load × (1 + (reps + RIR) / 30)), not by raw weight or reps. "Pretty good" takes the effort step as weight, and "Pushed my limit" takes it as reps at the same weight. When the cap or the 2.5 lb grid trims the weight step, the weight alone can fall short of the step. For example, 185 × 10 @ 2 → 187.5 × 10 @ 1 is easier than 185 × 11 @ 1, and the old known limitation, 67.5 × 10 @ 3 → 70 × 10 @ 1, is easier than 67.5 × 12.
+- **Rule:** the reps at Pretty good's weight rise until the effort matches: **187.5 × 11**, **70 × 11**, 100 × 10 @ 3 → **102.5 × 11** @ 1. This stays inside the rep range and the +2-rep cap. If that can't match, Pushed's set is used (same weight, more reps).
+- A shortfall under a quarter of a rep is rounding noise and changes nothing (a 27-rep sled at 320 lb vs 315 × 28).
+- Every cap still applies: about 2.5 % a step, ≤ 5 %/week, ≤ +20 % a block, and the 2.5 lb grid. The note says what happened: *"+2.5 lb, 11 reps — the weight step was capped, so reps cover the rest of this week's effort step"*.
+- **Unchanged:** holds, the light week, week 1, the decline guard (§2a), "Easy", "Too much", the RIR schedule and logged history.
+- Tested on machine, cable, barbell, dumbbell, bodyweight and assisted lifts, across loads, rep counts and RIR steps (test/progression-audit, test/progression §7).
 
 ### 4.5 Injury guardrails on increases and speed
 
