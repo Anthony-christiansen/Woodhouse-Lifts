@@ -255,6 +255,10 @@ export function flushOps() {
         continue;
       }
       if (!error) { oStore(k, oLoad(k).filter(x => x.id !== op.id)); continue; }
+      // PRG-01: a database without the "on plan" value (2) yet refuses it — save it as 1 instead (improving: ends a
+      // stall run, never adds sets) rather than losing the session's performance. Applying the migration removes this path.
+      if (error.code === '23514' && op.table === 'muscle_feedback' && op.values?.performance === 2 && /performance/.test(error.message || '')) {
+        oStore(k, oLoad(k).map(x => x.id === op.id ? { ...x, values: { ...x.values, performance: 1 } } : x)); continue; }
       if (!isPermanentErr(error)) return 'queued';               // no signal: keep everything, in order
       oStore(k, oLoad(k).filter(x => x.id !== op.id)); opFailed.add(op.id); qAddFailed({ op }, plainError(error), techDetail(error));
       toast(`A change saved on your phone was refused by the server and kept aside in Settings → Sync problems. ${plainError(error)}`, true);

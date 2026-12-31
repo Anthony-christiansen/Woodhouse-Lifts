@@ -844,8 +844,10 @@ export function combineTrends(trends) {
   if (!t.length) return null;
   // v1.18.0 (audit T1/T3): one lift up and another down is contradictory evidence, not a plateau — no rating.
   if (t.includes(1) && t.includes(-1)) return null;
-  const s = t.reduce((a, b) => a + b, 0);
-  return s > 0 ? 1 : s < 0 ? -1 : 0;
+  // PRG-01: an on-plan lift (2) adds no evidence either way — it counts as 0 in the sum; only when every lift was on
+  // plan is the muscle on plan. (One lift on plan and another flat is flat: that lift made no progress.)
+  const s = t.reduce((a, b) => a + (b === 2 ? 0 : b), 0);
+  return s > 0 ? 1 : s < 0 ? -1 : t.every(x => x === 2) ? 2 : 0;
 }
 
 /**
@@ -865,6 +867,48 @@ export function comparableTrend(curSets, prevSets, ex, bodyweight) {
 }
 
 /**
+ * PRG-01 (owner decision 2026-12-30): what one lift's session showed, judged against what was PRESCRIBED today — not
+ * only against last week with RIR credit (that scored doing exactly the plan on an RIR-drop week as "flat", a false
+ * stall that added sets). Outcomes:
+ *   'improving' — beat the prescription by about a rep or more (mean ≥ +2 % estimated strength over the planned sets);
+ *   'on_plan'   — did what was prescribed (within 1 %), and the prescription asked for progress (more reps or weight,
+ *                 or the effort step of a lower target RIR) or was a protective hold. Not evidence of extra capacity,
+ *                 not a plateau either;
+ *   'flat'      — matched last time when no progress was asked (e.g. the extra rep wasn't offered): no progress;
+ *   'short'     — fell short of a prescribed progression without dropping below last time: a missed opportunity;
+ *   'down'      — fell short AND the comparable strength estimate dropped (> 1 %) against last time.
+ * Saved per muscle as performance: improving → 1 (a stall run ends), on_plan → 2 (neutral: it neither counts toward
+ * nor ends a stall run — the plan only asked for effort, so it says nothing about a plateau), flat and short → 0
+ * (count toward a stall), down → −1. No comparison (new lift, rep gap > 5, mixed signals) → null. (A database without
+ * the 2 yet stores it as 1 — net.js — which ends the run instead: more conservative, never more sets.)
+ * cur / prev: completed sets [{ weight, reps, rir }] with RIR filled in; plan: today's suggestion per set index
+ * [{ weight, reps } | null]; hold: today's suggestion was a protective hold.
+ */
+export const OUTCOME_PERFORMANCE = { improving: 1, on_plan: 2, flat: 0, short: 0, down: -1 };
+export function sessionOutcome({ cur, prev, plan, ex, bodyweight, targetRir, prevTargetRir, hold = false }) {
+  const trend = comparableTrend(cur, prev, ex, bodyweight);
+  if (trend == null) return { outcome: null, performance: null };
+  const rir = targetRir != null ? Number(targetRir) : null;
+  const pairs = (cur || []).map((c, i) => [c, plan?.[i]]).filter(([c, p]) => c && c.reps != null && p && p.reps != null && p.weight !== undefined);
+  if (!pairs.length || rir == null) {   // nothing prescribed to compare with: last week's comparison, as before
+    const o = trend > 0 ? 'improving' : trend < 0 ? 'down' : 'flat';
+    return { outcome: o, performance: OUTCOME_PERFORMANCE[o] };
+  }
+  const e = s => e1rm({ weight: s.weight, reps: s.reps, rir }, ex, bodyweight);
+  const ratios = pairs.map(([c, p]) => { const a = e(c), b = e(p); return a != null && b ? a / b : null; }).filter(x => x != null);
+  if (!ratios.length) return { outcome: null, performance: null };
+  const ratio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+  const raw = s => e1rm({ weight: s.weight, reps: s.reps, rir: 0 }, ex, bodyweight);
+  const bestRaw = ss => Math.max(...ss.filter(x => x && x.reps != null).map(raw).filter(x => x != null));
+  const asked = (prevTargetRir != null && rir < Number(prevTargetRir)) || bestRaw(pairs.map(x => x[1])) > bestRaw(prev || []) * 1.001;
+  let o;
+  if (ratio >= 1.02) o = 'improving';
+  else if (ratio >= 0.99) o = asked || hold ? 'on_plan' : 'flat';
+  else o = trend === -1 ? 'down' : 'short';
+  return { outcome: o, performance: OUTCOME_PERFORMANCE[o], ratio: Math.round(ratio * 1000) / 1000 };
+}
+
+/**
  * v1.18.0 (audit T1): the unit of progression is the MUSCLE, across all its sessions in the order you did them —
  * not "the same day of the week". Counts the run of most recent comparable sessions where performance was flat or
  * down. A session with no comparison (new or swapped exercise, mixed signals, incomparable reps) ends the run, and
@@ -876,6 +920,24 @@ export function stallRun(sessions) {
   let n = 0;
   for (let i = s.length - 1; i >= 0; i--) { const f = s[i].performance; if (f == null || f > 0) break; n++; }
   return n;
+}
+/**
+ * PRG-06 (owner decision 2026-12-30): a plateau needs evidence from SEPARATE training weeks. The same run as stallRun
+ * (most recent sessions of the muscle, any day, flat/short or down; an improvement or a missing comparison ends it, an
+ * on-plan session (2) is passed over; light weeks skipped), but it returns how many different meso weeks that run covers. Two flat
+ * sessions in one week (Monday and Thursday) are one week of evidence, not two.
+ * sessions: [{ at, performance, deload, week }]. A session without a week counts as its own week (older callers).
+ */
+export function stallWeeks(sessions) {
+  const s = [...sessions].filter(x => x.at && !x.deload).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const weeks = new Set();
+  for (let i = s.length - 1; i >= 0; i--) {
+    const f = s[i].performance;
+    if (f === 2) continue;   // on plan: no evidence either way — the run passes through it (PRG-01)
+    if (f == null || f > 0) break;
+    weeks.add(s[i].week != null ? `w${s[i].week}` : `s${i}`);
+  }
+  return weeks.size;
 }
 
 // Doc §4 — load increments.
@@ -1525,14 +1587,17 @@ export function setAdjustment({ R, L, J, P, F, priority = 'emphasize', stalls = 
     // v1.16.0 (audit T3): one session is weak evidence. Sets are added only after a repeated, comparable stall with
     // good recovery — never because soreness was zero or the pump was low on their own, never while performance is
     // still improving, and not the week right after sets were added (let that change show first).
+    // PRG-01: doing what was prescribed (on plan, 2) is not a plateau — this session adds nothing by itself.
+    if (F === 2) return { delta: 0, rule: 16, why: 'you did what was planned and recovery was good — sets held' };
     if (F === 1) return { delta: 0, rule: 9, why: 'performance improved and recovery was good, so no extra volume is needed yet' };
     if (F == null) return { delta: 0, rule: 11, why: 'no earlier session to compare performance with yet — sets held until there is' };
     if (justAdded) return { delta: 0, rule: 12, why: 'sets were just added — holding a week to see what that does first' };
-    if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'performance was flat once — that isn’t a plateau yet; one set is added if it happens again' };
-    if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but performance stalled twice in a row — one set added' };
+    // PRG-06: stalls = separate WEEKS with no progress (stallWeeks), not sessions.
+    if (stalls == null || stalls < 2) return { delta: 0, rule: 13, why: 'no progress in one week only — that isn’t a plateau yet; one set is added if it happens again next week' };
+    if (priority === 'grow') return { delta: 1, rule: 10, why: 'recovery was good but there was no progress in two separate weeks — one set added' };
     // Emphasize: +2 only after a longer stall (3+), full recovery, an easy workload, a pump actually rated low, and no joint discomfort.
     const two = stalls != null && stalls >= 3 && R === 0 && L === 0 && P != null && P <= 1 && J === 0;
-    return { delta: two ? 2 : 1, rule: 6, why: two ? 'performance stalled 3 sessions running with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but performance stalled again — one set added' };
+    return { delta: two ? 2 : 1, rule: 6, why: two ? 'no progress in 3 separate weeks with full recovery, an easy workload and low pump — two sets added' : 'recovery was good but there was no progress in two separate weeks — one set added' };
   }
   return { delta: 0, rule: 7, why: 'recovery and workload were in the normal range — sets held' };
 }

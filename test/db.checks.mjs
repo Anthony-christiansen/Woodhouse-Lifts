@@ -550,6 +550,19 @@ export async function runChecks(db) {
 
   }
 
+  // ---- PRG-01 (owner decision 2026-12-30): performance 2 = "on plan" is allowed; anything outside −1..2 still refused
+  {
+    const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week) values ('PRG01', 2, 1) returning id`))[0].id;
+    const d = (await as(db, A, `insert into public.workout_days (mesocycle_id, week, day_index, label) values ($1, 1, 1, 'D') returning id`, [m]))[0].id;
+    await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, performance) values ($1, 'Back', 2)`, [d]);
+    assert.equal((await as(db, A, `select performance from public.muscle_feedback where workout_day_id = $1 and muscle_group = 'Back'`, [d]))[0].performance, 2, 'PRG-01: on plan (2) saved');
+    await assert.rejects(as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, performance) values ($1, 'Chest', 3)`, [d]), /muscle_feedback_performance_check/);
+    await assert.rejects(as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, performance) values ($1, 'Chest', -2)`, [d]), /muscle_feedback_performance_check/);
+    for (const v of [-1, 0, 1, null]) await as(db, A, `insert into public.muscle_feedback (workout_day_id, muscle_group, performance) values ($1, 'Chest', $2)
+      on conflict (workout_day_id, muscle_group) do update set performance = excluded.performance`, [d, v]);
+    console.log('PRG-01: performance −1, 0, 1, 2 and empty saved; 3 and −2 refused');
+  }
+
   // ---- v1.22.1 (audit 2026-12-08 F03): changing only a muscle's joint pain leaves every other column exactly as it was
   {
     const m = (await as(db, A, `insert into public.mesocycles (name, weeks, days_per_week) values ('F03', 2, 1) returning id`))[0].id;
