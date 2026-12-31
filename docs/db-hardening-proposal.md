@@ -1,6 +1,10 @@
-# Proposal: progression hardening in the database (audit 2026-12-30, PRG-11)
+# Progression hardening in the database (audit 2026-12-30, PRG-11)
 
-**Status: proposal only.** The migration is in the repository so it can be tested, but it is **not applied** to production. Applying it needs the owner's separate approval. It is kept apart from the progression fixes (PRG-01 to PRG-08).
+**Status: applied to production on 2026-12-31** with the owner's approval (stage 2 of the progression rollout, before the 1.35.1 release).
+- Production migration history: version `20261231031812`, name `progression_hardening`. Like every migration since `carry_from_week`, it's matched to this file by name; the timestamp is when it was applied by hand. No workflow applies migrations.
+- The text production stored for it is byte-identical to this file (md5 `5d699bcef71f0da925e95c566fec2598`). The file's header still says "proposal — not applied", because that is the exact text that was applied; this note supersedes it.
+- The live function's md5 is `a57f8ee8e5ca9e81ea96a9ffde575770`. Before this migration it was `e7097729cf8bd09f9e3bbe771feef13c`, which the rollback file restores.
+- The sections below are the design as approved.
 
 ## What it changes
 

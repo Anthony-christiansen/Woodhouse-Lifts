@@ -1,4 +1,4 @@
-// PROPOSAL (audit 2026-12-30, PRG-11): real-PostgreSQL tests of 20261231000000_progression_hardening.sql.
+// Applied to production 2026-12-31 (audit 2026-12-30, PRG-11): real-PostgreSQL tests of 20261231000000_progression_hardening.sql.
 // A throwaway PostgreSQL cluster, every migration applied, synthetic accounts only. apply_feedback_adjustment:
 //   H1  refuses target_rir in a change (feedback never changes the prescribed RIR) — nothing is changed
 //   H2  refuses a set change of more than ±2 on a lift, or more than +2 added in one adjustment — nothing is changed

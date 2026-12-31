@@ -55,7 +55,7 @@ jobs:
       - name: Real PostgreSQL tests (drill delete / undo / answers, 1.34.0)
         # A delete removes only the version the phone showed; races on two connections; isolation; no migration.
         run: PG_BIN=$(dirname $(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)) REQUIRE_PG=1 node test/pg.drills.mjs
-      - name: Real PostgreSQL tests (progression hardening proposal, PRG-11)
+      - name: Real PostgreSQL tests (progression hardening, PRG-11)
         # apply_feedback_adjustment refuses target_rir and set jumps over ±2 / +2; app changes still accepted; rollback.
         run: PG_BIN=$(dirname $(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)) REQUIRE_PG=1 node test/pg.hardening.mjs
 
