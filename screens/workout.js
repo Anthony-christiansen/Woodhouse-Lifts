@@ -365,7 +365,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   // set below it (then the top set), never to a later set by array position
   const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? L.prevSetFor(p.sets, i + 1) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
-  const repsFor = (we, i, weight) => deload ? null : L.repsAtLoad({ prev: baseFor(we, i), ex: we.exercises, weight,
+  const targetFor = (we, i, weight) => deload ? null : L.manualRepsTarget({ prev: baseFor(we, i), ex: we.exercises, weight,
     targetRir: we.target_rir, prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD() });
   const windowFor = we => deload ? null : L.weightRange({ prev: baseFor(we, 0), ex: we.exercises, targetRir: we.target_rir,
     prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD(), unit: unit() });
@@ -829,7 +829,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       if (markDone && rIn.value === '' && rIn.dataset.sug && !row.classList.contains('done')) { rIn.value = rIn.dataset.sug; labelCheck(we, row); updateDirs(we, row); }
       const weight = wIn.value === '' ? null : Number(wIn.value), reps = rIn.value === '' ? null : Number(rIn.value);
       const done = want != null ? want : markDone ? !row.classList.contains('done') : row.classList.contains('done');
-      if (markDone && done && reps == null) return toast('Enter reps first', true);
+      if (markDone && done && reps == null) { rIn.focus(); return toast('Enter reps first', true); }
       if (markDone && done && weight == null && we.exercises.load_type === 'weighted') return toast('Enter the weight first', true);
       if (!markDone && weight == null && reps == null) return;
       const payload = payloadFor(done);
@@ -872,16 +872,14 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     row.querySelectorAll('.dir').forEach(el => el.onclick = e => { if (!el.title) return; e.preventDefault(); e.stopPropagation(); toast(el.title, false, 3000); });
     row.querySelectorAll('input').forEach(i => { i.oninput = () => { i.classList.remove('sug'); if (i.dataset.f === 'weight') { i.dataset.typed = '1'; retarget(we, row); } updateDirs(we, row); }; i.onchange = () => save(false); });
     row.querySelector('[data-f="weight"]').addEventListener('change', () => {
-      const wIn = row.querySelector('[data-f="weight"]'), r = repsFor(we, +row.dataset.idx - 1, wIn.value);
+      const wIn = row.querySelector('[data-f="weight"]'), r = targetFor(we, +row.dataset.idx - 1, wIn.value);
       const last = baseFor(we, +row.dataset.idx - 1), lastW = last?.weight != null ? Number(last.weight) : null;   // already in display units
-      const odd = L.weightSanity(lastW, wIn.value);
-      wIn.classList.toggle('odd', !!odd);
-      const jump = !odd && lastW > 0 && we.exercises.load_type === 'weighted' ? (+wIn.value - lastW) / lastW : 0;
-      if (odd) toast(`${fmtNum(+wIn.value)} ${unit()} is ${odd.kind === 'high' ? 'way more' : 'way less'} than last time (${fmtNum(lastW)} ${unit()}) — typo? It still saves if it's right.`, true);
-      else if (jump > 0 && +wIn.value > L.safeMax(lastW, we.exercises, unit()) + 1e-9)
-        toast(`Manual bump: +${fmtNum(+wIn.value - lastW)} ${unit()} over last week (${fmtNum(lastW)} → ${fmtNum(+wIn.value)} ${unit()}). Auto increases stop at ${fmtNum(L.safeMax(lastW, we.exercises, unit()))} — bigger jumps cost reps and raise injury risk. It still saves if you go for it.`, true);
-      else if (r?.outside) toast(r.outside === 'heavy' ? `Heavy for this lift — matching last time needs only ~${r.lo} reps (range ${we.exercises.rep_min}–${we.exercises.rep_max})`
-        : `Light for this lift — you'd need ~${r.lo} reps to match last time (range ${we.exercises.rep_min}–${we.exercises.rep_max})`, true);
+      // Weight/reps audit (owner 2026-12-31): the automatic ~5 % cap is not a rule against choosing more yourself, so a
+      // routine step (40 → 42.5, 200 → 210) gets no warning. Only a likely typo or a genuinely big jump gets a note.
+      const wn = L.manualWeightNote(lastW, wIn.value, we.exercises, unit());
+      wIn.classList.toggle('odd', wn?.kind === 'high' || wn?.kind === 'low');
+      if (wn) toast(wn.text, wn.kind !== 'big', 4000);
+      else if (r?.note) toast(r.note, false, 4000);
       // carry the new weight to later open sets that are still on the suggested weight — or empty (v1.21.20, owner
       // report: an exercise with no history had nothing suggested, so nothing carried). A weight you typed yourself on a
       // later set, and a finished set, are never touched. Carried weights stay "suggested", so they keep following.
@@ -895,8 +893,12 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   function retarget(we, row) {
     const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
     if (row.classList.contains('done') || wIn.value === '') return;
-    const r = repsFor(we, +row.dataset.idx - 1, wIn.value); if (!r) return;
-    rIn.placeholder = `${r.lo}–${r.hi}`; rIn.dataset.sug = r.lo;
+    const r = targetFor(we, +row.dataset.idx - 1, wIn.value); if (!r) return;
+    // Weight/reps audit (owner 2026-12-31): an estimate outside the rep range is never shown as the target or logged by
+    // ✓ — the box shows the prescribed range and ✓ asks for the reps you did. Typed reps are never touched.
+    rIn.placeholder = r.placeholder;
+    if (r.sug != null) rIn.dataset.sug = r.sug; else delete rIn.dataset.sug;
+    labelCheck(we, row);
   }
   function wireCardio(we, row) {
     // v1.21.12 (QA 1.21.11 P1): same durable path as lifting sets — a change or ✓ made while a save is in flight goes
