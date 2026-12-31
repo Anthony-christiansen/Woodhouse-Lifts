@@ -54,6 +54,13 @@ function builder(table) {
       if (table === 'mesocycles' && window.__MESOS) data = window.__MESOS;   // test hook
       if (table === 'profiles' && window.__PROFILE) data = data.map(x => ({ ...x, ...window.__PROFILE }));   // test hook
       if (table === 'muscle_feedback' && window.__FB) data = window.__FB;   // test hook
+      // PRG-02 test hooks: the meso-wide reads for the most recent ratings (any day). __FRESH_WE = finished lift rows of
+      // this meso with their day ({ id, exercise_id, workout_days: { id, week, completed_at } }); __FRESH_MF = muscle ratings
+      // with their day. Without them these reads return the usual fixtures (whose days carry no finish time → ignored).
+      if (table === 'workout_exercises' && window.__FRESH_WE && /^id, exercise_id, workout_days!inner\(id, week, completed_at/.test(sel)) data = window.__FRESH_WE;
+      if (table === 'muscle_feedback' && window.__FRESH_MF && /^\*, workout_days!inner\(id, week, completed_at/.test(sel)) data = window.__FRESH_MF;
+      if (window.__FRESH_ERR && ((table === 'workout_exercises' && /^id, exercise_id, workout_days!inner\(id, week, completed_at/.test(sel)) || (table === 'muscle_feedback' && /^\*, workout_days!inner\(id, week, completed_at/.test(sel))))
+        return Promise.resolve({ data: null, error: { message: 'boom' } }).then(res, rej);   // PRG-02 test hook: those reads fail
       if (table === 'workout_days' && window.__DONE_THROUGH) data = data.map(d => d.week <= window.__DONE_THROUGH ? { ...d, started_at: '2026-11-10', completed_at: '2026-11-10T18:00:00Z' } : d);   // test hook
       if (table === 'workout_days' && window.__DAYS_PATCH) data = data.map(window.__DAYS_PATCH);   // test hook: change day states
       if (table === 'workout_exercises' && /mesocycles\(weeks, name\)/.test(sel)) data = window.__CARRY || data.map(w => w.workout_days ? { ...w, workout_days: { ...w.workout_days, mesocycle_id: 'mPrev', mesocycles: { weeks: 5, name: 'Previous Meso' } } } : w);   // test hook: week 1's carry-over from the last meso

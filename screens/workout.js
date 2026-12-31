@@ -269,6 +269,28 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     }
     for (const id of Object.keys(staleCarry)) if (prev[id]) delete staleCarry[id];
   }
+  // PRG-02 (owner decision 2026-12-30): today's hold / slow / extra-rep decision uses the most recent ANSWERED rating
+  // for each exercise and each muscle from any finished session of this meso — another day this week, or the recovery
+  // answer just given at today's check-in — not only the same day last week. The weight and rep baseline above is
+  // unchanged (same day last week). A failed read falls back to the same-day ratings, never blocks the workout.
+  const freshEx = {}, freshM = {};
+  {
+    const ids = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercise_id))];
+    const okDay = d => d && d.completed_at && d.id !== day.id && d.week <= day.week;
+    const exRows = ids.length ? await sb.from('workout_exercises').select('id, exercise_id, workout_days!inner(id, week, completed_at, mesocycle_id)')
+      .eq('workout_days.mesocycle_id', meso.id).in('exercise_id', ids).not('workout_days.completed_at', 'is', null).then(r => r.error ? [] : r.data || [], () => []) : [];
+    const exDone = exRows.filter(x => okDay(x.workout_days));
+    const exFbRows = exDone.length ? await sb.from('exercise_feedback').select('workout_exercise_id, workload, joint_pain').in('workout_exercise_id', exDone.map(x => x.id))
+      .then(r => r.error ? [] : r.data || [], () => []) : [];
+    Object.entries(L.latestRatings(exFbRows.map(f => { const x = exDone.find(w => w.id === f.workout_exercise_id);
+      return x && { ...f, key: x.exercise_id, at: x.workout_days.completed_at }; }), r => r && (r.workload != null || r.joint_pain != null)))
+      .forEach(([k, v]) => { freshEx[k] = v; });
+    const mRows = muscles.length ? await sb.from('muscle_feedback').select('*, workout_days!inner(id, week, completed_at, mesocycle_id)')
+      .eq('workout_days.mesocycle_id', meso.id).in('muscle_group', muscles).not('workout_days.completed_at', 'is', null).then(r => r.error ? [] : r.data || [], () => []) : [];
+    Object.entries(L.latestRatings(mRows.filter(f => okDay(f.workout_days)).map(f => ({ ...f, key: f.muscle_group, at: f.workout_days.completed_at }))))
+      .forEach(([k, v]) => { freshM[k] = v; });
+  }
+  const exFbFor = id => freshEx[id] || prevExFb[id], mFbFor = m => freshM[m] || prevFb[m];
   // Per-lift status from earlier sessions (today excluded) → flag + recommendation on the lift (doc §6.1).
   const liftIdsToday = [...new Set(wes.filter(w => !isCardio(w)).map(w => w.exercise_id))];
   const insights = await liftInsights(liftIdsToday, { excludeSessions: wes.map(w => w.id), meso: meso.id,
@@ -355,9 +377,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     return L.suggestSet({ prev: base, ex: we.exercises, targetRir: we.target_rir, prevTargetRir: p.rir, deload, deloadExposure: deloadExposure(we),
       unit: unit(), mode: modeFor(we),
       shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
-      speed: L.liftSpeed(prevExFb[we.exercise_id], prevFb[we.exercises.muscle_group]),
+      speed: L.liftSpeed(exFbFor(we.exercise_id), mFbFor(we.exercises.muscle_group)),
       declining: L.declining((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { inc: L.increment(we.exercises, unit()) }),
-      poorRecovery: prevFb[we.exercises.muscle_group]?.soreness === 3,   // owner review: recovery outranks the minimum reps
+      poorRecovery: mFbFor(we.exercises.muscle_group)?.soreness === 3,   // owner review: recovery outranks the minimum reps
       mesoStart: day.week > 1 && trail[we.exercise_id]?.[0] ? W(trail[we.exercise_id][0].weight) : null, firstWeek: day.week === 1 });
   };
   const lastOfMuscle = {}; wes.forEach(w => lastOfMuscle[isCardio(w) ? 'Cardio' : w.exercises.muscle_group] = w.id);

@@ -965,6 +965,9 @@ export function progressionSpeed(fb) {
   // reps instead, while the prescribed RIR follows the schedule.
   if (fb.soreness === 3) return { speed: 'hold', why: 'you were still beat up from last time' };
   if (fb.performance === -1 && fb.soreness != null && fb.soreness >= 2) return { speed: 'hold', why: 'performance dropped and recovery was poor' };
+  // PRG-05 (owner decision 2026-12-30): a measured drop with the recovery question unanswered is not cleared for a
+  // normal step either — the smaller one ("reps before weight"); the prescribed RIR is unchanged.
+  if (fb.performance === -1 && fb.soreness == null) return { speed: 'slow', why: 'performance dropped and recovery wasn’t recorded' };
   if (fb.workload === 2) return { speed: 'slow', why: 'you pushed your limit last time' };
   // Faster (a bigger-than-normal weight jump) only when the workload was too easy AND the muscle never got sore
   // and no joint pain at all — otherwise one normal step (v1.9.1, the owner's rule).
@@ -1000,10 +1003,15 @@ export function liftSpeed(exFb, muscleFb) {
   const s = liftSpeedCore(exFb, muscleFb);
   if (s.speed !== 'normal' && s.speed !== 'slow') return s;
   const src = exFb && exFb.workload != null ? exFb : muscleFb;
-  const addRep = !!src && [0, 1, 2].includes(src.workload) && src.joint_pain === 0 && (muscleFb?.joint_pain ?? 0) === 0
-    && muscleFb?.performance !== -1 && muscleFb?.soreness !== 3;
+  // PRG-05 (owner decision 2026-12-30): missing feedback is never evidence FOR the optional extra rep. It needs the
+  // muscle's rating to exist with the recovery question answered and an answered "no joint pain" (before, a missing
+  // muscle row or an unanswered recovery counted as fine). Protective answers still hold or slow the lift as before.
+  const recorded = !!muscleFb && muscleFb.soreness != null && muscleFb.joint_pain != null;
+  const addRep = !!src && [0, 1, 2].includes(src.workload) && src.joint_pain === 0 && recorded && muscleFb.joint_pain === 0
+    && muscleFb.performance !== -1 && muscleFb.soreness !== 3;
   const noAddWhy = addRep ? null : muscleFb?.performance === -1 ? 'performance dropped last time'
-    : (src?.joint_pain ?? 0) >= 1 || (muscleFb?.joint_pain ?? 0) >= 1 ? 'some joint discomfort last time' : null;
+    : (src?.joint_pain ?? 0) >= 1 || (muscleFb?.joint_pain ?? 0) >= 1 ? 'some joint discomfort last time'
+    : src && !recorded ? 'recovery wasn’t recorded last time' : null;
   return { ...s, addRep, noAddWhy };
 }
 function liftSpeedCore(exFb, muscleFb) {
@@ -1332,6 +1340,24 @@ export function declining(trail, ex, ctx = {}) {
   const ta = Number(a.targetRir ?? a.rir), tb = Number(b.targetRir ?? b.rir);
   if (!(Number(b.weight) <= Number(a.weight) + inc / 2 && tb <= ta)) return null;
   return Number(b.reps) < Number(a.reps) ? 'down' : Number(b.reps) === Number(a.reps) ? 'flat' : null;
+}
+/**
+ * PRG-02 (owner decision 2026-12-30): the ratings that decide today's hold / slow / extra rep are the most recent
+ * ANSWERED ones for that exercise and that muscle, from any finished session of this meso (any day of the week,
+ * including the recovery answer just given at today's check-in), by the time the session was finished — not only the
+ * same day last week. A newer answered rating replaces an older one, so an old pain report does not persist once a
+ * newer rating shows recovery; an unanswered (missing) rating never replaces an answered one. The weight and rep
+ * BASELINE still comes from the same day last week (previousSessions); only the recovery signals are freshened.
+ * rows: [{ key, at (ISO finished time), ...rating }]; answered(row) says whether the row holds an answer.
+ * Returns { key: row } with the newest answered row per key.
+ */
+export function latestRatings(rows, answered = r => r && (r.workload != null || r.joint_pain != null || r.soreness != null)) {
+  const out = {};
+  for (const r of rows || []) {
+    if (!r?.key || !r.at || !answered(r)) continue;
+    if (!out[r.key] || String(r.at) > String(out[r.key].at)) out[r.key] = r;
+  }
+  return out;
 }
 /** Review R75-02b: last week's set for today's set n (1-based) — the same set_index; if that slot wasn't logged, the
  *  nearest logged set below it; with none below, the top (first) logged set. Never an unlogged slot. */
