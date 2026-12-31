@@ -1,6 +1,6 @@
-# Progression fixes: release plan (draft for the owner's approval)
+# Progression fixes: release plan
 
-Status 2026-12-30: **nothing is merged, deployed or migrated.** Production is unchanged (1.35.0, main 2543573). This plan covers the stacked progression PRs (#106 → #107 → #108 → #109 → #110 → #111 → #113) and the two migrations:
+Status 2026-12-31: **carried out with the owner's approval.** Migration A applied and verified, then B, then #106 → #111 and #113 merged (main 9705bb5), then the 1.35.1 release. (Plan as approved on 2026-12-30 below.) This plan covers the stacked progression PRs (#106 → #107 → #108 → #109 → #110 → #111 → #113) and the two migrations:
 - **A** `20261230000000_performance_on_plan.sql` (in #108)
 - **B** `20261231000000_progression_hardening.sql` (in #112, based on main)
 

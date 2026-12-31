@@ -12,6 +12,29 @@ Versions follow **MAJOR.MINOR.PATCH**:
 
 ---
 
+## 1.35.1 — 2026-12-31 · Progression corrections: sets rise for real progress, not for doing the plan
+
+**For people using the app**
+- **Doing what was prescribed is "on plan".** Hitting today's suggestion in a block where the target effort rises each week no longer counts as a plateau, so it no longer adds sets. Sets are held instead.
+- **A plateau needs two separate weeks.** A muscle trained on Monday and Thursday no longer "stalls twice" in one week. A genuine plateau still adds a set after two separate weeks (and two after three weeks on Emphasize, with full recovery).
+- **A drop isn't a plateau.** When performance falls, sets are held, and the note says why. They can rise again once performance holds level for two separate weeks.
+- **A repeated drop eases the weight.** Two weeks of falling estimated strength on a lift hold the weight; three weeks take it one step lighter. The prescribed RIR never changes.
+- **Your latest feedback counts.** A recent joint-pain report, "Too much", "Pushed my limit" or "still beat up" holds or slows the lift on any day this block, not just the same day next week. A newer answered rating replaces an older one.
+- **Unanswered questions never earn extra.** The optional extra rep needs answered recovery and joint-pain questions.
+- **"Pretty good" is never easier than "Pushed my limit"** for the same set (issue #99).
+- Clearer wording on the training notes, and new programs need at least 3 weeks.
+
+**Underneath**
+- Database (applied 2026-12-31, before this release, after owner approval):
+  - `20261230000000_performance_on_plan`: the muscle rating can store 2 ("on plan").
+  - `20261231000000_progression_hardening`: the recovery adjustment refuses RIR changes, set changes over ±2 per lift or +2 in all, and a light week above the last hard week.
+  - No stored row changed. Logged sets, RIR targets, feedback and programs are untouched.
+- Older app versions stay safe on the new database: they read "on plan" like "improving" and never add sets for it.
+- Weights, reps, the prescribed RIR schedule and holds work as before, apart from the changes above. Hybrid still never adds sets.
+- Cache key v=121.
+
+---
+
 ## 1.35.0 — 2026-12-24 · Workout header: week, progress bar and save state at a glance (workout UI cleanup, PR 1)
 
 **For people using the app**
