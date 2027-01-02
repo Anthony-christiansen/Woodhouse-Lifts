@@ -241,7 +241,7 @@ section('PRG-04 (fixed): reps falling 12 → 10 → 9 → 8 while the weight ris
     let prev = { weight: 100, reps: actual[0], rir: sched[0] }; const trail = [{ week: 1, weight: 100, reps: actual[0], rir: sched[0], targetRir: sched[0], completed: true }], got = [];
     for (let i = 1; i < sched.length; i++) {
       const s = L.suggestSet({ prev, ex: e, targetRir: sched[i], prevTargetRir: sched[i - 1], unit: 'lb', speed, mode: L.progressionMode(trail, e, 'lb'),
-        declining: L.declining(trail, e, { inc: 2.5 }), slide: L.slide(trail, e), mesoStart: 100 });
+        declining: L.declining(trail, e, { inc: 2.5 }), slide: L.slide(trail, e), mesoStart: 100, fastOk: L.fastEvidence(trail, e, { inc: 2.5 }) });
       got.push({ w: s.weight, r: s.reps, note: s.note || '', rir: sched[i] });
       prev = { weight: s.weight, reps: actual[i], rir: sched[i] };
       trail.push({ week: i + 1, weight: s.weight, reps: actual[i], rir: sched[i], targetRir: sched[i], completed: true });
@@ -259,7 +259,8 @@ section('PRG-04 (fixed): reps falling 12 → 10 → 9 → 8 while the weight ris
   assert.ok(p.slice(2).every(x => x.w <= 100), JSON.stringify(p));
   // (105 × 9 @ 2 = 143.5, 110 × 7 @ 1 = 139.3: two credited declines after the "Easy" jumps)
   const ez = run({ speed: 'fast', why: 'it felt easy' }, [12, 9, 7, 6, 6]);
-  assert.deepEqual(ez.map(x => x.w).slice(0, 2), [105, 110], 'the "Easy" jumps before any decline');
+  // WL-003 (D3): "Easy" alone no longer gives the faster step — it needs logged improvement, and these reps fell (was 105, 110)
+  assert.deepEqual(ez.map(x => x.w).slice(0, 2), [102.5, 105], 'no faster step without logged improvement');
   assert.ok(ez.slice(2).every((x, i) => x.w <= ez[i + 1].w), 'after two declines the weight never rises: ' + JSON.stringify(ez.map(x => x.w)));
   assert.match(ez[2].note, /dropped 2 weeks running/);
   // a protective hold (joint pain) keeps its own rule: same weight and reps as last time

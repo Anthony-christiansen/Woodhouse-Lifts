@@ -1078,7 +1078,9 @@ const SPEED_ORDER = { hold: 0, slow: 1, normal: 2, fast: 3 };
  */
 export function liftSpeed(exFb, muscleFb) {
   const s = liftSpeedCore(exFb, muscleFb);
-  if (s.speed !== 'normal' && s.speed !== 'slow') return s;
+  // WL-003: 'fast' also carries addRep, because a faster step without logged evidence becomes a normal one — and an
+  // "Easy" lift must never get less than a "Pretty good" one (the extra rep at the same RIR).
+  if (s.speed !== 'normal' && s.speed !== 'slow' && s.speed !== 'fast') return s;
   const src = exFb && exFb.workload != null ? exFb : muscleFb;
   // PRG-05 (owner decision 2026-12-30): missing feedback is never evidence FOR the optional extra rep. It needs the
   // muscle's rating to exist with the recovery question answered and an answered "no joint pain" (before, a missing
@@ -1112,13 +1114,63 @@ function liftSpeedCore(exFb, muscleFb) {
   return SPEED_ORDER[cap.speed] < SPEED_ORDER[e.speed] ? cap : e;
 }
 export const GUARD = { weeklyPct: AUTO_MAX_PCT, mesoPct: 0.20, maxRepJump: 2 };
-/** Biggest automatic weekly raise from w0 (v1.23.1, owner choice): one ~2.5 % step (two on a "faster" week) and never
- *  more than +5 %. When even one available increment is more than 5 %, there is no automatic raise (w0): add reps. */
+/** WL-002 (owner decisions 2027-01-02, D2): no automatic recommendation raises a weight by more than 5 lb, in pounds
+ *  or kilograms. In kg that is the strict equivalent, 5 × 0.45359237 = 2.26796 kg — so +2.5 kg (5.51 lb) is never
+ *  automatic. The raise is rounded DOWN to whole equipment increments: 1.25 kg plates → +1.25 kg, 2 kg dumbbells →
+ *  +2 kg; an increment bigger than the ceiling (a 2.5 kg or 10 lb custom step) gives no automatic raise — reps
+ *  progress instead. Weights you type yourself are never capped. For a dumbbell lift the number is per dumbbell (D1). */
+export const AUTO_MAX_ABS = { lb: 5, kg: 5 * 0.45359237 };
+export const absMaxRaise = (ex, unit) => {
+  const inc = increment(ex, unit);
+  return Math.floor(AUTO_MAX_ABS[unit === 'kg' ? 'kg' : 'lb'] / inc + 1e-9) * inc;
+};
+/** Biggest automatic weekly raise from w0: one ~2.5 % step (two on a cleared "faster" week, see fastEvidence), never
+ *  more than +5 % (v1.23.1) and never more than +5 lb / 2.268 kg (WL-002). When even one available increment is over
+ *  those limits, there is no automatic raise (w0): add reps. */
 export function safeMax(w0, ex, unit, fast = false) {
   const inc = increment(ex, unit), w = Number(w0) || 0;
   const pctCap = Math.floor(w * (1 + GUARD.weeklyPct) / inc + 1e-9) * inc;
-  const out = Math.min(pctCap, w + (fast ? 2 : 1) * loadStep(w, ex, unit));
+  const out = Math.min(pctCap, w + absMaxRaise(ex, unit), w + (fast ? 2 : 1) * loadStep(w, ex, unit));
   return out > w ? Math.round(out * 100) / 100 : w;
+}
+/** Which limit stops an automatic raise from w0 ('abs' = the 5 lb ceiling, 'pct' = the 5 % weekly limit), for notes. */
+export function raiseLimit(w0, ex, unit) {
+  const inc = increment(ex, unit), w = Number(w0) || 0;
+  return absMaxRaise(ex, unit) < inc - 1e-9 || w + absMaxRaise(ex, unit) <= Math.floor(w * (1 + GUARD.weeklyPct) / inc + 1e-9) * inc ? 'abs' : 'pct';
+}
+/**
+ * WL-003 (owner decisions 2027-01-02, D3 and D4): the accelerated ("faster") step — the bigger of the two automatic
+ * raises — needs evidence from logged sets, not a rating alone. Returns true only when BOTH hold:
+ *  - the goal allows it: never on Athleticism compound lifts or Hybrid leg and core lifts (D4);
+ *  - the two latest comparable entries of this lift's trail (first completed working set per week, same slot, not a
+ *    light week, prescribed RIR within 1 of each other — the same rules as declining) show real improvement: more
+ *    reps at the same weight (within half an increment), or a heavier weight with at least as many reps — beyond what
+ *    the planned change in prescribed RIR alone would give (the reps must rise by MORE than the RIR came down);
+ *    the latest reps are at least the rep minimum; and, when a third comparable entry exists, the step before it was
+ *    not a drop (improvement over several sessions, not one good day).
+ * Prescribed RIR is the plan, not proof of effort: it only decides which sets are comparable. The ratings that allow
+ * "faster" (Easy, not sore, no joint pain) are still required; this is an extra condition, never a replacement.
+ * trail: oldest → newest. ctx: { inc, goal, kind, muscle }.
+ */
+export function fastEvidence(trail, ex, ctx = {}) {
+  const goal = ctx.goal, kind = ctx.kind ?? ex?.kind, muscle = ctx.muscle ?? ex?.muscle_group;
+  if (goal === 'athletic' && kind === 'compound') return false;
+  if (goal === 'hybrid' && LEG_CORE.includes(muscle)) return false;
+  const okE = x => x && x.reps != null && x.weight != null && x.completed !== false && !x.deload && x.same !== false && (x.targetRir ?? x.rir) != null;
+  const t = (trail || []).filter(okE), inc = ctx.inc ?? increment(ex, ctx.unit);
+  if (t.length < 2) return false;
+  const up = (a, b) => {
+    const ta = Number(a.targetRir ?? a.rir), tb = Number(b.targetRir ?? b.rir);
+    if (Math.abs(ta - tb) > 1) return null;                          // not comparable
+    const planned = Math.max(0, ta - tb), wa = Number(a.weight), wb = Number(b.weight), ra = Number(a.reps), rb = Number(b.reps);
+    if (Math.abs(wb - wa) <= inc / 2) return rb - ra > planned ? 'up' : rb < ra ? 'down' : 'flat';
+    if (wb > wa) return rb >= ra + planned ? 'up' : rb < ra - 2 ? 'down' : 'flat';
+    return rb > ra + planned ? 'flat' : 'down';                       // lighter: never evidence for a bigger step
+  };
+  const a = t[t.length - 2], b = t[t.length - 1];
+  if (up(a, b) !== 'up' || Number(b.reps) < (ex?.rep_min ?? 0)) return false;
+  if (t.length >= 3 && up(t[t.length - 3], a) === 'down') return false;
+  return true;
 }
 /** True when one available weight step is more than the automatic limit (e.g. 40 → 45 lb dumbbells = +12.5 %). */
 export const loadJumpTooBig = (w0, ex, unit) => Number(w0) > 0 && increment(ex, unit) / Number(w0) > GUARD.weeklyPct;
@@ -1144,7 +1196,7 @@ const onLbGrid = unit => unit !== 'kg';
 /** The engine's weight `raw` for a set last done at `w0`, on the 2.5 lb grid. Returns { weight, held }: held = the
  *  engine raised the weight but no 2.5 lb step fits under the limits, so it stays (see above). capPct: the engine's
  *  weekly limit (weighted lifts); null where the engine has none (added load on bodyweight lifts). */
-export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weeklyPct } = {}) {
+export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weeklyPct, absMax = AUTO_MAX_ABS.lb } = {}) {
   const r = Number(raw), w = Number(w0), some = x => (x > 0 ? x : LB_GRID);
   // loads under one 2.5 lb step (a 1 lb plate on a belt) have no grid weight to go to: left as they are
   if (!(r >= LB_GRID) || (w > 0 && w < LB_GRID)) return { weight: raw, held: false };
@@ -1154,6 +1206,7 @@ export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weekly
     let out = lbNearest(r);
     if (out <= w + 1e-9) out = lbDown(w) + LB_GRID;                      // still an increase: the next 2.5 lb up
     if (capPct != null && out > w * (1 + capPct) + 1e-9) out = lbDown(w * (1 + capPct));
+    if (absMax != null && out > w + absMax + 1e-9) out = lbDown(w + absMax);   // WL-002: rounding never passes +5 lb
     if (Number(mesoStart) > 0 && out > Number(mesoStart) * (1 + GUARD.mesoPct) + 1e-9) out = lbDown(Number(mesoStart) * (1 + GUARD.mesoPct));
     return out > w + 1e-9 ? { weight: out, held: false } : { weight: hold(), held: true };
   }
@@ -1173,7 +1226,17 @@ export function lbRecommended(raw, w0, { mesoStart = null, capPct = GUARD.weekly
  * reps go to the top of the range and the note says what weight would match by hand.
  */
 export function suggestSet(args) {
-  return notEasierThanPushed(args, suggestSetGrid(args));
+  // WL-003 (D3/D4): a "faster" rating without logged evidence (fastOk), or on a 0-RIR week or a spinal-loading lift, is
+  // a normal week everywhere below — including the "never easier than Pushed my limit" match — so "Easy" never gets a
+  // smaller step than "Pretty good".
+  const sp = args.speed;
+  if (sp?.speed === 'fast' && (args.fastOk !== true || !(Number(args.targetRir) > 0) || (args.ex?.tags || []).includes('axial')))
+    args = { ...args, speed: { ...sp, speed: 'normal', why: null } };
+  const r = notEasierThanPushed(args, suggestSetGrid(args));
+  // WL-029: a note's "N reps at the heavier weight" always names the reps suggested (the range clamp can lower them
+  // after the note was written: "6 reps at the heavier weight" above 62.5 × 5 in a 3–5 range)
+  if (r?.note && r.reps != null) return { ...r, note: r.note.replace(/\d+ reps at the heavier weight/, `${r.reps} reps at the heavier weight`) };
+  return r;
 }
 /**
  * PRG-03 + #99 (owner decision 2026-12-30, Option B): "Pretty good" is never a less demanding set than "Pushed my
@@ -1251,7 +1314,7 @@ export function suggestSetEngine(args) {
       let x = bench ? Math.ceil(bench / (1 + (max + (args.targetRir ?? 0)) / 30) / inc - 1e-9) * inc : null;
       if (x && onLbGrid(unit)) x = lbUp(x);   // v1.30.0: 2.5 lb grid
       const keep = (r.note || '').split(' · ').filter(t => t && !/^above the /.test(t) && !/^Re-set into the rep range$/.test(t) && !/^automatic increases are about/.test(t));
-      if (x && x > r.weight) keep.push(`matching last time's effort needs a bigger jump than the automatic 5% — about ${Math.round(x * 100) / 100} ${u} would fit ${min}–${max}; go heavier by hand if you want`);
+      if (x && x > r.weight) keep.push(`matching last time's effort needs a bigger jump than the app makes automatically (at most ${u === 'kg' ? '2.27 kg' : '5 lb'} and 5% a week) — about ${Math.round(x * 100) / 100} ${u} would fit ${min}–${max}; go heavier by hand if you want`);
       r.note = keep.length ? keep.join(' · ') : null;
     }
   } else if (r.reps < min) {
@@ -1281,12 +1344,27 @@ function suggestSetCapped(args) {
   const { prev, ex, unit, targetRir, deload } = args;
   let speed = args.speed;
   const axial = (ex?.tags || []).includes('axial');
-  if (speed?.speed === 'fast' && (targetRir <= 0 || axial)) speed = { speed: 'normal', why: null };
+  if (speed?.speed === 'fast' && (targetRir <= 0 || axial)) speed = { speed: 'normal', why: null, addRep: speed.addRep, noAddWhy: speed.noAddWhy };
+  // WL-003 (D3/D4): the faster step also needs logged evidence (fastEvidence) — a rating alone is never enough.
+  // Callers that don't pass fastOk get no faster step.
+  if (speed?.speed === 'fast' && args.fastOk !== true) speed = { speed: 'normal', why: null, addRep: speed.addRep, noAddWhy: speed.noAddWhy };
   const r = suggestSetCore({ ...args, speed });
+  // WL-002: added load on a bodyweight lift (a belt or vest) gets the same +5 lb / 2.268 kg ceiling, in whole increments.
+  if (r && !deload && prev?.weight != null && r.weight != null && ex?.load_type === 'bodyweight' && Number(r.weight) > Number(prev.weight)) {
+    const w0 = Number(prev.weight), top = Math.round((w0 + absMaxRaise(ex, unit)) * 100) / 100;
+    if (Number(r.weight) > top + 1e-9) {
+      const u = unit || 'lb', max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5;
+      const fit = top > w0 ? repsAtLoad({ prev, ex, weight: top, targetRir, prevTargetRir: args.prevTargetRir, bodyweight: args.bodyweight }) : null;
+      const reps = Math.min(max, Math.max(min, top > w0 ? (fit ? fit.lo : Number(prev.reps)) : Math.max(Number(prev.reps), r.reps ?? 0)));
+      return { ...r, weight: top, reps, note: top > w0
+        ? `+${Math.round((top - w0) * 100) / 100} ${u} added — automatic increases are at most ${u === 'kg' ? '2.27 kg (5 lb)' : '5 lb'}; go heavier by hand if you want`
+        : `Same added weight — the next step (+${increment(ex, unit)} ${u}) is more than the ${u === 'kg' ? '2.27 kg (5 lb)' : '5 lb'} the app adds automatically` };
+    }
+  }
   if (!r || deload || !prev || prev.weight == null || r.weight == null || ex?.load_type !== 'weighted') return r;
   const inc = increment(ex, unit), w0 = Number(prev.weight), notes = [];
-  // v1.23.1 (owner choice): automatic increases scale with the load — about 2.5 % a step (two on a "faster" week) and
-  // never more than +5 % a week. Bigger jumps are yours to make by hand.
+  // v1.23.1 (owner choice): automatic increases scale with the load — about 2.5 % a step (two on a cleared "faster"
+  // week), never more than +5 % a week and (WL-002) never more than +5 lb / 2.268 kg. Bigger jumps are yours by hand.
   const weekCap = safeMax(w0, ex, unit, speed?.speed === 'fast');
   let capped = false;
   if (r.weight > weekCap) {
@@ -1294,12 +1372,14 @@ function suggestSetCapped(args) {
     const u = unit || 'lb', add = Math.round((weekCap - w0) * 100) / 100;
     r.weight = weekCap;
     if (r.note) r.note = add > 0 ? r.note.replace(/^\+[\d.]+ (lb|kg)/, `+${add} ${u}`) : null;   // no raise: the planned-jump note no longer applies
-    if (add > 0) notes.push(`automatic increases are about 2.5% (up to 5% on an easy week) — +${add} ${u} here; go heavier by hand if you want`);
+    // WL-029: the note names the limit that applied (the 5 lb ceiling or the 5 % weekly limit)
+    if (add > 0) notes.push(`automatic increases are at most ${u === 'kg' ? '2.27 kg (5 lb)' : '5 lb'} and 5% a week — +${add} ${u} here; go heavier by hand if you want`);
     else {
       // The next available weight is more than 5% heavier (40 → 45 lb dumbbells): no automatic jump, and reps never go
       // past the range (audit 2026-12-19 §2-C). Add reps inside the range; at the top, hold and say what the jump takes.
       const max = ex?.rep_max ?? 30, min = ex?.rep_min ?? 5, next = onLbGrid(unit) ? lbUp(w0 + inc) : Math.round((w0 + inc) * 100) / 100;   // v1.30.0: 2.5 lb grid
-      const pct = Math.round((next - w0) / w0 * 100);
+      const pct = Math.round((next - w0) / w0 * 100), byAbs = raiseLimit(w0, ex, unit) === 'abs';
+      const lim = byAbs ? `more than the ${u === 'kg' ? '2.27 kg (5 lb)' : '5 lb'} the app adds automatically` : 'more than the 5% the app adds in a week';
       // v1.32.0: when the target RIR came closer to failure, the step it planned as weight becomes that many reps here
       // (it said "adding reps instead" but kept last time's reps: no progress at all on a light machine weight).
       const drop = Math.max(0, Number(prev.rir ?? args.prevTargetRir ?? args.targetRir) - Number(args.targetRir));
@@ -1307,8 +1387,8 @@ function suggestSetCapped(args) {
       const fit = repsAtLoad({ prev, ex, weight: next, targetRir: args.targetRir, prevTargetRir: args.prevTargetRir });
       notes.push(r.reps >= max
         // PRG-07 (owner decision 2026-12-30): the safe hold stays; the note explains it without suggesting a manual increase
-        ? `top of the ${min}–${max} range — the next weight (${next} ${u}) is +${pct}%, more than the 5% the app adds in a week, so the weight holds here for safety`
-        : `the next weight (${next} ${u}) is +${pct}% — adding reps instead`);
+        ? `top of the ${min}–${max} range — the next weight (${next} ${u}) is +${byAbs ? `${Math.round((next - w0) * 100) / 100} ${u}` : `${pct}%`}, ${lim}, so the weight holds here for safety`
+        : `the next weight (${next} ${u}) is +${byAbs ? `${Math.round((next - w0) * 100) / 100} ${u}` : `${pct}%`} — adding reps instead`);
       capped = false;
     }
   }
@@ -1326,7 +1406,7 @@ function suggestSetCapped(args) {
     if (args.firstWeek && r.reps > (ex?.rep_max ?? 30) && Number(prev.reps) > (ex?.rep_max ?? 30) + 2 && targetRirOk(args.targetRir)) {
       // v1.17.0 (audit T10, goal transitions): week 1 of a new meso, and last time was clearly a different rep range
       // (e.g. a hypertrophy meso before this strength one). Within a meso the v1.11.1 rule below still holds. Stay inside the new range — fewer reps at the capped weight — and say what weight
-      // would match last time's effort, so a bigger jump is your call (automatic increases stay ≤ +5 lb / 2.5 kg).
+      // would match last time's effort, so a bigger jump is your call (automatic increases stay ≤ +5 lb / 2.268 kg).
       const est = e1rm(prev, ex), rm = ex.rep_max;
       let match = est ? Math.floor(est / (1 + (rm + args.targetRir) / 30) / inc) * inc : null;
       if (match && onLbGrid(unit)) match = lbDown(match);   // v1.30.0: 2.5 lb grid
@@ -1339,6 +1419,9 @@ function suggestSetCapped(args) {
     // v1.31.0 (RIR-12, found by test/rirpolicy): a 3 → 0 step asks for +3 reps; the +2 cap must also fix the note's number
     if (r.note) r.note = r.note.replace(/^Same weight, \d+ reps/, `Same weight, ${r.reps} reps`);
   }
+  // WL-029: after a cap the note's rep count must be the suggested one (it said "+2.5 lb, 5 reps at the heavier weight"
+  // above 102.5 × 11 — the reps planned for the uncapped +20 lb)
+  if (r.note && r.reps != null) r.note = r.note.replace(/^(\+[\d.]+ (?:lb|kg)), \d+ reps at the heavier weight/, `$1, ${r.reps} reps`);
   return finish(r, notes);
 }
 const targetRirOk = t => t != null && t >= 0;
