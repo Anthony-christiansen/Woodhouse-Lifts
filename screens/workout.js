@@ -360,7 +360,8 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     deloadDay = L.deloadDayExposure(wes.map(w => ({ muscle: w.exercises.muscle_group, sets: w.target_sets })), earlier);
   }
   const deloadExposure = () => deloadDay;
-  const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : unit();
+  // WL-005 (owner decision 2027-01-02, D1): a dumbbell lift's weight is per dumbbell — "lb each" / "kg each".
+  const wLabel = ex => ex.load_type === 'bodyweight' ? `+${unit()}` : ex.load_type === 'assisted' ? `assist ${unit()}` : ex.equipment === 'Dumbbell' ? `${unit()} each` : unit();
   // v1.23.1 (review R75-02b): last week's set with the same set_index — a skipped slot falls back to the nearest logged
   // set below it (then the top set), never to a later set by array position
   const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? L.prevSetFor(p.sets, i + 1) : null; };
@@ -379,6 +380,9 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
       shortStreak: L.shortStreak((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { weight: base?.weight, inc: L.increment(we.exercises, unit()) }),
       speed: L.liftSpeed(exFbFor(we.exercise_id), mFbFor(we.exercises.muscle_group)),
       declining: L.declining((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { inc: L.increment(we.exercises, unit()) }),
+      // WL-003 (D3/D4): the faster step needs logged improvement and a goal that allows it, not only an "Easy" rating
+      fastOk: L.fastEvidence((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises,
+        { inc: L.increment(we.exercises, unit()), goal: isHybrid(meso) ? 'hybrid' : meso.goal }),
       // PRG-04: estimated strength (effort credited) falling week after week → hold, then one step lighter
       slide: L.slide((trail[we.exercise_id] || []).map(x => ({ ...x, weight: W(x.weight) })), we.exercises, { bodyweight: bwD() }), bodyweight: bwD(),
       poorRecovery: mFbFor(we.exercises.muscle_group)?.soreness === 3,   // owner review: recovery outranks the minimum reps

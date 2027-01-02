@@ -43,12 +43,15 @@ section('2. target RIR drops 2 → 1: "Pushed my limit" keeps the effort step (n
   for (const k of ['pushed', 'good']) assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 1, k)), [70, 11], `curl 70×10 @2 → @1 [${k}]`);
   assert.deepEqual(ws(sug(bench, { weight: 185, reps: 8 }, 2, 1, 'pushed')), [185, 9], 'bench 185×8 @2 → @1 [pushed]');
   // machines: "Pretty good" takes the step as weight; "Pushed" as a rep at the same weight (more conservative, still progress)
-  assert.deepEqual(ws(sug(press, { weight: 300, reps: 10 }, 2, 1, 'good')), [307.5, 10]);
+  // WL-002: the 7.5 lb step at 300 lb is cut to the +5 lb ceiling; the effort match then rounds the reps up (was 307.5 × 10)
+  assert.deepEqual(ws(sug(press, { weight: 300, reps: 10 }, 2, 1, 'good')), [305, 11]);
   assert.deepEqual(ws(sug(press, { weight: 300, reps: 10 }, 2, 1, 'pushed')), [300, 11]);
   // two-step drop (e.g. 3 → 1 in a 4-week block's week 2 → 3): both reps
   assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 0, 'pushed')), [70, 12], 'curl 70×10 @2 → @0 [pushed]: +2');
-  // "Easy" is unchanged: one extra rep on top of the step
-  assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 1, 'easy')), [70, 12]);
+  // WL-003 (D3): "Easy" alone is the same as "Pretty good" (was [70, 12]); with logged improvement (fastOk) the
+  // faster week's extra rep on top of the step comes back
+  assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 1, 'easy')), [70, 11]);
+  assert.deepEqual(ws(sug(curl, { weight: 70, reps: 10 }, 2, 1, 'easy', { fastOk: true })), [70, 12]);
 });
 
 section('3. top of the rep range: the smallest safe weight step, inside the existing caps; otherwise an accurate hold', () => {

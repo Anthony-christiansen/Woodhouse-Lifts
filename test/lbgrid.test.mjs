@@ -28,7 +28,8 @@ assert.deepEqual(R(12.6, 12), { weight: 12.5, held: false }, 'small lift: 12 →
 assert.deepEqual(R(12.4, 12, { capPct: 0.03 }), { weight: 12, held: true }, 'small lift: no step fits under the limit → held at exactly 12');
 assert.deepEqual(R(41, 40), { weight: 40, held: true }, 'cap: 40 → 42.5 is +6.25 % → held at 40');
 eq(R(118, 110, { mesoStart: 97 }).weight, 115, 'meso ceiling: 97 × 1.2 = 116.4 → never above 115');
-eq(R(17, 12, { capPct: null }).weight, 17.5, 'added load on a bodyweight lift: no weekly % limit in the engine, none added here');
+eq(R(17, 12, { capPct: null }).weight, 15, 'added load on a bodyweight lift: no weekly % limit, but the WL-002 +5 lb ceiling (was 17.5 = +5.5 lb)');
+eq(R(17, 12, { capPct: null, absMax: null }).weight, 17.5, 'without the ceiling: the nearest 2.5 lb, as before');
 // the same: exactly last time's weight, on the grid or not (the owner's examples)
 assert.deepEqual(R(121, 121), { weight: 121, held: false }, 'hold 121 → 121');
 assert.deepEqual(R(12, 12), { weight: 12, held: false }, 'hold 12 → 12 (not 10: that would be −16.7 %)');
@@ -81,7 +82,8 @@ for (const inc of [null, { lb: { other: 1, Dumbbell: 1 } }, { lb: { other: 5, Du
     if (s.weight > w0 + 1e-9) assert.ok(s.weight <= cap && s.weight <= Math.max(ceil, w0), `never past +5 % or the meso ceiling ${ctx()}`);
     if (e.weight > w0 + 1e-9) {
       ups++;
-      if (s.weight > w0 + 1e-9) assert.ok(Math.abs(s.weight - e.weight) <= 2.5 + 1e-9, `close to the engine ${ctx()}`);
+      if (s.weight > w0 + 1e-9) assert.ok(Math.abs(s.weight - e.weight) <= 2.5 + 1e-9 || (e.weight - w0 > 5 && Math.abs(s.weight - w0 - 5) <= 2.5 + 1e-9), `close to the engine (or at the WL-002 +5 lb ceiling) ${ctx()}`);
+      if (s.weight > w0 + 1e-9) assert.ok(s.weight - w0 <= 5 + 1e-9, `WL-002: never more than +5 lb ${ctx()}`);
       else {   // held: only when no 2.5 lb step fits under the limits
         held++;
         const next = L.lbDown(w0) + 2.5;

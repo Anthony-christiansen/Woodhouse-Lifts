@@ -437,7 +437,7 @@ These show as "+N" next to the direct count. Targets, colours and every other nu
 **Goals (audit T10).**
 - **General strength:** main lifts 3–6 reps, never to failure, and fewer sets. It isn't a powerlifting peaking program.
 - **Athleticism (experimental):** the app can't measure bar speed or jump height, so it can't tell whether power is improving. The label says so, and the workout tip is to move fast and end the set when speed drops.
-- **Changing goals:** in week 1 of a new meso, if last time was clearly a different rep range (e.g. 185×10 before a 3–6 strength block), the suggestion stays inside the new range (190×6). The note says what weight would match your last effort (≈202.5), so a bigger jump is your call; automatic increases stay ≤ +5 lb / 2.5 kg. Going the other way (225×4 → an 8–12 range) re-sets lighter into the range. Within a meso, the v1.11.1 rule (§4) is unchanged.
+- **Changing goals:** in week 1 of a new meso, if last time was clearly a different rep range (e.g. 185×10 before a 3–6 strength block), the suggestion stays inside the new range (190×6). The note says what weight would match your last effort (≈202.5), so a bigger jump is your call; automatic increases stay ≤ +5 lb / 2.268 kg (§4.8). Going the other way (225×4 → an 8–12 range) re-sets lighter into the range. Within a meso, the v1.11.1 rule (§4) is unchanged.
 
 ## 3. What you rate, and when
 
@@ -546,7 +546,7 @@ The ratings you give set **how big next week's jump is**. Since v1.10 each lift 
 
 | Last session's rating for the muscle | Speed | By-weight lift (e.g. sled 315×27, step +5 — v1.9) | By-reps lift (e.g. row 70×11) |
 |---|---|---|---|
-| Workload **Easy** *and* recovery **Never got sore** *and* no joint pain (v1.9.1) | **Faster** — one extra step (not in 0-RIR weeks, §4.5) | **325 × 27** (+10 lb — the only case an automatic raise may pass +5 lb) | **70 × 13** (+2 reps) |
+| Workload **Easy** *and* recovery **Never got sore** *and* no joint pain (v1.9.1) | **Faster** — one extra step (not in 0-RIR weeks, §4.5) | **325 × 27** (historical v1.9.1 example; since WL-002 (§4.8) **320**: no automatic raise passes +5 lb, and "faster" needs logged improvement) | **70 × 13** (+2 reps) |
 | Workload **Easy** but you did get sore (or recovery not rated yet) | Normal | 320 × 27 | 70 × 12 |
 | Workload **Pretty good**, or no rating | Normal | 320 × 27 | 70 × 12 |
 | Workload **Pushed my limit** | **Slower** — reps before weight (v1.32.0, §4.3b) | **315 × 28** (same weight, +1 rep) | **70 × 12** (the effort step is kept; before v1.32.0: 70 × 11) |
@@ -643,7 +643,7 @@ Getting stronger needs progressive load, but most non-contact soft-tissue injuri
 
 | Guardrail | Rule | Example |
 |---|---|---|
-| **Absolute weekly step (v1.9.1)** | Every automatic raise, for **every exercise**, is at most **+5 lb (2.5 kg)** a week — normally 2.5 or 5 lb from §4.6. This covers every path: load progression, a two-RIR drop in one week, far-above-range re-solves, and "reps over the top of the range". The only exception is a *Faster* week (Easy + never sore + no joint pain), which allows **+10 lb (5 kg)**. Anything bigger is a manual bump. | Leg press 400 × 10 at 3 RIR → 1 RIR: **405**, not 410. Sled 315 Easy + never sore → up to **325**. |
+| **Absolute weekly step (v1.9.1; removed in v1.23.1; restored as the strict +5 lb ceiling by WL-002, §4.8)** | Every automatic raise, for **every exercise**, is at most **+5 lb (2.5 kg)** a week — normally 2.5 or 5 lb from §4.6. This covers every path: load progression, a two-RIR drop in one week, far-above-range re-solves, and "reps over the top of the range". The only exception is a *Faster* week (Easy + never sore + no joint pain), which allows **+10 lb (5 kg)**. Anything bigger is a manual bump. | Leg press 400 × 10 at 3 RIR → 1 RIR: **405**, not 410. Sled 315 Easy + never sore → up to **325**. |
 | **Weekly load cap** | Also at most **+5%** over last week's weight for that set (v1.9; was 10%) — whichever limit is smaller wins. On light loads where one step is already more than 5%, one step is allowed. | Planned 100 → 120 → capped at **105**. 20 lb cable → 22.5 is allowed (one step). |
 | **Meso ceiling** | At most **+20%** over that lift's week-1 weight in this meso; past it, the weight holds and **+1 rep** is suggested instead. | Week 1 = 100 lb, now 120 → stays **120 × 11**, not 125. |
 | **No faster jumps at failure** | "Faster" (§4.3) is switched off in 0-RIR weeks. | Easy rating in week 4 → normal step only. |
@@ -972,7 +972,7 @@ Rules, checked in this order:
 | On track | Latest week beat last week (any added rep or weight) | Keep going. |
 | Held / New | Same as last week, or first week of the meso | Aim for +1 rep. Week 1 shows the comparison to the last meso. |
 
-**Recommended weight range (v1.21.0).** Under each weighted lift's last set the app shows "Range today X–Y". X is one normal step below last week (lighter is fine; reps go up to match, via the same equal-effort estimate as §4.1), and Y is the automatic-increase guardrail (≤ +5 lb / 2.5 kg and ≈ +5% a week, §4.6). Both ends stay inside the weights where the exercise's rep range still works, and today's suggestion is always inside. It is guidance only and changes nothing else: suggestions, reps re-targeting, manual bumps and set counts are unchanged.
+**Recommended weight range (v1.21.0).** Under each weighted lift's last set the app shows "Range today X–Y". X is one normal step below last week (lighter is fine; reps go up to match, via the same equal-effort estimate as §4.1), and Y is the automatic-increase guardrail (≤ +5 lb / 2.268 kg and ≈ +5% a week, §4.8). Both ends stay inside the weights where the exercise's rep range still works, and today's suggestion is always inside. It is guidance only and changes nothing else: suggestions, reps re-targeting, manual bumps and set counts are unchanged.
 
 **What the app shows (v1.20.6).** The statuses above are unchanged; the words on screen say what to do next, and Home lists wins first: PR → **PR**, On track → **On track**, Held → **Holding**, Dipped → **Off week**, Stalled → **Ready for +1 rep**, Down → **Recover first** (amber, not red). The percentage stays wherever there is one, so nothing is hidden — the app reports dips honestly but frames them as the normal ups and downs of training, with the next step.
 
@@ -1044,7 +1044,7 @@ Sources 25–31 back the in-app **Learn** pages (goal guides for strength, athle
 
 **1. Weight steps scale with the load (LOG-01, owner's choice).**
 - One step ≈ **2.5 % of the weight**, rounded down to your gym's increment (at least one increment), never bigger than your usual jump on that lift.
-- Automatic raises: **one step a week, two on a "faster" week, never more than +5 %**. There is no flat 5 lb limit any more.
+- Automatic raises: **one step a week, two on a "faster" week, never more than +5 %**. There is no flat 5 lb limit any more. *(Superseded by §4.8: since WL-002 an automatic raise is also never more than +5 lb / 2.268 kg, and the faster step needs logged improvement.)*
 - If the next available weight is **more than 5 % heavier**, there's no automatic jump: the lift adds reps inside its range, and at the top it holds and says why ("top of the 8–15 range — the next weight (35 lb) is +17%, more than the 5% the app adds in a week, so the weight holds here for safety"). Reps are never pushed past the range. **PRG-07 (owner decision 2026-12-30):** the hold is kept, and its note no longer suggests stepping up by hand (before: "step up by hand when 15 feels easy — about 11 reps there"). Any change to the hold itself (e.g. allowing one bigger step at the top of the range) is a separate proposal.
 - Basis: the owner's history — reps held 94–97 % of the time on jumps ≤ 4 %, 27–39 % above it.
 
@@ -1079,3 +1079,31 @@ The actual reps plus the prescribed RIR are the baseline for the next recommenda
 **5b. Suggested reps stay inside the prescribed range (LOG-01, review R75-05).** On every path except the deload week (which keeps its own plan), the suggested reps are clamped to the exercise's rep range. When the weekly cap stops the weight short of where last time's effort would land in range, you get the top of the range at the capped weight plus a note: 300 × 20 → **307.5 × 15**, "matching last time's effort needs a bigger jump than the automatic 5% — about 340 lb would fit 8–15; go heavier by hand if you want". If an automatic raise would leave the reps under the range, the weight stays where it was. **Pain, an excessive workload and poor recovery come before the minimum** (owner review): only a normal, well-recovered session may jump more than +2 reps to reach the bottom of the range (200 × 7 on 10–20 → 200 × 10). A hold — joint pain 2+, or "Too much" on the exercise or the muscle — keeps the reps you did (200 × 7 → 200 × 7, "reps stay under the 10–20 range until this feels manageable"), and poor recovery (the muscle still beat up, recovery 3) keeps the reps at the same weight. The prescribed RIR stays the effort target; the deload week keeps its own plan. This replaces the v1.11.1 rule "reps never below last week at a heavier weight" where the two conflict. Only the suggestion is clamped: the reps you log are saved as typed (25 on an 8–15 lift is saved as 25).
 
 **6. Sprints and HIIT (SPR-01, APP-02, HYB-01).** A session's drop-off uses **one** metric for every rep (watts, or calories per second, never both; split or watts on an erg); zero or invalid numbers are left out. A rep counts only with its required numbers (distance + time; speed + seconds; seconds + watts …). Sprints logged anywhere count for the Hybrid next-day check and "impact paused" rule; the plan's gates are advice and never block logging what you did. The 10 % stop is a coaching setting.
+
+## §4.8 WL-002–005 — the automatic +5 lb ceiling and the evidence gate (owner decisions 2027-01-02)
+
+**Why.** v1.23.1 scaled each step with the load (§4.7) and dropped the flat 5 lb limit, so automatic raises reached +7.5 lb at 300 lb, +12.5 lb at 500 lb and up to +25 lb on a faster week (16.5 % of automatic lb suggestions in a sweep of main 496709a were over +5 lb). The docs still described a +5 lb limit (WL-028). The owner made +5 lb a requirement (D1–D5, recorded in the Master Roadmap and the LIVE backlog).
+
+**1. The ceiling (D2).** No automatic suggestion raises a weight by more than **5 lb**, or in kilograms the strict equivalent **2.268 kg** (5 × 0.45359237), rounded **down** to whole equipment increments: 1.25 kg plates → +1.25 kg, 2 kg dumbbells → +2 kg. **+2.5 kg (5.51 lb) is never automatic.** An increment bigger than the ceiling (a 2.5 kg or 10 lb custom step) gives no automatic raise: the lift progresses by reps, and at the top of the range it holds and says why ("…is +2.5 kg, more than the 2.27 kg (5 lb) the app adds automatically"). It is the strictest of: one step (§4.7), +5 % a week, +5 lb / 2.268 kg, and the meso's +20 %. It covers every automatic path (the RIR step, a same-RIR weight step, far-above-range re-solves, week 1 of a block, faster weeks) and added load on bodyweight lifts; assisted lifts already moved ≤ 2.5 lb. The 2.5 lb grid never rounds past it (121.5 → 125, not 127.5). **Weights you type yourself are never capped** (#115).
+
+**2. Dumbbells (D1).** A dumbbell lift's number is **per dumbbell**; the weight column reads **"lb each" / "kg each"**. Logged history is unchanged (it was already per dumbbell: the 5 lb / 2 kg dumbbell increment is a pair step).
+
+**3. The faster step needs logged evidence (D3).** "Faster" (Easy + never sore + no joint pain, §4.3) used to double the step on a rating alone. Now it also needs `fastEvidence`: the two latest comparable first working sets of this lift (same slot, completed, not a light week, prescribed RIR within 1) show real improvement — more reps at the same weight, or a heavier weight with at least as many reps — **beyond what the planned change in prescribed RIR alone would give**, the latest reps at least the rep minimum, and (with a third comparable week) no drop the week before. Prescribed RIR is the plan, not proof of effort: it only decides which sets are comparable. Without that evidence an "Easy" week is a normal week — never less than "Pretty good" (the same-RIR extra rep stays available). Under the ceiling a faster week can only mean **+5 instead of +2.5 lb**, and only where a step is 2.5 lb (about 100–199 lb on plates and machines).
+
+**4. Goal exceptions (D4).** No faster step on **Athleticism compound lifts** or **Hybrid leg and core lifts**. Their fixed-RIR weeks progress through the extra rep (§4.3 addRep); whether that is enough without ratings is audited separately (WL-030).
+
+**5. Notes (WL-029).** "automatic increases are about 2.5% (up to 5% on an easy week)" became "automatic increases are at most 5 lb and 5% a week — +x lb here; go heavier by hand if you want" (kg: "at most 2.27 kg (5 lb)"). A note's "N reps at the heavier weight" always names the reps suggested (it could say 5 or 6 above a different suggestion after a cap or the range clamp).
+
+| Last time | This week | Before | Now |
+|---|---|---|---|
+| Leg press 400×15 @2 | @2, faster + evidence | 410×14 | **405×15** |
+| Bench 315×6 @2 (3–6) | @1 | 322.5×5 | **320×6** |
+| Squat (axial) 405×6 @2 | @1 | 415×5 | **410×6** |
+| Leg press 400×10 @3 | @1 | 410 | **405×12** (reps cover the rest of the effort step) |
+| Sled 315×27 @1 | @0 | 322.5×27 | **320×27** |
+| kg leg press 180×10 @3 | @1 | 183.75 | **181.25** |
+| Machine 150×20 @2, Easy, no evidence | @1 | 155 | **152.5** (with evidence: 155) |
+| 100×10 @2 / 200×10 @2 | @1 | 102.5 / 205 | unchanged |
+
+Tests: `test/autocap.test.mjs` (8 million suggestions over every goal's rep ranges, equipment, lb and kg, loads, RIR transitions, ratings, faster evidence, week 1 and meso start; evidence cases; a closed-loop meso per goal showing each week moves weight or reps and every lift ends stronger), and `test/e2e/autocap290.py`.
+
