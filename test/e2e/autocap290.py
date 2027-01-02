@@ -79,4 +79,4 @@ srv=subprocess.Popen([sys.executable,'-m','http.server',str(PORT),'-d',ROOT],std
 time.sleep(1)
 try: code=asyncio.run(main())
 finally: srv.terminate()
-sys.exit(code)
+sys.exit(1 if code else 0)
