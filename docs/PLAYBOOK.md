@@ -2,7 +2,7 @@
 
 How every change gets to the live app, how we check it, and how we undo it. Follow it for every release, every database change and every one-off data fix. If something here and a chat instruction disagree, stop and ask the owner.
 
-- Live app: https://anthony-christiansen.github.io/Woodhouse-Lifts/ (GitHub Pages, deploys from `main`)
+- Live app: https://anthony-christiansen.github.io/Woodhouse-Lifts/ (GitHub Pages). **Since the release gate (§4.1): merging to `main` does NOT publish; only the `release` workflow does.** Until the owner switches the Pages source (§4.1 cutover), Pages still deploys from `main`.
 - Code: `Anthony-christiansen/Woodhouse-Lifts` · Database: Supabase project `dnknmtzcmmdepwheagmq`
 - Companion docs: *Start Here (handoff)* · *Training Logic* · *Changelog* (Drive folder **Woodhouse Lifts**, repo `docs/` + `CHANGELOG.md`)
 
@@ -59,6 +59,22 @@ How every change gets to the live app, how we check it, and how we undo it. Foll
 **Release gate (v1.22.2, independent audit 2026-12-08 F02)**
 7a. Merge only when the PR's **"all tests passed"** check is green **for the exact commit being merged** (merge with `-f sha=<that commit>` so a newer, untested push can't slip in). That check is red whenever any job failed, was skipped, **cancelled or timed out**, or the browser shards didn't run every `test/e2e/*.py` file — a cancelled run is never a pass, and a green run on an earlier commit doesn't count. After the merge, the same workflow runs on `main`; record its result (run URL, SHA, minutes) in the release log (§10). If the run on `main` isn't green, treat it like a failed smoke test (§6).
 7b. Recommended repository settings (owner to approve; not applied by a PR): branch protection on `main` requiring the **"all tests passed"** check, and GitHub Pages deploying from a workflow that runs only after that check succeeds on `main` (today Pages deploys from the branch directly, in parallel with the tests).
+
+**4.1 Release gate — merge ≠ release (WL-067–070, owner-approved 2027-01-02)**
+
+After the cutover below, a merged PR changes nothing users see. Publishing is a separate owner action:
+- **Release:** Actions → **release** → Run workflow (from `main`) → `sha` = the full merge commit, `mode` = release, `reason` = version + PRs. It refuses a commit that is not on `main`, whose **"all tests passed"** check is not green, or that is older than what is live. It publishes that commit's files, moves the branch **`live`** to it (the record of what is live), and waits until the live `version.json` matches.
+- **Rollback:** the same workflow with `mode` = rollback and an older `main` commit (e.g. the previous `live`). No revert commit is needed for the app files; database rollbacks still follow §6.
+- The old steps 8–12 still apply (release branch, snapshot, smoke test); "merge" and "deploy" are now two separate steps with two separate approvals.
+- Checked in CI by `test/release-gate.check.mjs` (the verify script is run against a throwaway repository: not on main, not green, older than live → refused).
+
+**Cutover (owner, once; nothing changes for users):**
+1. Merge the release-gate PR. (Pages still deploys from `main`, so this merge itself republishes the same app files — it changes only `.github/`, `docs/` and `test/`.)
+2. Settings → Pages → Build and deployment → **Source: GitHub Actions**. The site stays as it is until the next deployment.
+3. Run **release** with the current `main` commit, mode = release, reason = "cutover". Check the summary: "Live version.json matches", and open the app.
+4. From then on, merges (e.g. #115) are not live until a release is run.
+- Undo the cutover: Settings → Pages → Source: Deploy from a branch → `main` / root.
+- Optional: Settings → Environments → `github-pages` → Required reviewers → the owner, so every release needs one more click.
 
 **Merging and deploying**
 8. Mark the rollback point *before* merging: push a release branch at the current live commit, `git push origin origin/main:refs/heads/release/vA.B.C` (A.B.C = the version live now), or confirm it exists. *(Release branches instead of git tags: the build environment's proxy refuses tag pushes. A branch marks a commit just as well.)*
