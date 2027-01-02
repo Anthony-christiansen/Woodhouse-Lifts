@@ -1,0 +1,119 @@
+# WL-067–070 (owner-approved 2027-01-02, decision B): merging to main no longer publishes the app.
+# Publishing happens only when the owner runs this workflow by hand (Actions → "release" → Run workflow) with the exact
+# main commit to publish. It refuses a commit that is not on main, or whose "all tests passed" check is not green, and
+# it refuses to run from any branch but main (so a PR cannot change what this workflow checks).
+#
+# Needs one owner setting, done once (docs/PLAYBOOK.md §4.1 cutover): Settings → Pages → Build and deployment →
+# Source: "GitHub Actions". Until then this workflow's deploy step fails harmlessly and Pages keeps serving main.
+#
+# The site is published as the repository files exactly as they are at that commit (the repo has .nojekyll, so this is
+# what the old branch-based Pages build served too). The branch `live` is then moved to that commit: it is the record
+# of what is live, and where a rollback starts from.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Full 40-character commit on main to publish (the tested merge commit)'
+        required: true
+      mode:
+        description: 'release = newer than what is live (normal); rollback = an older commit on main'
+        required: true
+        default: release
+        type: choice
+        options: [release, rollback]
+      reason:
+        description: 'Why (goes into the release log): version, PR numbers, or the rollback reason'
+        required: true
+permissions:
+  contents: read
+concurrency:   # one release at a time; a second one waits rather than racing the first
+  group: release
+  cancel-in-progress: false
+jobs:
+  verify:
+    name: verify the commit may be published
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: echo "::error::Run this workflow from main (it was started from ${{ github.ref }})." && exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0 }
+      - name: Check the commit (on main, tests green, not going backwards by accident)
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be the full 40-character commit id"; exit 1; }
+          git cat-file -e "$SHA^{commit}" 2>/dev/null || { echo "::error::$SHA is not a commit in this repository"; exit 1; }
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          if [ "$MODE" = release ]; then
+            concl=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=all%20tests%20passed&per_page=100" --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+            [ "$concl" -ge 1 ] || { echo "::error::'all tests passed' is not green for $SHA — only a tested commit can be released"; exit 1; }
+            if git ls-remote --exit-code origin refs/heads/live >/dev/null; then
+              git fetch -q origin live
+              git merge-base --is-ancestor FETCH_HEAD "$SHA" || { echo "::error::$SHA is older than what is live ($(git rev-parse FETCH_HEAD)). Use mode=rollback to go back on purpose."; exit 1; }
+            fi
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Publishing $SHA ($MODE): $(git log -1 --format=%s "$SHA")" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: publish to GitHub Pages
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ needs.verify.outputs.sha }}' }
+      - name: Remove what is not part of the site
+        run: rm -rf .git
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: . }
+      - id: pages
+        uses: actions/deploy-pages@v4
+
+  record:
+    name: record what is live (branch live) and check the live site
+    needs: [verify, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ needs.verify.outputs.sha }}' }
+      - name: Move live to the published commit
+        env: { SHA: '${{ needs.verify.outputs.sha }}' }
+        run: git push --force origin "$SHA:refs/heads/live"
+      - name: The live site serves this commit's version.json
+        env: { SHA: '${{ needs.verify.outputs.sha }}' }
+        run: |
+          set -euo pipefail
+          want=$(cat version.json | tr -d ' \n')
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/version.json"
+          for i in $(seq 1 20); do
+            got=$(curl -fsS -H 'Cache-Control: no-cache' "$url?release=$SHA" | tr -d ' \n' || true)
+            [ "$got" = "$want" ] && { echo "Live version.json matches: $got" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+            sleep 15
+          done
+          echo "::error::Live version.json ($got) does not match $SHA ($want) after 5 minutes"; exit 1
+      - name: Release log line
+        env: { SHA: '${{ needs.verify.outputs.sha }}', MODE: '${{ inputs.mode }}', REASON: '${{ inputs.reason }}' }
+        run: echo "| $(date -u +'%Y-%m-%d %H:%M UTC') | \`${SHA:0:7}\` | $MODE | ${GITHUB_ACTOR} | $REASON |" >> "$GITHUB_STEP_SUMMARY"
