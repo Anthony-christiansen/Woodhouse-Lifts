@@ -5,6 +5,8 @@
 #  - inside the range nothing changes: the estimate is shown and one ✓ logs it
 #  - reps you typed are never replaced; the prescribed RIR is what's logged
 #  - offline: the reps you type after the prompt are kept on the phone and sent once
+#  - WL-001: a weight with no estimate (e.g. a light week) clears the row's old suggestion instead of logging it
+#  - WL-001: the heavy-side note names the programmed range, last time, and the weight that stays in range
 # Mock: Incline Dumbbell Press (w1, range 8–15), set 3: last time 70 × 10, suggestion 70 × 10 at 2 RIR.
 # Fails on main before this change (placeholder "5–6" and ✓ logs 5 reps at 80 lb; 'Manual bump' at 75 lb).
 import os, asyncio, subprocess, sys
@@ -19,9 +21,16 @@ CLOSE="document.getElementById('sheet').hidden=true"
 TOASTS="[...document.querySelectorAll('.toast')].map(x=>x.innerText).join('|')"
 ROW='[data-we="w1"] .set[data-idx="3"]'
 def logged(ws, we='w1', idx=3): return [s for s in ws if s.get('workout_exercise_id')==we and s.get('set_index')==idx and s.get('completed_at')]
-async def page(br, init=''):
+# WL-001: the same mock with its week 2 turned into the light (deload) week of a 3-week program — there the app
+# suggests its own light-week numbers and has no equivalent-effort estimate for another weight
+LIGHT=MOCK.replace("weeks: 5, days_per_week: 4, status: 'active'","weeks: 3, days_per_week: 4, status: 'active'").replace(
+    "for (let w = 1; w <= 5; w++) for (let d = 1; d <= 4; d++) days.push({ id: `d${w}${d}`, week: w,",
+    "for (let w = 1; w <= 2; w++) for (let d = 1; d <= 4; d++) days.push({ id: `d${w}${d}`, week: w === 2 ? 3 : w,")
+assert LIGHT != MOCK and LIGHT.count('w === 2 ? 3') == 1, 'light-week mock patch no longer applies'
+async def page(br, init='', mock=None):
     ctx=await br.new_context(viewport={'width':390,'height':844},is_mobile=True)
-    await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=MOCK))
+    body=mock or MOCK
+    await ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=body))
     await ctx.add_init_script("localStorage.setItem('wl_warmup_seen','1');"+init)
     pg=await ctx.new_page(); pg.set_default_timeout(5000); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(B+'#/workout/d21'); await pg.wait_for_timeout(1500); await pg.evaluate(CLOSE); await pg.evaluate("window.__writes = []")
@@ -36,7 +45,7 @@ async def main():
         await set_weight(pg, 80)
         ph=await reps.get_attribute('placeholder'); sug=await reps.get_attribute('data-sug'); t=await pg.evaluate(TOASTS)
         ok('70 × 10 → 80 lb: the reps box shows the range 8–15, no estimate', ph=='8–15' and not sug, (ph, sug))
-        ok('…a neutral note says to do the reps you can and type them', 'Heavier than usual' in t and '~' not in t and 'injury' not in t, t)
+        ok('…a neutral note says to do the reps you can and type them', '80 lb is heavier than the programmed 8–15 reps' in t and 'may get fewer than 8' in t and '~' not in t and 'injury' not in t, t)
         ok('…✓ reads "? reps" (it will ask, not invent)', '× ? reps' in (await ck.get_attribute('aria-label')), await ck.get_attribute('aria-label'))
         await ck.click(); await pg.wait_for_timeout(700)
         t=await pg.evaluate(TOASTS); focused=await pg.evaluate("document.activeElement?.dataset?.f")
@@ -80,6 +89,22 @@ async def main():
         await set_weight(pg2, 80); await set_weight(pg2, 70)
         ok('80 → back to 70: an in-range number is suggested again', (await reps2.get_attribute('data-sug') or '').isdigit(), await reps2.get_attribute('placeholder'))
         ok('no page errors (typed)', not errs and not errs2, (errs+errs2)[:2]); await ctx.close(); await ctx2.close()
+        # 6. WL-001: no estimate for the new weight (light week) → the old suggestion is cleared, never logged for it
+        ctx,pg,errs=await page(br, mock=LIGHT); row=pg.locator(ROW); reps=row.locator('[data-f="reps"]'); ck=row.locator('.check')
+        ok('light week: the mock opens as the light week', 'Light (deload) week' in await pg.inner_text('body'))
+        w0=await row.locator('[data-f="weight"]').input_value(); s0=await reps.get_attribute('data-sug'); p0=await reps.get_attribute('placeholder')
+        ok('light week: the row opens with its own suggestion', bool(w0) and bool(s0), (w0, s0, p0))
+        await set_weight(pg, 100)
+        ph=await reps.get_attribute('placeholder'); sug=await reps.get_attribute('data-sug'); lab=await ck.get_attribute('aria-label')
+        ok('light week, 100 lb typed: the light-week reps are cleared (range shown, no number)', ph=='8–15' and not sug and '× ? reps' in lab, (ph, sug, lab))
+        await ck.click(); await pg.wait_for_timeout(700)
+        ok('…✓ asks for reps and logs nothing (was: logged 100 × the light-week reps)', 'Enter reps first' in (await pg.evaluate(TOASTS)) and not logged(await pg.evaluate(SETS)), await pg.evaluate(SETS))
+        await set_weight(pg, w0)
+        ok('back to the suggested weight: its own suggestion comes back', await reps.get_attribute('data-sug')==s0 and await reps.get_attribute('placeholder')==p0, (await reps.get_attribute('placeholder'), await reps.get_attribute('data-sug')))
+        await ck.click(); await pg.wait_for_timeout(900)
+        w=logged(await pg.evaluate(SETS))
+        ok('…and one ✓ logs it, as before', len(w)==1 and w[0]['weight']==float(w0) and w[0]['reps']==int(s0), w)
+        ok('no page errors (light week)', not errs, errs[:2]); await ctx.close()
         # 5. offline: the reps typed after the prompt are kept on the phone and sent once
         ctx,pg,errs=await page(br); row=pg.locator(ROW); reps=row.locator('[data-f="reps"]'); ck=row.locator('.check')
         await set_weight(pg, 80)

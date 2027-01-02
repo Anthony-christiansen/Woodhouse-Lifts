@@ -366,7 +366,7 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   const baseFor = (we, i) => { const p = prev[we.exercise_id]; return p?.sets.length ? L.prevSetFor(p.sets, i + 1) : null; };
   // Doc §4.1: if you pick a different weight, re-target reps to match (lo) or beat (hi) last time's effort.
   const targetFor = (we, i, weight) => deload ? null : L.manualRepsTarget({ prev: baseFor(we, i), ex: we.exercises, weight,
-    targetRir: we.target_rir, prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD() });
+    targetRir: we.target_rir, prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD(), unit: unit() });
   const windowFor = we => deload ? null : L.weightRange({ prev: baseFor(we, 0), ex: we.exercises, targetRir: we.target_rir,
     prevTargetRir: prev[we.exercise_id]?.rir, bodyweight: bwD(), unit: unit() });
   Object.values(trail).forEach(t => t.sort((a, b) => a.week - b.week));
@@ -806,6 +806,10 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
     el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 50); };
   function wireSet(we, row) {
     if (isCardio(we)) return wireCardio(we, row);
+    // WL-001 (#115 refinement): remember (in memory, not in the page) the suggestion the row opened with, so a weight change that has no valid
+    // estimate can clear it (never leave reps computed for another weight) and going back to that weight restores it
+    { const w0 = row.querySelector('[data-f="weight"]'), r0 = row.querySelector('[data-f="reps"]');
+      if (w0 && r0) { r0._w0 = w0.value; r0._sug0 = r0.dataset.sug ?? ''; r0._ph0 = r0.placeholder; } }
     labelCheck(we, row);
     row.addEventListener('input', () => labelCheck(we, row));
     updateDirs(we, row);
@@ -893,7 +897,16 @@ export async function renderWorkout(dayId, mode, lookCtx = null) {
   function retarget(we, row) {
     const wIn = row.querySelector('[data-f="weight"]'), rIn = row.querySelector('[data-f="reps"]');
     if (row.classList.contains('done') || wIn.value === '') return;
-    const r = targetFor(we, +row.dataset.idx - 1, wIn.value); if (!r) return;
+    const r = targetFor(we, +row.dataset.idx - 1, wIn.value);
+    if (!r) {
+      // WL-001: no estimate for this weight (a light week, or no comparable set last time). Back on the weight the row
+      // opened with → its own suggestion again; any other weight → the rep range and no number, so ✓ asks for the
+      // reps instead of logging reps that were worked out for a different weight.
+      const same = rIn._w0 != null && rIn._w0 !== '' && Math.abs(Number(wIn.value) - Number(rIn._w0)) < 1e-9;
+      if (same) { rIn.placeholder = rIn._ph0; if (rIn._sug0) rIn.dataset.sug = rIn._sug0; else delete rIn.dataset.sug; }
+      else { const ex = we.exercises; rIn.placeholder = `${ex.rep_min}–${ex.rep_max}`; delete rIn.dataset.sug; }
+      labelCheck(we, row); return;
+    }
     // Weight/reps audit (owner 2026-12-31): an estimate outside the rep range is never shown as the target or logged by
     // ✓ — the box shows the prescribed range and ✓ asks for the reps you did. Typed reps are never touched.
     rIn.placeholder = r.placeholder;

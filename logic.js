@@ -1456,9 +1456,16 @@ export function manualRepsTarget(args) {
   const r = repsAtLoad(args); if (!r) return null;
   const min = args.ex?.rep_min ?? 5, max = args.ex?.rep_max ?? 30;
   if (!r.outside) return { sug: r.lo, placeholder: `${r.lo}–${r.hi}`, note: null, outside: null };
-  return { sug: null, placeholder: `${min}–${max}`, outside: r.outside,
-    note: r.outside === 'heavy' ? `Heavier than usual for this lift — do the reps you can with good form (range ${min}–${max}), then type them.`
-      : `Lighter than usual for this lift — matching last time's effort would take more than ${max} reps. Type the reps you do.` };
+  // WL-001 (#115 refinement, owner 2027-01-01): say plainly that the chosen weight is outside what the programmed rep
+  // range usually allows, what last time was, and which weight would keep the set in range — without a rep number.
+  const u = args.unit || 'lb', n = x => Math.round(Number(x) * 100) / 100, w = n(args.weight);
+  const last = args.prev?.weight != null && Number(args.prev.weight) > 0 ? ` (last time ${n(args.prev.weight)} ${u} × ${args.prev.reps})` : '';
+  const win = weightRange({ ...args, unit: u });
+  const heavy = `${w} ${u} is heavier than the programmed ${min}–${max} reps usually allow${last}, so you may get fewer than ${min}. `
+    + `Do the reps you can with good form and type them${win ? ` — or use up to about ${n(win.heavy)} ${u} to stay in the range` : ''}.`;
+  const light = `${w} ${u} is lighter than the programmed ${min}–${max} reps usually allow${last}: matching last time's effort would take more than ${max}. `
+    + `Type the reps you do${win ? ` — or use at least about ${n(win.light)} ${u} to stay in the range` : ''}.`;
+  return { sug: null, placeholder: `${min}–${max}`, outside: r.outside, note: r.outside === 'heavy' ? heavy : light };
 }
 /**
  * Guardrail: likely typo when a typed weight is 1.5× or more, or half or less, of the same set last time

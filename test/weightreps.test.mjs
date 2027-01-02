@@ -62,16 +62,25 @@ for (const [name, ex] of Object.entries(EX)) for (const [w0, r0, w1] of SIX) for
 // The motivating case on every exercise type: 20 × 10 @2 → 25 lb is ~2 reps by the model; never shown or logged.
 for (const [name, ex] of Object.entries(EX)) {
   const r = L.manualRepsTarget({ prev: { weight: 20, reps: 10, rir: 2 }, ex, weight: 25, targetRir: 2 });
-  ok(r.sug === null && r.outside === 'heavy' && /Heavier than usual/.test(r.note), `${name}: 20 × 10 → 25 never suggests ~2 reps`);
+  ok(r.sug === null && r.outside === 'heavy' && /heavier than the programmed/.test(r.note) && /may get fewer than/.test(r.note), `${name}: 20 × 10 → 25 never suggests ~2 reps`);
 }
 // Light side: matching would need more than the top of the range → no number either.
 const light = L.manualRepsTarget({ prev: { weight: 100, reps: 10, rir: 2 }, ex: EX['barbell bench 5–10'], weight: 60, targetRir: 2 });
-ok(light.sug === null && light.outside === 'light' && /more than 10 reps/.test(light.note), 'light side: no runaway rep target');
+ok(light.sug === null && light.outside === 'light' && /lighter than the programmed 5–10/.test(light.note) && /more than 10/.test(light.note), 'light side: no runaway rep target');
 // Very light dumbbells (5–15 lb), every one-step change, both directions: never a suggestion outside the range.
 for (let w = 5; w <= 15; w += 2.5) for (const d of [-5, -2.5, 2.5, 5]) for (let r = 8; r <= 15; r++) {
   const w1 = w + d; if (w1 <= 0) continue;
   const m = L.manualRepsTarget({ prev: { weight: w, reps: r, rir: 2 }, ex: EX['dumbbell curl 8–15'], weight: w1, targetRir: 2 });
   ok(m.sug == null || (m.sug >= 8 && m.sug <= 15), `light dumbbell ${w}×${r} → ${w1}`);
+}
+// WL-001 (#115 refinement): the note names the programmed range, last time, and the weight that keeps you in range.
+const h = L.manualRepsTarget({ prev: { weight: 70, reps: 10, rir: 2 }, ex: EX['dumbbell curl 8–15'], weight: 80, targetRir: 2, unit: 'lb' });
+ok(h.note === '80 lb is heavier than the programmed 8–15 reps usually allow (last time 70 lb × 10), so you may get fewer than 8. Do the reps you can with good form and type them — or use up to about 70 lb to stay in the range.', h.note);
+const hk = L.manualRepsTarget({ prev: { weight: 30, reps: 10, rir: 2 }, ex: EX['barbell bench 5–10'], weight: 50, targetRir: 2, unit: 'kg' });
+ok(hk.outside === 'heavy' && / kg/.test(hk.note) && !/ lb/.test(hk.note), 'kg: the note reads in kg: ' + hk.note);
+for (const [name, ex] of Object.entries(EX)) for (const [w0, r0, w1] of [...SIX, [100, 10, 60]]) {
+  const m = L.manualRepsTarget({ prev: { weight: w0, reps: r0, rir: 2 }, ex, weight: w1, targetRir: 2, unit: 'lb' });
+  if (m.note) ok(!/\d+–\d+ reps? at|aim for \d|~\d/.test(m.note) && m.note.includes(`${ex.rep_min}–${ex.rep_max}`), `${name} ${w0}→${w1}: names the range, no rep target: ${m.note}`);
 }
 // Missing history / no weight / bodyweight-only: nothing invented.
 ok(L.manualRepsTarget({ prev: null, ex: EX['leg press 8–15'], weight: 100, targetRir: 2 }) === null, 'no history → null (no estimate)');
