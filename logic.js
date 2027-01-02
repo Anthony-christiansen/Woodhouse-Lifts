@@ -1425,6 +1425,49 @@ export const barFloor = (ex, unit, lastWeight = null) => {
   return lastWeight != null && Number(lastWeight) > 0 && Number(lastWeight) < bar ? 0 : bar;
 };
 /**
+ * Weight/reps audit (owner, 2026-12-31): what to say when YOU change the weight on a set. The automatic-increase cap
+ * (safeMax, ~5 % a week) limits what the app suggests; it is not a rule against choosing more yourself, so going past it
+ * is never a warning on its own (a 40 → 42.5 lb or 200 → 210 lb step is ordinary). Only two cases get a note:
+ *   - a likely typo: half or less, or 1.5× or more, of last time (weightSanity);
+ *   - a big jump: at least +25 % AND at least two of the exercise's weight steps (20 → 25 lb dumbbells is one step, so
+ *     no note; 40 → 50 lb dumbbells or 100 → 130 lb is). Neutral wording; the weight always saves as typed.
+ * Returns null or { kind: 'high' | 'low' | 'big', text }.
+ */
+export function manualWeightNote(prevWeight, newWeight, ex, unit) {
+  const a = Number(prevWeight), b = Number(newWeight);
+  if (!(a > 0) || !(b > 0)) return null;
+  const u = unit || 'lb', odd = weightSanity(a, b), n = x => Math.round(x * 100) / 100;
+  if (odd) return { kind: odd.kind, text: `${n(b)} ${u} is ${odd.kind === 'high' ? 'way more' : 'way less'} than last time (${n(a)} ${u}) — typo? It still saves if it's right.` };
+  if (ex?.load_type === 'weighted' && b >= a * 1.25 - 1e-9 && b - a >= 2 * increment(ex, u) - 1e-9)
+    return { kind: 'big', text: `+${n(b - a)} ${u} over last time (${n(a)} → ${n(b)} ${u}) is a big jump. Do the reps you can with good form and type them.` };
+  return null;
+}
+/**
+ * Weight/reps audit (owner, 2026-12-31): the reps to show after you change a set's weight. The estimate (repsAtLoad:
+ * the reps that match last time's effort at the new weight, load × (1 + (reps + RIR) / 30)) is only trusted inside the
+ * exercise's rep range: it is a model, and it swings hard on light loads (20 × 10 → 25 lb says ~2 reps). So:
+ *   - inside the range: show it ("lo–hi") and let ✓ log lo when the box is left empty, as before;
+ *   - outside the range: show the prescribed range instead, suggest no number, and ✓ asks for the reps you did — an
+ *     estimate like 1–2 reps on an 8–15 lift is never shown as the target and never logged by itself.
+ * The prescribed RIR is unchanged and typed reps are never touched (this only sets the placeholder and suggestion).
+ * Returns null (no history / no weight) or { sug: number | null, placeholder, note, outside }.
+ */
+export function manualRepsTarget(args) {
+  const r = repsAtLoad(args); if (!r) return null;
+  const min = args.ex?.rep_min ?? 5, max = args.ex?.rep_max ?? 30;
+  if (!r.outside) return { sug: r.lo, placeholder: `${r.lo}–${r.hi}`, note: null, outside: null };
+  // WL-001 (#115 refinement, owner 2027-01-01): say plainly that the chosen weight is outside what the programmed rep
+  // range usually allows, what last time was, and which weight would keep the set in range — without a rep number.
+  const u = args.unit || 'lb', n = x => Math.round(Number(x) * 100) / 100, w = n(args.weight);
+  const last = args.prev?.weight != null && Number(args.prev.weight) > 0 ? ` (last time ${n(args.prev.weight)} ${u} × ${args.prev.reps})` : '';
+  const win = weightRange({ ...args, unit: u });
+  const heavy = `${w} ${u} is heavier than the programmed ${min}–${max} reps usually allow${last}, so you may get fewer than ${min}. `
+    + `Do the reps you can with good form and type them${win ? ` — or use up to about ${n(win.heavy)} ${u} to stay in the range` : ''}.`;
+  const light = `${w} ${u} is lighter than the programmed ${min}–${max} reps usually allow${last}: matching last time's effort would take more than ${max}. `
+    + `Type the reps you do${win ? ` — or use at least about ${n(win.light)} ${u} to stay in the range` : ''}.`;
+  return { sug: null, placeholder: `${min}–${max}`, outside: r.outside, note: r.outside === 'heavy' ? heavy : light };
+}
+/**
  * Guardrail: likely typo when a typed weight is 1.5× or more, or half or less, of the same set last time
  * (e.g. 2250 for 225). Returns null when it looks fine.
  */
